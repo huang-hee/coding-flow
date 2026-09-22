@@ -1,0 +1,15 @@
+{
+	"name": "agents-workflow",
+	"description": "开发场景下适用于各个agents的工作流市场",
+	"owner": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/agents-workflow" },
+	"metadata": { "pluginRoot": "./plugins" },
+	"plugins": [
+		{
+			"name": "flow-commit",
+			"source": "flow-commit",
+			"description": "流程提交插件，当流程进入尾声后需要提交变更时调用此插件能力实现提交",
+			"author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/agents-workflow/plugins/flow-commit" },
+			"category": "git"
+		}
+	]
+}
