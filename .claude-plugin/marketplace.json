@@ -5,11 +5,13 @@
 	"metadata": { "pluginRoot": "./plugins" },
 	"plugins": [
 		{
-			"name": "flow-commit",
-			"source": "flow-commit",
-			"description": "流程提交插件，当流程进入尾声后需要提交变更时调用此插件能力实现提交",
-			"author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/agents-workflow/plugins/flow-commit" },
-			"category": "git"
+			"name": "agent-dev-flow",
+			"source": "./plugins/agent-dev-flow",
+			"description": "agent智能体开发场景流程插件，面向开发工程师群体使用，遵循业务需求提出->开发需求落地->需求设计->需求实现->需求发布的完整流程，帮助开发者高效执行各个业务场景下开发的任务。",
+			"author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/agents-workflow/plugins/agent-dev-flow" },
+			"category": "Engineering, Code",
+			"tags": ["workflow", "develop", "agent", "skills"]
 		}
-	]
+	],
+	"renames": { "flow-commit": null }
 }

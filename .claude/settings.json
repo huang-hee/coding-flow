@@ -1,3 +1,14 @@
 {
-	"outputStyle": "Learning"
+  "extraKnownMarketplaces": {
+    "agents-workflow": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/huanghe/Work/Sites/agents-workflow"
+      }
+    }
+  },
+  "outputStyle": "Learning",
+  "enabledPlugins": {
+    "agent-dev-flow@agents-workflow": true
+  }
 }

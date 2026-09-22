@@ -15,8 +15,8 @@
 ## 阶段 0 · 地基
 
 - [x] 审阅这份 ROADMAP，按你的想法改
-- [ ] `.gitignore` 补上 `.history/`
-- [ ] 做首次提交（push 留到阶段 8）
+- [x] `.gitignore` 补上 `.history/`
+- [x] 做首次提交（push 留到阶段 8）
 
 验收：`git status` 干净，`git log --oneline` 能看到首个提交。
 
@@ -24,9 +24,9 @@
 
 读：指南 §10；<https://code.claude.com/docs/en/plugin-marketplaces>
 
-- [ ] 定市场名和 owner（市场名会写进安装命令 `插件名@市场名`，以后改名得写 `renames`）
-- [ ] 写仓库根的 `.claude-plugin/marketplace.json`，`plugins` 先留空数组
-- [ ] 在本地添加一遍市场，再移除
+- [x] 定市场名和 owner（市场名会写进安装命令 `插件名@市场名`，以后改名得写 `renames`）
+- [x] 写仓库根的 `.claude-plugin/marketplace.json`，`plugins` 先留空数组
+- [x] 在本地添加一遍市场，再移除
 
 验收：
 
