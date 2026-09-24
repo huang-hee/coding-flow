@@ -41,9 +41,9 @@ claude plugin marketplace remove <市场名> --scope local
 
 读：指南 §1.2、§3.1、§9；<https://code.claude.com/docs/en/plugins>、<https://code.claude.com/docs/en/plugins-reference>
 
-- [ ] 给开发工作流插件定名（kebab-case）
-- [ ] 写 `plugins/<插件名>/.claude-plugin/plugin.json`
-- [ ] 写一个最小 skill `plugins/<插件名>/skills/<技能名>/SKILL.md`，内容用占位，先不放流程设计
+- [x] 给开发工作流插件定名（kebab-case）
+- [x] 写 `plugins/<插件名>/.claude-plugin/plugin.json`
+- [x] 写一个最小 skill `plugins/<插件名>/skills/<技能名>/SKILL.md`，内容用占位，先不放流程设计
 
 验收：
 
@@ -56,9 +56,9 @@ claude --plugin-dir ./plugins/<插件名>   # 在这个会话里调 /<插件名>
 
 读：指南 §1.3、§10.2、§14；<https://code.claude.com/docs/en/discover-plugins>
 
-- [ ] 在市场里加条目，`source` 写相对路径
-- [ ] 走一遍安装，然后改 SKILL.md 正文，看新会话里有没有变化
-- [ ] 卸载插件、移除市场，清场
+- [x] 在市场里加条目，`source` 写相对路径
+- [x] 走一遍安装，然后改 SKILL.md 正文，看新会话里有没有变化
+- [x] 卸载插件、移除市场，清场
 
 验收：
 
