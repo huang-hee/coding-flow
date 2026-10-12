@@ -10,6 +10,14 @@
 			"author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/agents-workflow/plugins/agent-dev-flow" },
 			"category": "Engineering",
 			"tags": ["workflow", "develop", "agent", "skills"]
+		},
+		{
+			"name": "learn",
+			"source": "./plugins/learn",
+			"description": "learn插件，面向学习者群体使用，提供高效的学习体验。",
+			"author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/agents-workflow/plugins/learn" },
+			"category": "Education",
+			"tags": ["learning", "education", "skills"]
 		}
 	],
 	"renames": { "flow-commit": null }

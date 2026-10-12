@@ -75,10 +75,10 @@ claude plugin marketplace remove <市场名> --scope local
 
 读：指南 §3 全节、§15.2；<https://code.claude.com/docs/en/skills>
 
-- [ ] 把触发条件写进 description，验证能自动触发
-- [ ] 写一个带参数的 skill（`$ARGUMENTS`）
-- [ ] 写一个只能手动触发的 skill（`disable-model-invocation: true`）
-- [ ] 写一个用 `${CLAUDE_SKILL_DIR}` 调捆绑脚本的 skill
+- [x] 把触发条件写进 description，验证能自动触发
+- [x] 写一个带参数的 skill（`$ARGUMENTS`）
+- [x] 写一个只能手动触发的 skill（`disable-model-invocation: true`）
+- [x] 写一个用 `${CLAUDE_SKILL_DIR}` 调捆绑脚本的 skill
 
 验收：`claude plugin validate --strict plugins/<插件名>` 通过；自动触发、手动触发各验证一次；`claude plugin details <插件名>` 看 token 成本。
 

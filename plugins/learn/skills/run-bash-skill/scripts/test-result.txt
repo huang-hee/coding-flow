@@ -1,0 +1,4 @@
+pwd: /Users/huanghe/Work/Sites/agents-workflow
+bash-path: /Users/huanghe/Work/Sites/agents-workflow/plugins/learn/skills/run-bash-skill/scripts/test.sh
+CLAUDE_PLUGIN_ROOT: unset
+CLAUDE_SKILL_DIR: unset
