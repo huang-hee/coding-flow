@@ -1,6 +1,7 @@
 ---
 name: flow-commit
 description: 需要把改动提交进git版本仓库时调起。
+argument-hint: '[文件范围：路径列表，默认当前全部改动] [目标分支：要提交的分支，默认当前分支]'
 ---
 
 # 提交

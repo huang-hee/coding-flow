@@ -152,7 +152,31 @@ claude plugin update <插件名>@<市场名>
 
 验收：阶段 3、7、8 的命令全部通过。
 
-## 阶段 10 · Codex
+## 阶段 10 · Dynamic workflows 增强
+
+读：<https://code.claude.com/docs/en/workflows>、<https://code.claude.com/docs/en/plugins-reference>；本机官方插件 `claude-security`、`code-modernization` 里的 `workflows/` 和入口 skill / 命令
+
+- [ ] 先跑 `/workflow-authoring` 看编写参考，在 `.claude/workflows/` 手写一个最小 workflow，`/reload-skills` 后用 `/<名>` 跑通
+- [ ] 从阶段 9 的流程里挑一个适合扇出的节点，写成插件 `workflows/<名>.js`
+- [ ] 写一个入口 skill：用户调用它时调 Workflow，结果交给现有 skill 或脚本写回业务仓库
+- [ ] 回头修正指南里 workflow 的说明（触发条件写成了「需要用户显式选择多 agent 编排」）
+
+已定的方向：
+
+- workflow 只做增强。其他平台没有这个能力，核心流程不能依赖它。
+- workflow 自己不写文件、不向用户提问：结果落盘交给入口 skill，人工签核放在两次 workflow 运行之间。
+
+延后讨论（做到时再议）：Workflow 不可用时拒绝运行还是降级成派 subagent；参数非法时返回提示还是直接抛错。
+
+验收：
+
+```bash
+claude --plugin-dir ./plugins/<插件名> --debug   # 日志里有 "Total plugin workflows loaded"
+# 会话里：/ 补全能看到 /<插件名>:<workflow 名>
+# 分别用 /<插件名>:<workflow 名> <文本> 和入口 skill 各跑通一次，在 /workflows 里看每个 agent 的 token
+```
+
+## 阶段 11 · Codex
 
 读：<https://developers.openai.com/plugins/build/plugins>
 
@@ -167,18 +191,18 @@ codex plugin marketplace add <仓库路径>
 codex plugin add <插件名>@<市场名>
 ```
 
-## 阶段 11 · Copilot CLI
+## 阶段 12 · Copilot CLI
 
 - [ ] 验证 Copilot CLI 能不能直接读本市场
 
 验收（开场先跑 `copilot plugin --help` 核对命令）：用 `copilot plugin marketplace add` 添加本市场，再安装插件并调用。
 
-## 阶段 12 · Cursor
+## 阶段 13 · Cursor
 
 - [ ] 做决定：装上 Cursor 实测，还是只按文档加 `.cursor-plugin/` 清单
 - [ ] 按决定落地
 
-## 阶段 13 · 收尾
+## 阶段 14 · 收尾
 
 - [ ] 指南和仓库实际保持一致
 - [ ] README 补上各平台的安装说明

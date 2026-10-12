@@ -61,15 +61,19 @@ claude --plugin-dir ./plugins/my-tool   # 单个插件
 claude --plugin-dir ./plugins           # 整个文件夹，每个带清单的子目录算一个插件（需 v2.1.265+）
 ```
 
-只对当前会话有效。同名时本地副本盖掉已安装的版本，方便在不卸载的前提下试改动。
+只对当前会话有效，标识是 `<name>@inline`。同名时本地副本盖掉已安装的版本，方便在不卸载的前提下试改动。
 
-改完之后：
+改完怎么生效，先看插件是怎么加载的：
 
-| 改了什么                                                        | 怎么生效               |
-| :-------------------------------------------------------------- | :--------------------- |
-| `SKILL.md` 正文                                                 | 立即生效，不用做任何事 |
-| `agents/`、`hooks/`、`.mcp.json`、`.lsp.json`、`output-styles/` | `/reload-plugins`      |
-| `monitors/`                                                     | 重启会话               |
+| 加载方式                                                           | 改了什么                                                        | 怎么生效                                |
+| :----------------------------------------------------------------- | :-------------------------------------------------------------- | :-------------------------------------- |
+| `--plugin-dir`                                                     | 任何文件，包括 `SKILL.md` 正文                                  | `/reload-plugins`                       |
+| 本地目录市场里的相对路径插件（就地加载，不拷进缓存）               | 任何文件                                                        | 新会话或 `/reload-plugins`，不用抬版本  |
+| `~/.claude/skills/`、项目 `.claude/skills/` 下（含 skills-dir 插件） | `SKILL.md` 正文                                                 | 实时检测，立即生效                      |
+| 同上                                                               | `agents/`、`hooks/`、`.mcp.json`、`.lsp.json`、`output-styles/` | `/reload-plugins`                       |
+| 任何方式                                                           | `monitors/`                                                     | 重启会话                                |
+
+只有 `~/.claude/skills/` 和项目 `.claude/skills/` 下的 `SKILL.md` 有实时检测，`--plugin-dir` 加载的插件改了 `SKILL.md` 也要 `/reload-plugins`。
 
 验证清单：技能用 `/my-tool:skill-name` 调；子代理看 `/context` 的 Custom Agents 一节，或 @ 提及它的带前缀名；钩子就触发对应事件，然后翻钩子调试日志。
 
@@ -137,7 +141,7 @@ description: 发布前的自检流程。用户说「要发版」「发布前检�
 
 | 字段                        | 作用                                                                                                 |
 | :-------------------------- | :--------------------------------------------------------------------------------------------------- |
-| `name`                      | 技能列表里的显示名。**插件技能**的 `name` 决定斜杠命令最后一段；个人和项目级技能的命令名仍取自目录名 |
+| `name`                      | 命令名。**插件技能**的 `name` 替换斜杠命令最后一段，没写就用目录名；个人和项目级技能写了 `name` 也会变成 `/` 菜单里的命令名，目录名同样能调起 |
 | `description`               | Claude 判断何时启用的依据                                                                            |
 | `when_to_use`               | 追加的触发条件、触发短语、示例请求，接在 `description` 后面，同样计入 1536 字符上限                  |
 | `argument-hint`             | 自动补全时的参数提示，如 `[issue-number]`                                                            |
@@ -596,7 +600,7 @@ process.stdout.write(
 
 ## 9. 插件清单 `plugin.json`
 
-位置 `.claude-plugin/plugin.json`。**整个清单都是可选的**：不写的话 Claude Code 按默认位置自动发现组件，插件名取目录名。需要写元数据或自定义路径时才建它。写了的话只有 `name` 必填。
+位置 `.claude-plugin/plugin.json`。**整个清单都是可选的**：不写的话 Claude Code 按默认位置自动发现组件，插件名取市场条目的 `name`，用 `--plugin-dir` 加载时取目录名。需要写元数据或自定义路径时才建它。写了的话只有 `name` 必填。
 
 ```json
 {
@@ -625,7 +629,7 @@ process.stdout.write(
 | 字段                                                                                              | 行为                                                                     |
 | :------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------- |
 | `skills`                                                                                          | **追加**。默认 `skills/` 永远会扫，这里列的目录额外加载                  |
-| `commands`、`agents`、`workflows`、`outputStyles`、`experimental.themes`、`experimental.monitors` | **替换**。写了之后对应的默认目录不再扫。想保留默认目录就把它显式列进数组 |
+| `commands`、`agents`、`workflows`、`outputStyles`、`experimental.themes`、`experimental.monitors` | **替换**。写了之后对应的默认目录不再扫。想保留默认目录就把它显式列进数组。`agents` 只接受 `.md` 文件路径，不接受目录 |
 | `hooks`、`mcpServers`、`lspServers`                                                               | 各有自己的合并规则，可以是路径、数组或内联配置                           |
 
 路径规则：必须相对插件根、以 `./` 开头（`skills` 字段额外接受 `"."`）；不能用 `../` 逃出插件目录，逃出的路径会被拒绝且该组件不加载，插件其余部分照常。
@@ -638,13 +642,13 @@ process.stdout.write(
 
 Claude Code 忽略顶层不认识的字段，所以一份 `plugin.json` 可以同时兼作 npm 的 `package.json`、VS Code 或 Cursor 的扩展清单。`claude plugin validate` 把它们报成警告而不是错误，拼错到只差一两个字符时还会提示可能的正确名字。
 
-类型写错的处理不一样：多数字段类型不对会导致插件加载失败（比如 `keywords` 写成字符串）；`experimental` 和 `metadata` 写成非对象只是警告。
+类型写错的处理不一样：认识的字段类型不对，`validate` 判失败，加载时报同样的错，插件不加载（比如 `keywords` 写成字符串）；`experimental` 和 `metadata` 写成非对象只是警告。一句话：**不认识的字段宽松，认识的字段严格。**
 
 CI 里用 `--strict` 把警告当错误，能在发布前抓住拼错的字段名和从别的工具清单里带过来的残留字段。
 
 ## 10. 市场清单 `marketplace.json`
 
-位置是仓库根的 `.claude-plugin/marketplace.json`。必填三项：`name`（kebab-case，公开可见，用户 `/plugin install x@<name>` 时要打）、`owner`（至少有 `name`）、`plugins` 数组。
+位置是仓库根的 `.claude-plugin/marketplace.json`。必填三项：`name`（只能用字母、数字、`.`、`_`、`-`，以字母或数字开头，推荐 kebab-case；公开可见，用户 `/plugin install x@<name>` 时要打）、`owner`（至少有 `name`）、`plugins` 数组。
 
 ```json
 {
@@ -655,21 +659,21 @@ CI 里用 `--strict` 把警告当错误，能在发布前抓住拼错的字段�
 }
 ```
 
-可选字段：`$schema`、`description`、`version`、`metadata.pluginRoot`（让条目能写裸目录名）、`allowCrossMarketplaceDependenciesOn`、`renames`。
+可选字段：`$schema`、`description`、`version`、`metadata.pluginRoot`（让条目能写裸目录名）、`forceRemoveDeletedPlugins`、`allowCrossMarketplaceDependenciesOn`、`renames`。
 
-`renames` 是把某个旧插件名映射到新名字（或映射到 `null` 表示已删除），让已经装了的用户自动迁移。改名或删条目时一定记得加，否则老用户那边只是静默失效。
+`renames` 是把某个旧**插件名**映射到新名字（或映射到 `null` 表示已删除），让已经装了的用户自动迁移。改名或删条目时一定记得加，否则老用户那边只是静默失效。市场自己改名没有对应的迁移机制。
 
 ### 10.1 市场名不能乱起
 
-一批名字被官方保留，第三方用不了：`claude-code-marketplace`、`claude-code-plugins`、`claude-plugins-official`、`claude-plugins-community`、`claude-community`、`anthropic-marketplace`、`anthropic-plugins`、`agent-skills`、`anthropic-agent-skills`、`knowledge-work-plugins`、`life-sciences`、`claude-for-legal`、`claude-for-financial-services`、`financial-services-plugins`、`first-party-plugins`、`claude-tag-plugins`、`healthcare`。冒充官方的变体名（如 `official-claude-plugins`）也被拦。另外 `npm`、`pip`、`uv`、`cargo`、`github`、`gh` 任何大小写都不行。
+官方保留了一批名字，第三方用不了，大类有：官方和社区市场名（`claude-plugins-official`、`healthcare` 等）、冒充官方的变体和保留名的其他拼法、Claude Code 自己用的来源名（`inline`、`skills-dir` 等）、包管理器名（`npm`、`github` 等，任何大小写）、`claudeai-` 前缀。完整清单见 `市场和插件配置文件文档.md` §2.2。
 
-保留名是**每次加载市场时都重新检查**的，不是只在添加时查一次。已经注册的市场如果名字后来被收进保留列表，会直接停止加载并报告来源不可信。
+保留名是**每次加载市场时都重新检查**的，不是只在添加时查一次。已经注册的市场如果名字后来被判定为冒充官方或保留名的其他拼法，会连同它的插件一起停止加载。
 
-每个用户**一个市场名只能注册一个来源**，添加同名的第二个市场会替换掉第一个。所以要在一个市场名下发多个插件，就都写进同一份 `marketplace.json`。
+每个用户**一个市场名只能对应一个已注册的市场**，不能同时有两个同名市场。再添加同名市场时是替换还是拒绝，官方没写，未确认。要在一个市场名下发多个插件，就都写进同一份 `marketplace.json`。
 
 ### 10.2 条目里能写什么
 
-条目可以带 `plugin.json` 的任何字段，外加市场专属的 `source`、`category`、`tags`、`strict`、`relevance`、`headers`、`headersHelper`。
+条目可以带 `plugin.json` 的任何字段，外加市场专属的 `source`、`category`、`tags`、`strict`、`relevance`、`headers`、`headersHelper`。但插件自带 `plugin.json` 时，条目里的 `mcpServers`、`lspServers`、`userConfig`、`channels` 不生效；六个组件字段（`commands`、`agents`、`skills`、`hooks`、`outputStyles`、`themes`）怎么跟 `plugin.json` 合并由 `strict` 决定，见 `市场和插件配置文件文档.md` §4.2。
 
 展示类字段（`displayName`、`description`、`author`、`homepage`、`repository`、`license`、`keywords`）两边都能写，**条目的值优先**；条目没写的才回落到 `plugin.json`。
 
@@ -860,7 +864,7 @@ claude plugin details example-plugin
 | 钩子该拦却没拦                  | 用的是不是 `exit 1`。只有 `exit 2` 阻断；脚本路径写错也表现为不拦              |
 | 钩子 JSON 不起作用              | stdout 里是不是混进了别的输出，比如 shell 配置文件的欢迎语                     |
 | matcher 不匹配 MCP 工具         | 是不是写了裸服务名。要写 `mcp__plugin_<plugin>_<server>__.*`                   |
-| 改了但没生效                    | 技能正文立即生效；agent、钩子、MCP、LSP 要 `/reload-plugins`；监视器要重启会话 |
+| 改了但没生效                    | 看加载方式，见 §1.3 的表。`--plugin-dir` 改什么都要 `/reload-plugins`；监视器要重启会话 |
 
 调试日志：`claude --debug-file <path>`，或 `claude --debug` 后读 `~/.claude/debug/<session-id>.txt`。`CLAUDE_CODE_DEBUG_LOG_LEVEL=verbose` 能看到钩子 matcher 的命中计数。`/plugin` 的 Errors 标签页汇总加载错误。
 
@@ -874,7 +878,7 @@ Claude Code 用版本号当缓存键判断有没有更新。除 `command` 来源
 
 1. `plugin.json` 的 `version`
 2. 市场条目的 `version`
-3. 插件源码的 git commit SHA（`github`、`url`、`git-subdir`、以及 git 托管市场里的相对路径来源）
+3. 插件源码的 git commit SHA，取前 12 位（`github`、`url`、`git-subdir`、以及 git 托管市场里的相对路径来源）
 4. archive 来源的 SHA-256 摘要，取前 12 位
 5. `unknown`（npm 来源，或既不是 git 仓库的本地目录）
 
@@ -888,7 +892,7 @@ Claude Code 用版本号当缓存键判断有没有更新。除 `command` 来源
 
 本仓库用显式版本：**改了插件内容必须抬 `plugin.json` 的 `version`，否则用户收不到更新。** 版本只写在 `plugin.json`，市场条目不写，避免两处漂移。
 
-一个例外要记住：从**本地目录市场就地加载**的插件每次会话都读源文件，版本号写什么都不影响，改了就生效。所以本地开发时抬版本没有意义，走真实安装链路验证时才需要。
+一个例外要记住：从**本地目录市场就地加载**的插件直接读源文件，版本号写什么都不影响，改动在新会话或 `/reload-plugins` 后生效。所以本地开发时抬版本没有意义，走真实安装链路验证时才需要。
 
 打 tag：
 
@@ -913,7 +917,7 @@ claude plugin tag --push
 2. 三个 `name` 必须一致：目录名、`plugin.json` 的 `name`、市场条目的 `name`。
 3. 技能目录名与 `SKILL.md` 的 frontmatter `name` 一致。插件技能的斜杠命令名取自这个 `name`。
 4. 市场条目的 `description` 与 `plugin.json` 保持一致，`version` 只写在 `plugin.json`。
-5. `claude --plugin-dir ./plugins` 起会话试，改技能正文立即生效。
+5. `claude --plugin-dir ./plugins` 起会话试，改完执行 `/reload-plugins`。
 6. `node scripts/check.mjs` 通过再提交。
 
 `plugins/_` 开头的目录不登记进市场，校验脚本会跳过，适合放没想好要不要发的草稿。
@@ -943,7 +947,7 @@ CI 或没装 Claude Code 的环境用 `node scripts/check.mjs --no-cli` 跳过 C
 ```bash
 # 开发
 claude plugin init <name> [--with skills agents hooks mcp lsp output-style channel]
-claude --plugin-dir ./plugins            # 从目录加载，改完重开会话生效
+claude --plugin-dir ./plugins            # 从目录加载，改完 /reload-plugins
 claude --plugin-url <zip-url>            # 从远程 zip 加载，仅当前会话
 claude plugin validate <path> [--strict] [--json]
 claude plugin details <name>             # 组件清单 + token 成本
