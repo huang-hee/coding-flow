@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>一条任务怎么变成一个实例 · Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;family=Noto+Sans+SC:wght@400;500;600&amp;family=Noto+Serif+SC:wght@400&amp;display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f4f7f5;
+      --color-ink:     #1f3a33;
+      --color-muted:   #4a6b60;
+      --color-accent:  #1aa37a;
+      --font-sans:     'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif SC', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1280px; width: 100%; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: 40px;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">AGENT DEV FLOW · 09</p>
+    <h1>一条任务怎么变成一个实例</h1>
+
+    <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="d9-compose-title d9-compose-desc">
+      <title id="d9-compose-title">一条任务怎么变成一个实例</title>
+      <desc id="d9-compose-desc">架构图：task-dispatch 读取流程里的一条任务记录，按 agent、skill、params 从仓库取来角色文件、技能文件、产物模板和用 ref 引用的上游结果，拼成一个后台运行的 engineer 实例，由它写出产物 spec-tech.md。</desc>
+      <defs>
+        <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4a6b60"/></marker>
+        <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1aa37a"/></marker>
+        <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2a7f9e"/></marker>
+        <!-- 溪流汇成河：唯一一处渐变，按画布坐标从任务记录右边（296）铺到产物左边（1080），只给主干三条箭头描边 -->
+        <linearGradient id="river-d9-compose" gradientUnits="userSpaceOnUse" x1="296" y1="0" x2="1080" y2="0">
+          <stop offset="0" stop-color="#b7e4d3"/>
+          <stop offset="1" stop-color="#1aa37a"/>
+        </linearGradient>
+      </defs>
+
+      <rect width="100%" height="100%" fill="#f4f7f5"/>
+
+      <!-- ============ 箭头先画 ============ -->
+      <!-- 主干：任务记录 → task-dispatch → engineer 实例 → 产物，渐变描边 2px -->
+      <path d="M 296 392 H 456" fill="none" stroke="url(#river-d9-compose)" stroke-width="2" marker-end="url(#arrow-accent)"/>
+      <path d="M 696 392 H 808" fill="none" stroke="url(#river-d9-compose)" stroke-width="2" marker-end="url(#arrow-accent)"/>
+      <path d="M 968 392 H 1080" fill="none" stroke="url(#river-d9-compose)" stroke-width="2" marker-end="url(#arrow-accent)"/>
+
+      <!-- 四个来源进 task-dispatch 顶边，attach 点 536 / 564 / 588 / 616 -->
+      <!-- 上排两个从内侧边出来，顺着两个下排盒子之间的缝直落 -->
+      <path d="M 544 160 H 556 Q 564 160 564 168 V 360" fill="none" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <path d="M 608 160 H 596 Q 588 160 588 168 V 360" fill="none" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <!-- 下排两个从底边出来，向内折一次再落 -->
+      <path d="M 424 296 V 320 Q 424 328 432 328 H 528 Q 536 328 536 336 V 360" fill="none" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <path d="M 728 296 V 320 Q 728 328 720 328 H 624 Q 616 328 616 336 V 360" fill="none" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+      <!-- ============ 来源盒子（仓库里的文件，store 灰底） ============ -->
+      <!-- agents/engineer.md -->
+      <rect x="304" y="128" width="240" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="304" y="128" width="240" height="64" rx="6" fill="rgba(31,58,51,0.05)" stroke="#4a6b60" stroke-width="1"/>
+      <text x="424" y="156" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">谁、专业</text>
+      <text x="424" y="176" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">agents/engineer.md</text>
+      <!-- skills/write-file/SKILL.md -->
+      <rect x="608" y="128" width="240" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="608" y="128" width="240" height="64" rx="6" fill="rgba(31,58,51,0.05)" stroke="#4a6b60" stroke-width="1"/>
+      <text x="728" y="156" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">怎么做</text>
+      <text x="728" y="176" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">skills/write-file/SKILL.md</text>
+      <!-- templates/spec-tech.md -->
+      <rect x="304" y="232" width="240" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="304" y="232" width="240" height="64" rx="6" fill="rgba(31,58,51,0.05)" stroke="#4a6b60" stroke-width="1"/>
+      <text x="424" y="260" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">产物骨架</text>
+      <text x="424" y="280" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">templates/spec-tech.md</text>
+      <!-- specs.discuss 的结果（ref 解析出来的） -->
+      <rect x="608" y="232" width="240" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="608" y="232" width="240" height="64" rx="6" fill="rgba(31,58,51,0.05)" stroke="#4a6b60" stroke-width="1"/>
+      <text x="728" y="260" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">输入</text>
+      <text x="728" y="280" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">specs.discuss<tspan font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-weight="500"> 的结果</tspan></text>
+
+      <!-- ============ 主干节点 ============ -->
+      <!-- 任务记录：input -->
+      <rect x="40" y="320" width="256" height="144" rx="6" fill="#f4f7f5"/>
+      <rect x="40" y="320" width="256" height="144" rx="6" fill="rgba(74,107,96,0.10)" stroke="#7a948b" stroke-width="1"/>
+      <text x="56" y="348" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">任务记录</text>
+      <line x1="56" y1="360" x2="280" y2="360" stroke="rgba(31,58,51,0.12)" stroke-width="1"/>
+      <text x="56" y="376" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">task: spec-tech</text>
+      <text x="56" y="394" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">agent: <tspan fill="#1f3a33" font-weight="500">engineer</tspan></text>
+      <text x="56" y="412" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">skill: write-file</text>
+      <text x="56" y="430" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">params: template=<tspan fill="#1f3a33" font-weight="500">spec-tech</tspan>,</text>
+      <text x="72" y="448" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">content={ref: specs.discuss}</text>
+
+      <!-- task-dispatch：焦点 -->
+      <rect x="456" y="360" width="240" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="456" y="360" width="240" height="64" rx="6" fill="rgba(26,163,122,0.10)" stroke="#1aa37a" stroke-width="1.2"/>
+      <text x="576" y="388" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">task-dispatch</text>
+      <text x="576" y="408" fill="#4a6b60" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">解析 <tspan font-family="'Geist Mono', ui-monospace, monospace" font-weight="400">ref</tspan> · 读模板 · 拼实例</text>
+
+      <!-- engineer 实例：backend -->
+      <rect x="808" y="360" width="160" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="808" y="360" width="160" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="888" y="388" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">engineer 实例</text>
+      <text x="888" y="408" fill="#4a6b60" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">后台</text>
+
+      <!-- 产物：store -->
+      <rect x="1080" y="360" width="160" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="1080" y="360" width="160" height="64" rx="6" fill="rgba(31,58,51,0.05)" stroke="#4a6b60" stroke-width="1"/>
+      <text x="1160" y="388" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">产物</text>
+      <text x="1160" y="408" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">spec-tech.md</text>
+
+      <!-- ============ editorial 批注：落在产物底边 ============ -->
+      <text x="856" y="524" fill="#1f3a33" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif SC', serif">换成 tester 和 spec-test 模板，</text>
+      <text x="856" y="544" fill="#1f3a33" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif SC', serif">同一份 write-file 写出的就是测试方案</text>
+      <path d="M 1028 520 Q 1136 520 1160 432" fill="none" stroke="rgba(31,58,51,0.40)" stroke-width="1" stroke-dasharray="4,3"/>
+      <circle cx="1160" cy="424" r="2" fill="#1f3a33"/>
+
+      <!-- ============ 图例：底部横条 660 → 720 ============ -->
+      <line x1="48" y1="660" x2="1232" y2="660" stroke="rgba(31,58,51,0.10)" stroke-width="0.8"/>
+      <text x="48" y="676" fill="#4a6b60" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+      <!-- 实线：组装 -->
+      <line x1="48" y1="696" x2="84" y2="696" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <text x="96" y="701" fill="#4a6b60" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">组装</text>
+      <!-- 渐变主干：把 296→1080 那段渐变横向压到 200→240，复用同一个渐变 -->
+      <g transform="translate(184.8979592 0) scale(0.0510204082 1)">
+        <line x1="296" y1="696" x2="1080" y2="696" stroke="url(#river-d9-compose)" stroke-width="2"/>
+      </g>
+      <polygon points="240 692, 250 696, 240 700" fill="#1aa37a"/>
+      <text x="264" y="701" fill="#4a6b60" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">任务 → 实例 → 产物</text>
+      <!-- 灰底盒子：来自仓库里的文件 -->
+      <rect x="464" y="688" width="36" height="16" rx="4" fill="rgba(31,58,51,0.05)" stroke="#4a6b60" stroke-width="1"/>
+      <text x="512" y="701" fill="#4a6b60" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">来自仓库里的文件</text>
+    </svg>
+  </div>
+</body>
+</html>

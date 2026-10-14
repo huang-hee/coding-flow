@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>默认流程：九个节点，两条泳道 · Swimlane</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f4f7f5;
+      --color-ink:     #1f3a33;
+      --color-muted:   #4a6b60;
+      --color-accent:  #1aa37a;
+      --font-sans:     'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif SC', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1280px; width: 100%; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: 2.5rem;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 900px; display: block; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">AGENT DEV FLOW · 05</p>
+    <h1>默认流程：九个节点，两条泳道</h1>
+
+    <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="d5-default-flow-title d5-default-flow-desc">
+      <title id="d5-default-flow-title">默认流程：九个节点，两条泳道</title>
+      <desc id="d5-default-flow-desc">泳道图：前台 tech-leader 串行走完聊需求、聊方案、聊 CR 侧重点、测试、审查、交付六步并在五个卡口等用户确认，后台角色实例并行完成需求文档、三份方案与设计稿、实现和联调。</desc>
+      <defs>
+        <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><polygon points="0 0, 8 3, 0 6" fill="#4a6b60"/></marker>
+        <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><polygon points="0 0, 8 3, 0 6" fill="#1aa37a"/></marker>
+        <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><polygon points="0 0, 8 3, 0 6" fill="#2a7f9e"/></marker>
+        <linearGradient id="river-d5-default-flow" gradientUnits="userSpaceOnUse" x1="76" y1="176" x2="1124" y2="176">
+          <stop offset="0" stop-color="#b7e4d3"/>
+          <stop offset="1" stop-color="#1aa37a"/>
+        </linearGradient>
+      </defs>
+
+      <rect width="100%" height="100%" fill="#f4f7f5"/>
+
+      <!-- 列头 -->
+      <text x="76" y="52" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">clarify</text>
+      <text x="208" y="52" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">specs</text>
+      <text x="362" y="52" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">docs</text>
+      <text x="516" y="52" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">develop</text>
+      <text x="648" y="52" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">integrate</text>
+      <text x="780" y="52" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">prepare-review</text>
+      <text x="912" y="52" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">test</text>
+      <text x="1048" y="52" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">review</text>
+      <text x="1194" y="52" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">deliver</text>
+
+      <!-- 泳道分隔线 -->
+      <line x1="16" y1="64" x2="1264" y2="64" stroke="#b9cbc3" stroke-width="1"/>
+      <line x1="16" y1="312" x2="1264" y2="312" stroke="rgba(31,58,51,0.12)" stroke-width="1"/>
+      <line x1="16" y1="616" x2="1264" y2="616" stroke="#b9cbc3" stroke-width="1"/>
+
+      <!-- 泳道标签 -->
+      <text x="24" y="86" fill="#4a6b60" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">前台 · <tspan font-family="'Geist Mono', ui-monospace, monospace" font-size="12" font-weight="500">tech-leader</tspan></text>
+      <text x="24" y="104" fill="#7a948b" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">做完才往后走</text>
+      <text x="24" y="334" fill="#4a6b60" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">后台 · 角色实例</text>
+      <text x="24" y="352" fill="#7a948b" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">派完就走，并行</text>
+
+      <!-- 主干：前台六步，溪流汇成河（先画，盒子压在上面） -->
+      <path d="M 76,176 H 1123" fill="none" stroke="url(#river-d5-default-flow)" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <!-- 派发线：specs → write-prd / docs / develop -->
+      <path d="M 178,208 V 423" fill="none" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <path d="M 208,208 V 264 Q 208,272 216,272 H 354 Q 362,272 362,280 V 423" fill="none" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <path d="M 238,208 V 240 Q 238,248 246,248 H 508 Q 516,248 516,256 V 423" fill="none" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+      <!-- ref 等待：develop → integrate -->
+      <path d="M 516,488 V 520 Q 516,528 524,528 H 640 Q 648,528 648,520 V 489" fill="none" stroke="#4a6b60" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+      <!-- 前台泳道盒子 -->
+      <rect x="16" y="144" width="120" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="16" y="144" width="120" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="76" y="169" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">聊需求</text>
+      <text x="76" y="188" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">discuss</text>
+
+      <rect x="148" y="144" width="120" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="148" y="144" width="120" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="208" y="167" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">聊方案 · 编排</text>
+      <text x="208" y="184" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">discuss</text>
+      <text x="208" y="198" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">draw-flow</text>
+
+      <rect x="720" y="144" width="120" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="720" y="144" width="120" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="780" y="169" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">聊 CR 侧重点</text>
+      <text x="780" y="188" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">discuss</text>
+
+      <rect x="852" y="144" width="120" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="852" y="144" width="120" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="912" y="169" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">测试修复</text>
+      <text x="912" y="188" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">test-fix</text>
+
+      <rect x="984" y="144" width="128" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="984" y="144" width="128" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="1048" y="169" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">审查修改回归</text>
+      <text x="1048" y="188" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">review-code-test</text>
+
+      <rect x="1124" y="144" width="140" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="1124" y="144" width="140" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="1194" y="167" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">总结 · 提交 · 推送</text>
+      <text x="1194" y="184" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">summary</text>
+      <text x="1194" y="198" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">commit · push</text>
+
+      <!-- 后台泳道盒子 -->
+      <rect x="148" y="424" width="120" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="148" y="424" width="120" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="208" y="449" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">写需求文档</text>
+      <text x="208" y="468" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">write-prd</text>
+
+      <rect x="280" y="424" width="164" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="280" y="424" width="164" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="362" y="447" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">写三份方案 · 设计稿</text>
+      <text x="362" y="464" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">spec-ui · spec-tech</text>
+      <text x="362" y="478" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">spec-test · design-ui</text>
+
+      <rect x="456" y="424" width="120" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="456" y="424" width="120" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="516" y="447" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">实现 × 项目数</text>
+      <text x="516" y="464" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">frontend</text>
+      <text x="516" y="478" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">backend</text>
+
+      <rect x="588" y="424" width="120" height="64" rx="6" fill="#f4f7f5"/>
+      <rect x="588" y="424" width="120" height="64" rx="6" fill="#ffffff" stroke="#1f3a33" stroke-width="1"/>
+      <text x="648" y="449" fill="#1f3a33" font-size="16" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">联调</text>
+      <text x="648" y="468" fill="#4a6b60" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">joint</text>
+
+      <!-- 卡口徽章（唯一的 accent 用法） -->
+      <rect x="76" y="128" width="52" height="20" rx="4" fill="#f4f7f5"/>
+      <rect x="76" y="128" width="52" height="20" rx="4" fill="rgba(26,163,122,0.10)" stroke="#1aa37a" stroke-width="1"/>
+      <text x="102" y="142" fill="#1f3a33" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">卡口 1</text>
+
+      <rect x="196" y="128" width="64" height="20" rx="4" fill="#f4f7f5"/>
+      <rect x="196" y="128" width="64" height="20" rx="4" fill="rgba(26,163,122,0.10)" stroke="#1aa37a" stroke-width="1"/>
+      <text x="228" y="142" fill="#1f3a33" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">卡口 2·3</text>
+
+      <rect x="780" y="128" width="52" height="20" rx="4" fill="#f4f7f5"/>
+      <rect x="780" y="128" width="52" height="20" rx="4" fill="rgba(26,163,122,0.10)" stroke="#1aa37a" stroke-width="1"/>
+      <text x="806" y="142" fill="#1f3a33" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">卡口 4</text>
+
+      <rect x="1204" y="128" width="52" height="20" rx="4" fill="#f4f7f5"/>
+      <rect x="1204" y="128" width="52" height="20" rx="4" fill="rgba(26,163,122,0.10)" stroke="#1aa37a" stroke-width="1"/>
+      <text x="1230" y="142" fill="#1f3a33" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">卡口 5</text>
+
+      <!-- 图例 -->
+      <line x1="16" y1="652" x2="1264" y2="652" stroke="rgba(31,58,51,0.12)" stroke-width="0.8"/>
+      <text x="16" y="688" fill="#4a6b60" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+
+      <line x1="100" y1="684" x2="128" y2="684" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <text x="140" y="688" fill="#4a6b60" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">派发</text>
+
+      <line x1="220" y1="684" x2="248" y2="684" stroke="#4a6b60" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+      <text x="260" y="688" fill="#4a6b60" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"><tspan font-family="'Geist Mono', ui-monospace, monospace" font-size="12">ref</tspan> 等待</text>
+
+      <rect x="364" y="672" width="28" height="20" rx="4" fill="rgba(26,163,122,0.10)" stroke="#1aa37a" stroke-width="1"/>
+      <text x="404" y="688" fill="#4a6b60" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">卡口 · 需用户确认</text>
+    </svg>
+  </div>
+</body>
+</html>
