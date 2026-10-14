@@ -130,10 +130,10 @@ description: 发布前的自检流程。用户说「要发版」「发布前检�
 `description` 是唯一真正重要的字段，它决定 Claude 什么时候想起这个技能。写法要点：
 
 - 用用户会说的原话当关键词，而不是内部术语。
-- 把最关键的触发场景放最前面。`description` 和 `when_to_use` 合并后在技能清单里会被截到 1536 字符。
-- 不想被自动触发就写 `disable-model-invocation: true`，这时 `description` 完全不进上下文，一点常驻成本都不占。
+- 把最关键的触发场景放最前面。`description` 和 `when_to_use` 合并后，在技能清单里每条截到 1536 字符，上限由设置 `skillListingMaxDescChars` 控制。
+- 不想被自动触发就写 `disable-model-invocation: true`，这时 `description` 不进上下文，不占常驻成本。`claude plugin details` 的估算仍会把它算进 always-on，真实情况看 `/context`，见 §13.2。
 
-技能清单（名字 + description）常驻上下文，预算是模型上下文窗口的 1%。超预算时 Claude Code 从最少用的技能开始砍掉 description，名字保留。正文只在被调用时才载入。
+技能清单（名字 + description + when_to_use）常驻上下文，总预算默认是模型上下文窗口的 1%，可以用设置 `skillListingBudgetFraction` 调比例，或用环境变量 `SLASH_COMMAND_TOOL_CHAR_BUDGET` 设成固定字符数。超预算时 Claude Code 从最少用的技能开始砍掉 description，名字保留；被砍掉 description 的技能仍能调用，但 Claude 很难再主动想起它。正文只在被调用时才载入。
 
 ### 3.2 frontmatter 全字段
 
@@ -141,11 +141,11 @@ description: 发布前的自检流程。用户说「要发版」「发布前检�
 
 | 字段                        | 作用                                                                                                 |
 | :-------------------------- | :--------------------------------------------------------------------------------------------------- |
-| `name`                      | 命令名。**插件技能**的 `name` 替换斜杠命令最后一段，没写就用目录名；个人和项目级技能写了 `name` 也会变成 `/` 菜单里的命令名，目录名同样能调起 |
+| `name`                      | 命令名。**插件技能**的 `name` 替换斜杠命令最后一段，没写就用目录名；设了 `name` 且没被别的命令占用时，裸 `/name` 也能调起。个人和项目级技能写了 `name` 也会变成 `/` 菜单里的命令名，目录名同样能调起 |
 | `description`               | Claude 判断何时启用的依据                                                                            |
 | `when_to_use`               | 追加的触发条件、触发短语、示例请求，接在 `description` 后面，同样计入 1536 字符上限                  |
 | `argument-hint`             | 自动补全时的参数提示，如 `[issue-number]`                                                            |
-| `arguments`                 | 声明具名位置参数，正文里用 `$name` 取值                                                              |
+| `arguments`                 | 声明具名位置参数，正文里用 `$name` 取值。写成空格分隔的字符串或 YAML 列表；没有默认值语法；`${name}` 写法不会被替换，见 §3.7 |
 | `disable-model-invocation`  | `true` = 禁止自动触发，只能 `/name` 手动调                                                           |
 | `user-invocable`            | `false` = 只有 Claude 能调，从 `/` 菜单隐藏                                                          |
 | `allowed-tools`             | 本轮免授权的工具。只是预批准，不限制工具范围，下一条用户消息即失效                                   |
@@ -155,14 +155,16 @@ description: 发布前的自检流程。用户说「要发版」「发布前检�
 | `agent`                     | 配合 `context: fork`，指定用哪个 subagent 类型，默认 `general-purpose`                               |
 | `background`                | 仅 `context: fork` 时有效，`false` = 在触发那一轮里等结果                                            |
 | `hooks`                     | 技能被调用时注册钩子，之后整个会话一直生效                                                           |
-| `paths`                     | glob 列表，只在处理匹配的文件时才自动加载                                                            |
+| `paths`                     | glob 列表，只在处理匹配的文件时才自动加载。headless 实测没碰到匹配文件时技能也进了清单、也能被自动调用，与文档不符，交互会话未确认 |
 | `shell`                     | 正文里内联命令用哪个 shell，默认 `bash`                                                              |
 | `metadata`                  | 自由 map，给你自己的工具链读，Claude Code 不解释                                                     |
 | `license` / `compatibility` | Agent Skills 规范字段，Claude Code 接受但不做任何事                                                  |
 
 没有 `version` 字段。版本只写在 `plugin.json`。
 
-跨平台注意：claude.ai 上传和 Skills API 只接受 `name`、`description`、`license`、`compatibility`、`metadata`、`allowed-tools` 六个字段，多写一个是硬报错。要让技能能同步到 claude.ai，就把字段控制在这六个以内。
+不认识的字段会被静默忽略，`claude plugin validate --strict` 也不报。字段名拼错时（比如把 `disable-model-invocation` 写成 `disable_model_invocation`），对应功能悄悄失效，只能靠实际调用发现。
+
+跨平台注意：claude.ai 上传、Skills API、`package_skill.py` 打包只接受 `name`、`description`、`license`、`compatibility`、`metadata`、`allowed-tools` 六个字段，多写一个是硬报错。Claude Code 只从 claude.ai 下载同步技能，从不上传；要在 claude.ai 上用某个技能得手动上传，这时就把字段控制在这六个以内。
 
 ### 3.3 拆分大技能
 
@@ -176,7 +178,7 @@ description: 发布前的自检流程。用户说「要发版」「发布前检�
 - 校验脚本是 `scripts/validate.py`，不要读它的源码，直接跑
 ```
 
-Claude 需要时自己去 Read，平时不占上下文。官方示例里用的是平铺的 `reference.md`、`examples.md` 加一个 `scripts/` 目录，`references/`、`assets/` 这类目录名不是官方约定。
+Claude 需要时自己去 Read，平时不占上下文。Claude Code 文档的示例用的是平铺的 `reference.md`、`examples.md` 加一个 `scripts/` 目录；Agent Skills 规范把 `scripts/`、`references/`、`assets/` 列为可选目录。两种组织方式都行，同一个插件里统一一种。
 
 ### 3.4 跑脚本与引用同目录文件
 
@@ -194,25 +196,70 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/render.sh *)
 执行 `${CLAUDE_SKILL_DIR}/scripts/render.sh <csv-file>` 渲染图表。
 ```
 
-技能里可用的替换：`${CLAUDE_SKILL_DIR}`、`${CLAUDE_PROJECT_DIR}`、`${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}`、`${CLAUDE_SESSION_ID}`、`${CLAUDE_EFFORT}`，以及参数占位符 `$ARGUMENTS`、`$ARGUMENTS[N]`、`$N`、`$name`。
+技能里可用的替换：`${CLAUDE_SKILL_DIR}`、`${CLAUDE_PROJECT_DIR}`、`${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}`、`${CLAUDE_SESSION_ID}`、`${CLAUDE_EFFORT}`，以及参数占位符 `$ARGUMENTS`、`$ARGUMENTS[N]`、`$N`、`$name`。其中路径类的四个在 `allowed-tools` 的 Bash 规则里也会替换（`${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}` 只在插件技能里有）。
+
+几个容易踩的点：
+
+- **这些只是渲染技能文本时的字符串替换，不是环境变量。** 脚本进程里读不到 `CLAUDE_SKILL_DIR`、`CLAUDE_PLUGIN_ROOT`，工作目录是会话目录，不是技能目录。脚本要定位同目录的文件，用 `$(dirname "$0")`，或者由正文把 `${CLAUDE_SKILL_DIR}` 当参数传进去。
+- 只认带花括号的精确写法。`$CLAUDE_SKILL_DIR`、`${CLAUDE_SKILL_DIR:-x}` 都原样保留。正文里的 `$0` 是第一个参数的占位符，脚本里的 `$0` 才是脚本路径。
+- 上面的示例是按路径直接执行 `render.sh`，脚本要有可执行位（`chmod +x`），否则退出码 126，validate 不会提示。改用 `bash ${CLAUDE_SKILL_DIR}/scripts/render.sh` 调就不需要可执行位，但规则要同步写成 `Bash(bash ${CLAUDE_SKILL_DIR}/scripts/render.sh *)`：规则展开后，`*` 之前的字面部分必须和实际执行的命令对上。规则末尾的 ` *` 也能匹配不带参数的调用。
+- 开了沙箱自动放行（`autoAllowBashIfSandboxed`）时，沙箱内的 Bash 不写规则也不弹提示。要验证 `allowed-tools` 本身有没有生效，先排除这一项。
 
 ### 3.5 动态注入命令输出
 
 正文里的 `` !`command` `` 会在内容送给 Claude **之前**执行，输出替换占位符。多行用 ` ```! ` 代码块。三个坑：
 
 - **执行目录是会话的当前工作目录，不是技能目录。** 要稳定就用 `${CLAUDE_SKILL_DIR}` 或 `${CLAUDE_PROJECT_DIR}` 写全路径。
-- **bash 下任何非零退出码会整体中止这次技能调用**，Claude 完全看不到内容。除了 search/compare 类命令的 exit 1 有豁免，其他命令都该加 `|| true`。
-- 注入命令不弹权限提示，而是先按权限规则检查，非 allow 直接中止。
+- **bash 下任何非零退出码会整体中止这次技能调用**，Claude 收不到这次的技能内容，报错是 `Shell command failed for pattern "..."`。`grep`、`rg`、`egrep`、`fgrep`、`find`、`diff`、`test`、`[`、`git diff`、`git grep` 的 exit 1 算正常结果，其他命令预期可能非零的都该加 `|| true`。
+- **注入命令不弹权限提示，渲染前先按权限规则检查。** 命中 deny 规则一律中止，报错是 `Shell command permission check failed for pattern "..."`。
+  - auto 模式之外：检查结果不是 allow 就中止，包括本该询问的 ask 规则。没命中任何规则的命令可以用 `allowed-tools` 预批准，但 deny、ask 规则优先于它。
+  - auto 模式下：需要审批的命令不中止。技能照常加载，原位置换成一条「先运行这条命令」的指令，由 Claude 自己执行，再走 auto 模式的常规检查。设了 `agent` 的 forked 技能、会话里没有 shell 工具这两种情况仍会中止。
+  - 所以同一个技能在不同权限模式下表现不同。想让注入在渲染时稳定执行，就用 `allowed-tools` 预批准这条命令。
 
 只在行首或紧跟空白时才识别，`` KEY=!`cmd` `` 不会执行。
 
 ### 3.6 手动调用与自动触发
 
-手动调用是用户输入 `/plugin-name:skill-name`，可带参数，一条消息开头能叠加多个技能（首个加最多 5 个），尾部文本作为 `$ARGUMENTS` 传给每一个。
+手动调用是用户输入 `/plugin-name:skill-name`，可带参数。插件技能设了 `name` 且没被别的命令占用时，裸 `/name` 也能调起。
 
-自动触发走 Skill 工具，因此受权限规则管：`Skill` 整体 deny 能禁掉全部，`Skill(commit)` 精确匹配，`Skill(review-pr *)` 前缀匹配。
+技能名写在消息里的位置决定行为：
 
-调不起来时的排查顺序：问 Claude「有哪些技能可用」确认它被识别到；换成贴近 `description` 的措辞；用 `claude plugin validate` 看 frontmatter 有没有解析失败。YAML 坏掉时技能仍能 `/name` 跑，但匹配不到 description，这个症状很容易误判成「Claude 不听话」。
+| 位置 | 例子 | 结果 |
+| :--- | :--- | :--- |
+| 消息开头 | `/deploy staging` | 直接运行 |
+| 普通文字之后，作为前后不粘标点的独立词 | `帮我 /deploy 一下` | 不直接运行，只算这条消息的授权：Claude 回复时可以调起它，并按措辞判断你是否真要它跑 |
+| 前后粘着文字或标点 | `帮我/deploy。` | 只是普通文字，不算授权 |
+
+这份授权对 `disable-model-invocation: true` 的技能同样有效。验证「只能手动触发」时，负例里不要出现第二种写法，否则会误判成限制失效。只想提到技能名、不想授权，就去掉斜杠。
+
+文档说一条消息开头能叠加多个技能（首个加最多 5 个），尾部文本作为 `$ARGUMENTS` 传给每一个。`claude -p` 下实测没有叠加，第二个技能名被当成了第一个技能的参数，交互会话未确认。
+
+自动触发走 Skill 工具，因此受权限规则管：`Skill` 整体 deny 能禁掉全部，`Skill(commit)` 精确匹配，`Skill(review-pr *)` 前缀匹配。`disable-model-invocation: true` 的技能被 Claude 硬调时会被拦下，Claude Code 会让它提示用户自己运行 `/name`。
+
+`/name` 能跑但 Claude 从不自动调用时，按这个顺序查：
+
+1. 是否设了 `disable-model-invocation: true`。
+2. 问 Claude「有哪些技能可用」，或看 `/context` 的 Skills 部分，确认它在清单里、description 没被预算砍掉（§3.1）。
+3. 换成贴近 `description` 的措辞，或回头给 description 补上用户会说的原话。
+4. 用 `claude plugin validate` 看 frontmatter 有没有解析失败。YAML 坏掉时技能仍能 `/name` 跑，但匹配不到 description，这个症状很容易误判成「Claude 不听话」。
+
+验证自动触发时只看有没有发生 Skill 调用，不看回答内容：Claude 不调技能，也可能直接读源文件把问题答出来。命令行判定：
+
+```bash
+claude -p --output-format stream-json --verbose '<自然语言请求>' < /dev/null | grep -c '"name":"Skill"'
+```
+
+输出是紧凑 JSON，冒号后面没有空格。要量化触发率，用 `claude plugin eval` 加 `tool_used: Skill` 评分器，见 §13.4。
+
+### 3.7 参数
+
+- `$ARGUMENTS` 是调用时的整串参数，引号原样保留。`$ARGUMENTS[N]` 和 `$N` 从 0 编号，按 shell 规则分词，带引号的多个词算一个参数。
+- 没传值的位置占位符原样留在正文里：只传一个参数时，`$1` 还是 `$1`。`arguments` 声明的具名参数没传值时展开为空串。
+- 默认值没有声明式写法，要在正文里写成「为空时用 X」这样的指令。`argument-hint` 只是补全提示，不参与替换。
+- 没有任何占位符接收到参数时，Claude Code 会在正文末尾追加一行 `ARGUMENTS: <原样输入>`。
+- 正文里要写字面量 `$0`、`$ARGUMENTS` 或已声明的 `$name`，用反斜杠转义，比如 `\$0`。反斜杠挡不住 `${CLAUDE_*}` 的替换。
+- 参数值里带的 `$1`、`$ARGUMENTS` 这类文本按字面插入，不会二次展开。
+- Claude 自动调用时，参数串由模型自己拼，文档没写分词规则，实测可能整句落进 `$0`。位置参数只适合用户手动 `/name args` 的场景；要从自动调用里拿结构化入参，就在正文里写成指令，让 Claude 自己解析。
 
 ## 4. Agent：独立上下文的角色
 
@@ -443,6 +490,8 @@ stdout 必须只有那个 JSON 对象。shell 配置文件启动时打印的任�
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/validate.sh *)
 ---
 ```
+
+按路径直接执行的脚本要有可执行位（`chmod +x`）。技能调起的脚本进程里读不到 `CLAUDE_SKILL_DIR`、`CLAUDE_PLUGIN_ROOT` 环境变量，见 §3.4。
 
 ### 6.2 `bin/`：给 Claude 当命令用
 
@@ -838,33 +887,51 @@ CI 里用 `--strict` 把警告当错误，能在发布前抓住拼错的字段�
 claude plugin validate ./plugins/my-tool           # 校验插件
 claude plugin validate ./plugins/my-tool --strict  # 警告当错误，CI 用这个
 claude plugin validate ./.claude-plugin/marketplace.json
-claude plugin validate .claude/skills              # 只校验一个目录下的技能、agent、命令
+claude plugin validate .claude/skills              # 目录名是 skills/agents/commands 时只校验里面这一类；传 .claude 才校验三类
 claude plugin validate ./plugins/my-tool --json    # 机器可读，退出码不变
 ```
 
-没有清单的插件要把路径指到组件目录（`./my-plugin/agents`）。本仓库统一跑 `node scripts/check.mjs`，它先做结构一致性检查，再逐个调 `claude plugin validate --strict`。
+没有清单的插件要把路径指到组件目录（`./my-plugin/agents`）。
+
+校验范围要心里有数：
+
+- 在市场根目录跑，只校验 `marketplace.json` 和各个本地条目的 `plugin.json`，不读放在别的目录里的插件的 `SKILL.md`。要查技能就对插件目录跑。
+- 对 `SKILL.md` 只查这几类：缺 frontmatter、缺 `description` 键（warning，`--strict` 下算失败）；YAML 解析失败、`allowed-tools` / `shell` 等少数字段类型不对（error）。
+- 查不出来的：未知或拼错的字段、`name` 与目录名不一致、非法布尔值、`arguments` 写法不对、脚本没有可执行位、`description` 写成空串。`plugin.json` 正好相反，`--strict` 会报未知字段。所以 validate 通过不等于技能写对了，调用控制和参数都要实际跑一遍。本仓库统一跑 `node scripts/check.mjs`，它先做结构一致性检查，再逐个调 `claude plugin validate --strict`。
 
 ### 13.2 看清单与上下文成本
 
 ```bash
 claude plugin details example-plugin
+claude --plugin-dir ./plugins/my-tool plugin details my-tool   # 没安装的插件；--plugin-dir 必须写在 plugin 前面
 ```
 
-输出组件清单和 token 估算，分「always-on」（每个会话都付）和「on-invoke」（每次触发才付）。
+插件必须已经加载：已安装、在 skills 目录里，或者在同一条命令里用 `--plugin-dir` / `--plugin-url` 传入。local 作用域的插件只在对应的项目目录里找得到。
 
-这是评估一个插件值不值得的主要依据。技能的常驻成本只是名字加 description，正文只在调用时才进上下文，所以拆分参考文件能显著压低常驻成本。`disable-model-invocation: true` 的技能连 description 都不进上下文，常驻成本接近零。
+输出组件清单和 token 估算，分「always-on」（每个会话都付）和「on-invoke」（每次触发才付）。技能的 always-on 是 name、description、when_to_use 三部分；拆分参考文件只降 on-invoke，不降 always-on。要压常驻成本，就缩短 description，或者拆插件。
+
+这是评估一个插件值不值得的主要依据，但它是静态估算，有两处和运行时对不上：
+
+- 不扣除 `disable-model-invocation: true` 技能的 description，而这类技能运行时根本不进清单；
+- 不套用 1536 字符的截断，description 很长时会被高估。
+
+真实的常驻成本以 `/context` 的 Skills 部分为准，它和模型实际收到的清单一致。不开交互会话也能看：
+
+```bash
+claude -p --no-session-persistence --plugin-dir ./plugins/my-tool '/context'
+```
 
 ### 13.3 排错
 
 | 症状                            | 先查                                                                           |
 | :------------------------------ | :----------------------------------------------------------------------------- |
 | 组件完全没加载                  | 目录是不是误放进了 `.claude-plugin/`。只有 `plugin.json` 在里面                |
-| 技能 `/name` 能跑但从不自动触发 | frontmatter YAML 解析失败。`claude plugin validate` 看报错                     |
-| 插件 agent 静默失效             | 同上。插件 agent 的 frontmatter 坏了不报错，只是所有字段被忽略                 |
+| 技能 `/name` 能跑但从不自动触发 | 依次查：设了 `disable-model-invocation`；description 和用户说法对不上；被清单预算砍掉；frontmatter YAML 解析失败。见 §3.6 |
+| 插件 agent 静默失效             | frontmatter YAML 解析失败。插件 agent 的 frontmatter 坏了不报错，只是所有字段被忽略，`claude plugin validate` 看报错 |
 | 钩子该拦却没拦                  | 用的是不是 `exit 1`。只有 `exit 2` 阻断；脚本路径写错也表现为不拦              |
 | 钩子 JSON 不起作用              | stdout 里是不是混进了别的输出，比如 shell 配置文件的欢迎语                     |
 | matcher 不匹配 MCP 工具         | 是不是写了裸服务名。要写 `mcp__plugin_<plugin>_<server>__.*`                   |
-| 改了但没生效                    | 看加载方式，见 §1.3 的表。`--plugin-dir` 改什么都要 `/reload-plugins`；监视器要重启会话 |
+| 改了但没生效                    | 看加载方式，见 §1.3 的表。`--plugin-dir` 和本地目录市场的插件，改完用 `/reload-plugins`（`/reload-skills` 重扫的是技能和命令目录）；监视器要重启会话 |
 
 调试日志：`claude --debug-file <path>`，或 `claude --debug` 后读 `~/.claude/debug/<session-id>.txt`。`CLAUDE_CODE_DEBUG_LOG_LEVEL=verbose` 能看到钩子 matcher 的命中计数。`/plugin` 的 Errors 标签页汇总加载错误。
 
@@ -924,11 +991,20 @@ claude plugin tag --push
 
 ### 15.2 跨平台的约束
 
-技能是唯一的内容源，agents、hooks、`.mcp.json` 是 Claude 专属附加组件。因此**技能正文不要依赖 Claude 专属的 frontmatter 字段才成立**，其他平台会忽略那些字段。
+技能是唯一的内容源，agents、hooks、`.mcp.json` 是 Claude 专属附加组件。因此**技能正文不要依赖 Claude 专属的 frontmatter 字段才成立**。
 
-具体说：`context: fork`、`paths`、`hooks`、`argument-hint` 这些字段在别的平台上不存在。如果一个技能必须靠 `disable-model-invocation: true` 才不会乱触发，那它在别的平台上就会乱触发。要么把触发条件写进 `description` 让它自己站得住，要么接受这个差异并在插件 README 里写明。
+各平台认的字段不一样，处处通用的只有 `name` 和 `description`：
 
-想让技能能同步到 claude.ai，frontmatter 只能用 `name`、`description`、`license`、`compatibility`、`metadata`、`allowed-tools` 六个字段，多写一个是硬报错。
+- Cursor 认 `paths`、`disable-model-invocation`；
+- VS Code 认 `argument-hint`、`user-invocable`、`disable-model-invocation`，`context: fork` 是实验性的；
+- Codex 只读 `name`、`description`、`metadata.short-description`，其余字段静默忽略。禁止隐式调用要写在技能目录的 `agents/openai.yaml` 里：`policy.allow_implicit_invocation: false`；
+- `hooks` 在 Cursor 和 VS Code 的技能 frontmatter 里都没有。
+
+所以一个技能如果必须靠 `disable-model-invocation: true` 才不会乱触发，在 Codex 这类忽略该字段的平台上就会乱触发。要么把触发条件写进 `description` 让它自己站得住，要么接受这个差异并在插件 README 里写明。
+
+正文特性同样不可移植：`$ARGUMENTS`、`${CLAUDE_SKILL_DIR}`、`` !`cmd` `` 在 Codex、Cursor、Copilot 里都不生效，会原样交给模型。引用捆绑文件，可移植的写法是相对技能目录的路径。
+
+claude.ai 上传、Skills API、`package_skill.py` 打包这三条路只接受 `name`、`description`、`license`、`compatibility`、`metadata`、`allowed-tools` 六个字段，多写一个是硬报错，不是忽略。
 
 ### 15.3 校验脚本管什么
 
@@ -950,7 +1026,7 @@ claude plugin init <name> [--with skills agents hooks mcp lsp output-style chann
 claude --plugin-dir ./plugins            # 从目录加载，改完 /reload-plugins
 claude --plugin-url <zip-url>            # 从远程 zip 加载，仅当前会话
 claude plugin validate <path> [--strict] [--json]
-claude plugin details <name>             # 组件清单 + token 成本
+claude plugin details <name>             # 组件清单 + token 估算，插件需已加载（§13.2）
 claude plugin eval [target]              # 跑 eval 用例
 
 # 市场
@@ -966,21 +1042,23 @@ claude plugin tag [--push]               # 打 <name>--v<version>
 
 # 会话内
 /plugin                                  # 图形界面：Discover / Installed / Marketplaces / Errors
-/reload-plugins                          # 重载 agent、钩子、MCP、LSP
+/reload-plugins                          # 重载插件的技能、agent、钩子、MCP、LSP；插件改动用它，不用 /reload-skills
 ```
 
 ### 占位符
 
 | 占位符                      | 指向                 | 可用范围                                                                               |
 | :-------------------------- | :------------------- | :------------------------------------------------------------------------------------- |
-| `${CLAUDE_PLUGIN_ROOT}`     | 插件安装目录         | 技能与 agent 正文、钩子与监视器命令、MCP/LSP 配置                                      |
+| `${CLAUDE_PLUGIN_ROOT}`     | 插件安装目录         | 技能与 agent 正文、技能的 `allowed-tools` 规则、钩子与监视器命令、MCP/LSP 配置         |
 | `${CLAUDE_PLUGIN_DATA}`     | 跨更新存活的数据目录 | 同上                                                                                   |
 | `${CLAUDE_PROJECT_DIR}`     | 项目根               | 同上                                                                                   |
 | `${CLAUDE_SKILL_DIR}`       | `SKILL.md` 所在目录  | 技能正文，以及技能的 `allowed-tools` 规则                                              |
+| `${CLAUDE_SESSION_ID}`      | 当前会话 ID          | 技能正文                                                                               |
+| `${CLAUDE_EFFORT}`          | 当前 effort 档位     | 技能正文                                                                               |
 | `${user_config.KEY}`        | 用户配置值           | MCP/LSP 配置、钩子 exec form、技能与 agent 正文（非敏感值）。shell form 和监视器里禁用 |
-| `$ARGUMENTS`、`$N`、`$name` | 调用参数             | 技能正文                                                                               |
+| `$ARGUMENTS`、`$ARGUMENTS[N]`、`$N`、`$name` | 调用参数 | 技能正文，规则见 §3.7                                                   |
 
-三个路径占位符会作为同名环境变量导出给钩子进程和 MCP/LSP 子进程，但**不会**出现在 Claude 通过 Bash 工具执行的命令的环境里。
+三个路径占位符会作为同名环境变量导出给钩子进程和 MCP/LSP 子进程，但**不会**出现在 Bash 工具执行的命令和技能 `` !`cmd` `` 注入命令的环境里。`CLAUDE_SKILL_DIR` 也一样，技能捆绑的脚本读不到它（§3.4）。
 
 ### 组件默认位置
 
@@ -1002,16 +1080,23 @@ claude plugin tag [--push]               # 打 <name>--v<version>
 
 ### 官方文档
 
-| 主题               | 地址                                                  |
-| :----------------- | :---------------------------------------------------- |
-| 插件完整参考       | <https://code.claude.com/docs/en/plugins-reference>   |
-| 插件开发教程       | <https://code.claude.com/docs/en/plugins>             |
-| 市场创建与分发     | <https://code.claude.com/docs/en/plugin-marketplaces> |
-| 插件依赖与版本约束 | <https://code.claude.com/docs/en/plugin-dependencies> |
-| 插件 eval          | <https://code.claude.com/docs/en/plugin-evals>        |
-| 技能               | <https://code.claude.com/docs/en/skills>              |
-| 子代理             | <https://code.claude.com/docs/en/sub-agents>          |
-| 钩子               | <https://code.claude.com/docs/en/hooks>               |
-| 发现与安装插件     | <https://code.claude.com/docs/en/discover-plugins s>  |
+| 主题                               | 地址                                                           |
+| :--------------------------------- | :------------------------------------------------------------- |
+| 插件开发教程                       | <https://code.claude.com/docs/en/plugins/create>               |
+| 插件组件                           | <https://code.claude.com/docs/en/plugins/components>           |
+| `plugin.json` 参考                 | <https://code.claude.com/docs/en/plugins/manifest-reference>   |
+| `marketplace.json` 参考            | <https://code.claude.com/docs/en/plugins/marketplace-reference> |
+| 插件命令参考（validate、details 等） | <https://code.claude.com/docs/en/plugins/cli-reference>        |
+| 插件加载方式                       | <https://code.claude.com/docs/en/plugins/loading>              |
+| 插件成本与用量                     | <https://code.claude.com/docs/en/plugins/measure>              |
+| 插件排错                           | <https://code.claude.com/docs/en/plugins/troubleshooting>      |
+| 创建市场                           | <https://code.claude.com/docs/en/plugins/create-marketplace>   |
+| 托管与维护市场                     | <https://code.claude.com/docs/en/plugins/host-marketplace>     |
+| 插件依赖与版本约束                 | <https://code.claude.com/docs/en/plugins/dependencies>         |
+| 安装与管理插件                     | <https://code.claude.com/docs/en/plugins/install>              |
+| 插件 eval                          | <https://code.claude.com/docs/en/plugin-evals>                 |
+| 技能                               | <https://code.claude.com/docs/en/skills>                       |
+| 子代理                             | <https://code.claude.com/docs/en/sub-agents>                   |
+| 钩子                               | <https://code.claude.com/docs/en/hooks>                        |
 
-每个页面在地址后加 `.md` 能拿到 markdown 原文，适合直接喂给 Claude 查证。本机 `claude plugin --help` 的行为优先于线上文档，线上常滞后于版本。
+每个页面在地址后加 `.md` 能拿到 markdown 原文，适合直接喂给 Claude 查证。完整页面索引在 <https://code.claude.com/docs/llms.txt>。旧地址（`plugins-reference`、`plugin-marketplaces`、`discover-plugins` 等）还能打开，但 `plugins-reference` 现在只剩 `plugin.json` 参考，其余内容拆到了上面这些页面。本机 `claude plugin --help` 的行为优先于线上文档，线上常滞后于版本。

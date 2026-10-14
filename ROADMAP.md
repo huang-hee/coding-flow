@@ -86,7 +86,7 @@ claude plugin marketplace remove <市场名> --scope local
 
 读：指南 §4、§5、§7；<https://code.claude.com/docs/en/sub-agents>、<https://code.claude.com/docs/en/hooks>
 
-- [ ] 写一个子代理 `agents/<名>.md`
+- [x] 写一个子代理 `agents/<名>.md`
 - [ ] 写 `hooks/hooks.json`，脚本放 `scripts/`：SessionStart 注入上下文，或者 PreToolUse 拦截，二选一
 - [ ] 验证 exit 2 能阻断
 
