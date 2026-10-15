@@ -6,7 +6,7 @@
 		{
 			"name": "agent-dev-flow",
 			"source": "./plugins/agent-dev-flow",
-			"description": "agent智能体开发场景流程插件，面向开发工程师群体使用，遵循业务需求提出->开发需求落地->需求设计->需求实现->需求发布的完整流程，帮助开发者高效执行各个业务场景下开发的任务。",
+			"description": "开发流程插件：把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送装进你自己的 AI 编码工具。六个角色、十三份技能、五个卡口，纯流程不含公司规范。",
 			"author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/agents-workflow/plugins/agent-dev-flow" },
 			"category": "Engineering",
 			"tags": ["workflow", "develop", "agent", "skills"]

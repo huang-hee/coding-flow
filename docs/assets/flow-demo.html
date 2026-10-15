@@ -557,7 +557,7 @@ const FLOW = {
         skills: [{ skill: 'review-code-test-loop', params: { criteria: ref('prepare-review.discuss'), spec: ref('docs.spec-tech'), cases: ref('docs.spec-test'), build: ref('test.test-fix'), max_rounds: 5 } }] },
     ] },
     { node: 'deliver', generated: true, tasks: [
-      { task: 'summary', agent: 'pd-assistant', confirm: true,
+      { task: 'summary', agent: 'tech-leader', confirm: true,
         skills: [{ skill: 'write-file', params: { template: 'summary', content: [ref('clarify.discuss'), ref('specs.discuss'), ref('test.test-fix'), ref('review.review-code-test')] } }] },
       { task: 'commit', agent: 'tech-leader',
         skills: [{ skill: 'flow-commit', params: {
@@ -646,7 +646,7 @@ const STORY = [
   ], gate: {
     kind: 'fixed', n: 3, task: 'specs.draw-flow',
     question: '编排好了，开始执行？',
-    desc: '七个节点、十四条任务已经写进 flow.yaml，确认后就按它跑。',
+    desc: '七个节点、十三条任务已经写进 flow.yaml，确认后就按它跑。',
     options: REDO_OPTIONS,
     after: [{ task: 'specs.draw-flow', status: 'done', log: '用户确认，流程开始执行' }],
   } },
@@ -736,7 +736,7 @@ const STORY = [
   ] },
   // 20
   { node: 'deliver', acts: [
-    { task: 'deliver.summary', status: 'doing', log: '进 deliver：pd-assistant 在前台写改动总结' },
+    { task: 'deliver.summary', status: 'doing', log: '进 deliver：tech-leader 写改动总结' },
     { task: 'deliver.summary', status: 'confirming', log: '总结写完，停在卡口 5' },
   ], gate: {
     kind: 'fixed', n: 5, task: 'deliver.summary',

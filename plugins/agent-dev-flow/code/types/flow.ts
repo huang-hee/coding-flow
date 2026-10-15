@@ -31,9 +31,9 @@ export interface Task {
 	/** 谁做 */
 	agent: Agent
 	/** 为 true 时不阻塞流程；省略即前台任务 */
-	background?: boolean
+	background?: true
 	/** 卡口：done 后要用户确认才往后走；只能标在前台任务上 */
-	confirm?: boolean
+	confirm?: true
 	/** 运行时字段，由执行者写 */
 	status: TaskStatus
 	/** 按顺序执行；没有就省略 */

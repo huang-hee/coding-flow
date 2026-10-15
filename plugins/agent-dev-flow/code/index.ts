@@ -1,5 +1,5 @@
 const main_agent = {
-	name: 'scheduler' //
+	name: 'tech-leader' //
 }
 
 /**

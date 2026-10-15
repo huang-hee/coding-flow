@@ -1,0 +1,114 @@
+# 默认流程（前后端 + 涉及 UI）。字段定义见 docs/flow-schema.md；单项目、不涉及 UI 的裁剪见 docs/plugin-plan.md 6.5
+schema: 1 # 当前版本未生效
+name: <需求名>
+branch: feat/<需求名>
+status: active
+projects: [frontend, backend]
+nodes:
+  - node: clarify
+    tasks:
+      - task: discuss
+        agent: tech-leader
+        status: todo
+        confirm: true
+        skills:
+          - { skill: deep-discuss, params: { scene: requirement } }
+
+  - node: specs
+    tasks:
+      - task: write-prd
+        agent: pd-assistant
+        background: true
+        status: todo
+        skills:
+          - { skill: write-file, params: { template: requirement, content: { ref: clarify.discuss } } }
+      - task: discuss
+        agent: tech-leader
+        status: todo
+        confirm: true
+        skills:
+          - { skill: deep-discuss, params: { scene: [tech, ui, test], requirement: { ref: clarify.discuss } } }
+      - task: draw-flow
+        agent: tech-leader
+        status: todo
+        confirm: true
+        skills:
+          - { skill: draw-flow, params: { specs: { ref: specs.discuss } } }
+
+  # ---- 以下由 specs.draw-flow 生成 ----
+
+  - node: docs
+    tasks:
+      - { task: spec-ui, agent: ui, background: true, status: todo, skills: [{ skill: write-file, params: { template: spec-ui, content: { ref: specs.discuss } } }] }
+      - { task: spec-tech, agent: engineer, background: true, status: todo, skills: [{ skill: write-file, params: { template: spec-tech, content: { ref: specs.discuss } } }] }
+      - { task: spec-test, agent: tester, background: true, status: todo, skills: [{ skill: write-file, params: { template: spec-test, content: { ref: specs.discuss } } }] }
+      - { task: design-ui, agent: ui, background: true, status: todo, skills: [{ skill: design-ui, params: { spec: { ref: specs.discuss } } }] }
+
+  - node: develop
+    tasks:
+      - { task: frontend, agent: engineer, background: true, status: todo, skills: [{ skill: implement, params: { project: frontend, design: { ref: specs.discuss }, mockup: { ref: docs.design-ui } } }] }
+      - { task: backend, agent: engineer, background: true, status: todo, skills: [{ skill: implement, params: { project: backend, design: { ref: specs.discuss } } }] }
+
+  - node: integrate
+    tasks:
+      - task: joint
+        agent: engineer
+        background: true
+        status: todo
+        skills:
+          - { skill: implement, params: { project: fullstack, scope: integration, spec: { ref: docs.spec-tech }, frontend: { ref: develop.frontend }, backend: { ref: develop.backend } } }
+
+  - node: prepare-review
+    tasks:
+      - task: discuss
+        agent: tech-leader
+        status: todo
+        confirm: true
+        skills:
+          - { skill: deep-discuss, params: { scene: review-criteria, spec: { ref: docs.spec-tech } } }
+
+  - node: test
+    tasks:
+      - task: test-fix
+        agent: tech-leader
+        status: todo
+        skills:
+          - { skill: test-fix-loop, params: { cases: { ref: docs.spec-test }, build: { ref: integrate.joint }, max_rounds: 5 } }
+
+  - node: review
+    tasks:
+      - task: review-code-test
+        agent: tech-leader
+        status: todo
+        skills:
+          - { skill: review-code-test-loop, params: { criteria: { ref: prepare-review.discuss }, spec: { ref: docs.spec-tech }, cases: { ref: docs.spec-test }, build: { ref: test.test-fix }, max_rounds: 5 } }
+
+  - node: deliver
+    tasks:
+      - task: summary
+        agent: tech-leader
+        status: todo
+        confirm: true
+        skills:
+          - { skill: write-file, params: { template: summary, content: [{ ref: clarify.discuss }, { ref: specs.discuss }, { ref: test.test-fix }, { ref: review.review-code-test }] } }
+      - task: commit
+        agent: tech-leader
+        status: todo
+        skills:
+          - skill: flow-commit
+            params:
+              files:
+                - { ref: develop.frontend }
+                - { ref: develop.backend }
+                - { ref: integrate.joint }
+                - { ref: test.test-fix }
+                - { ref: review.review-code-test }
+                - { ref: specs.write-prd }
+                - { ref: docs.spec-ui }
+                - { ref: docs.spec-tech }
+                - { ref: docs.spec-test }
+                - { ref: deliver.summary }
+              message: <提交信息>
+      - task: push
+        agent: tech-leader
+        status: todo

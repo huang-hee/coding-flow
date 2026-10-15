@@ -1,7 +1,5 @@
 # ROADMAP
 
-<!-- TODO(human): 审阅整份清单，按你的想法增删改；改完删掉这一行 -->
-
 从零搭一个面向 Claude Code、Codex、Copilot CLI、Cursor 的 agent 插件市场，边做边学。先把 Claude Code 做透：Codex 和 Copilot CLI 都能直接读 `.claude-plugin/marketplace.json`，所以这一层就是各平台共用的底座。首个插件是面向开发工程师的工作流插件。
 
 ## 怎么推进
@@ -137,18 +135,19 @@ claude plugin update <插件名>@<市场名>
 
 - [ ] 你用代码描述流程：节点、变量、判断逻辑
 - [ ] Claude 从代码梳理出方案文档和流程图，你确认
-- [ ] 落进插件：schema 声明流程，脚本负责判定，先做极简流程
+- [ ] 落进插件：draw-flow 生成 flow.yaml，技能返回 passed 做判定，卡口走 AskUserQuestion，先跑默认流程
 - [ ] 在一个真实业务仓库里跑通一次跨会话的流程
 
 已定的方向：
 
 - 内置一套完整流程，由 agent 驱动。
-- schema 要让 agent 读得懂；遇到判断，调脚本拿确定结果。
+- 流程文件 agent 可读，字段定稿见 `docs/flow-schema.md`；条件不用自然语言，检查类技能返回带 passed。
 - 流程状态放在业务仓库里，跟文档一起提交。
 - 核心只用可移植机制。
-- 流程概念以 team-ai-workflow 重构方案第五章为目标。
+- 方案定稿见 `docs/plugin-plan.md`，Claude Code 上的可行性与实测见 `docs/feasibility-claude-code.md`。
+- 卡口确认必须是用户的明确选择，不把「继续」「嗯」或没回答当确认。
 
-延后讨论（做到时再议）：节点跳过怎么配置；人工停顿怎么防止 agent 自我放行。
+延后讨论：流程点可配置归二期。待拍板三处：前台任务口径改为「派出后等完工通知」、flow.yaml 状态写入走加锁脚本、模板放进各技能目录。
 
 验收：阶段 3、7、8 的命令全部通过。
 

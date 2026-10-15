@@ -65,13 +65,13 @@ claude --plugin-dir ./plugins           # 整个文件夹，每个带清单的�
 
 改完怎么生效，先看插件是怎么加载的：
 
-| 加载方式                                                           | 改了什么                                                        | 怎么生效                                |
-| :----------------------------------------------------------------- | :-------------------------------------------------------------- | :-------------------------------------- |
-| `--plugin-dir`                                                     | 任何文件，包括 `SKILL.md` 正文                                  | `/reload-plugins`                       |
-| 本地目录市场里的相对路径插件（就地加载，不拷进缓存）               | 任何文件                                                        | 新会话或 `/reload-plugins`，不用抬版本  |
-| `~/.claude/skills/`、项目 `.claude/skills/` 下（含 skills-dir 插件） | `SKILL.md` 正文                                                 | 实时检测，立即生效                      |
-| 同上                                                               | `agents/`、`hooks/`、`.mcp.json`、`.lsp.json`、`output-styles/` | `/reload-plugins`                       |
-| 任何方式                                                           | `monitors/`                                                     | 重启会话                                |
+| 加载方式                                                             | 改了什么                                                        | 怎么生效                               |
+| :------------------------------------------------------------------- | :-------------------------------------------------------------- | :------------------------------------- |
+| `--plugin-dir`                                                       | 任何文件，包括 `SKILL.md` 正文                                  | `/reload-plugins`                      |
+| 本地目录市场里的相对路径插件（就地加载，不拷进缓存）                 | 任何文件                                                        | 新会话或 `/reload-plugins`，不用抬版本 |
+| `~/.claude/skills/`、项目 `.claude/skills/` 下（含 skills-dir 插件） | `SKILL.md` 正文                                                 | 实时检测，立即生效                     |
+| 同上                                                                 | `agents/`、`hooks/`、`.mcp.json`、`.lsp.json`、`output-styles/` | `/reload-plugins`                      |
+| 任何方式                                                             | `monitors/`                                                     | 重启会话                               |
 
 只有 `~/.claude/skills/` 和项目 `.claude/skills/` 下的 `SKILL.md` 有实时检测，`--plugin-dir` 加载的插件改了 `SKILL.md` 也要 `/reload-plugins`。
 
@@ -139,26 +139,26 @@ description: 发布前的自检流程。用户说「要发版」「发布前检�
 
 所有字段都可选，`description` 强烈建议写。插件里的布尔字段接受 `yes`/`no`/`on`/`off`/`1`/`0` 和 `true`/`false`，大小写不敏感。
 
-| 字段                        | 作用                                                                                                 |
-| :-------------------------- | :--------------------------------------------------------------------------------------------------- |
+| 字段                        | 作用                                                                                                                                                                                                 |
+| :-------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`                      | 命令名。**插件技能**的 `name` 替换斜杠命令最后一段，没写就用目录名；设了 `name` 且没被别的命令占用时，裸 `/name` 也能调起。个人和项目级技能写了 `name` 也会变成 `/` 菜单里的命令名，目录名同样能调起 |
-| `description`               | Claude 判断何时启用的依据                                                                            |
-| `when_to_use`               | 追加的触发条件、触发短语、示例请求，接在 `description` 后面，同样计入 1536 字符上限                  |
-| `argument-hint`             | 自动补全时的参数提示，如 `[issue-number]`                                                            |
-| `arguments`                 | 声明具名位置参数，正文里用 `$name` 取值。写成空格分隔的字符串或 YAML 列表；没有默认值语法；`${name}` 写法不会被替换，见 §3.7 |
-| `disable-model-invocation`  | `true` = 禁止自动触发，只能 `/name` 手动调                                                           |
-| `user-invocable`            | `false` = 只有 Claude 能调，从 `/` 菜单隐藏                                                          |
-| `allowed-tools`             | 本轮免授权的工具。只是预批准，不限制工具范围，下一条用户消息即失效                                   |
-| `disallowed-tools`          | 技能激活期间把这些工具从可用池里移除                                                                 |
-| `model` / `effort`          | 本轮覆盖模型与思考强度，不写进设置                                                                   |
-| `context`                   | 目前只有 `fork` 一个值，让技能在 forked subagent 里跑                                                |
-| `agent`                     | 配合 `context: fork`，指定用哪个 subagent 类型，默认 `general-purpose`                               |
-| `background`                | 仅 `context: fork` 时有效，`false` = 在触发那一轮里等结果                                            |
-| `hooks`                     | 技能被调用时注册钩子，之后整个会话一直生效                                                           |
-| `paths`                     | glob 列表，只在处理匹配的文件时才自动加载。headless 实测没碰到匹配文件时技能也进了清单、也能被自动调用，与文档不符，交互会话未确认 |
-| `shell`                     | 正文里内联命令用哪个 shell，默认 `bash`                                                              |
-| `metadata`                  | 自由 map，给你自己的工具链读，Claude Code 不解释                                                     |
-| `license` / `compatibility` | Agent Skills 规范字段，Claude Code 接受但不做任何事                                                  |
+| `description`               | Claude 判断何时启用的依据                                                                                                                                                                            |
+| `when_to_use`               | 追加的触发条件、触发短语、示例请求，接在 `description` 后面，同样计入 1536 字符上限                                                                                                                  |
+| `argument-hint`             | 自动补全时的参数提示，如 `[issue-number]`                                                                                                                                                            |
+| `arguments`                 | 声明具名位置参数，正文里用 `$name` 取值。写成空格分隔的字符串或 YAML 列表；没有默认值语法；`${name}` 写法不会被替换，见 §3.7                                                                         |
+| `disable-model-invocation`  | `true` = 禁止自动触发，只能 `/name` 手动调                                                                                                                                                           |
+| `user-invocable`            | `false` = 只有 Claude 能调，从 `/` 菜单隐藏                                                                                                                                                          |
+| `allowed-tools`             | 本轮免授权的工具。只是预批准，不限制工具范围，下一条用户消息即失效                                                                                                                                   |
+| `disallowed-tools`          | 技能激活期间把这些工具从可用池里移除                                                                                                                                                                 |
+| `model` / `effort`          | 本轮覆盖模型与思考强度，不写进设置                                                                                                                                                                   |
+| `context`                   | 目前只有 `fork` 一个值，让技能在 forked subagent 里跑                                                                                                                                                |
+| `agent`                     | 配合 `context: fork`，指定用哪个 subagent 类型，默认 `general-purpose`                                                                                                                               |
+| `background`                | 仅 `context: fork` 时有效，`false` = 在触发那一轮里等结果                                                                                                                                            |
+| `hooks`                     | 技能被调用时注册钩子，之后整个会话一直生效                                                                                                                                                           |
+| `paths`                     | glob 列表，只在处理匹配的文件时才自动加载。headless 实测没碰到匹配文件时技能也进了清单、也能被自动调用，与文档不符，交互会话未确认                                                                   |
+| `shell`                     | 正文里内联命令用哪个 shell，默认 `bash`                                                                                                                                                              |
+| `metadata`                  | 自由 map，给你自己的工具链读，Claude Code 不解释                                                                                                                                                     |
+| `license` / `compatibility` | Agent Skills 规范字段，Claude Code 接受但不做任何事                                                                                                                                                  |
 
 没有 `version` 字段。版本只写在 `plugin.json`。
 
@@ -202,7 +202,7 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/render.sh *)
 
 - **这些只是渲染技能文本时的字符串替换，不是环境变量。** 脚本进程里读不到 `CLAUDE_SKILL_DIR`、`CLAUDE_PLUGIN_ROOT`，工作目录是会话目录，不是技能目录。脚本要定位同目录的文件，用 `$(dirname "$0")`，或者由正文把 `${CLAUDE_SKILL_DIR}` 当参数传进去。
 - 只认带花括号的精确写法。`$CLAUDE_SKILL_DIR`、`${CLAUDE_SKILL_DIR:-x}` 都原样保留。正文里的 `$0` 是第一个参数的占位符，脚本里的 `$0` 才是脚本路径。
-- 上面的示例是按路径直接执行 `render.sh`，脚本要有可执行位（`chmod +x`），否则退出码 126，validate 不会提示。改用 `bash ${CLAUDE_SKILL_DIR}/scripts/render.sh` 调就不需要可执行位，但规则要同步写成 `Bash(bash ${CLAUDE_SKILL_DIR}/scripts/render.sh *)`：规则展开后，`*` 之前的字面部分必须和实际执行的命令对上。规则末尾的 ` *` 也能匹配不带参数的调用。
+- 上面的示例是按路径直接执行 `render.sh`，脚本要有可执行位（`chmod +x`），否则退出码 126，validate 不会提示。改用 `bash ${CLAUDE_SKILL_DIR}/scripts/render.sh` 调就不需要可执行位，但规则要同步写成 `Bash(bash ${CLAUDE_SKILL_DIR}/scripts/render.sh *)`：规则展开后，`*` 之前的字面部分必须和实际执行的命令对上。规则末尾的 `*` 也能匹配不带参数的调用。
 - 开了沙箱自动放行（`autoAllowBashIfSandboxed`）时，沙箱内的 Bash 不写规则也不弹提示。要验证 `allowed-tools` 本身有没有生效，先排除这一项。
 
 ### 3.5 动态注入命令输出
@@ -224,11 +224,11 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/render.sh *)
 
 技能名写在消息里的位置决定行为：
 
-| 位置 | 例子 | 结果 |
-| :--- | :--- | :--- |
-| 消息开头 | `/deploy staging` | 直接运行 |
+| 位置                                   | 例子                | 结果                                                                                |
+| :------------------------------------- | :------------------ | :---------------------------------------------------------------------------------- |
+| 消息开头                               | `/deploy staging`   | 直接运行                                                                            |
 | 普通文字之后，作为前后不粘标点的独立词 | `帮我 /deploy 一下` | 不直接运行，只算这条消息的授权：Claude 回复时可以调起它，并按措辞判断你是否真要它跑 |
-| 前后粘着文字或标点 | `帮我/deploy。` | 只是普通文字，不算授权 |
+| 前后粘着文字或标点                     | `帮我/deploy。`     | 只是普通文字，不算授权                                                              |
 
 这份授权对 `disable-model-invocation: true` 的技能同样有效。验证「只能手动触发」时，负例里不要出现第二种写法，否则会误判成限制失效。只想提到技能名、不想授权，就去掉斜杠。
 
@@ -335,23 +335,23 @@ color: cyan
 
 ```json
 {
-	"description": "提交前跑仓库校验",
-	"hooks": {
-		"PreToolUse": [
-			{
-				"matcher": "Bash",
-				"if": "Bash(git commit *)",
-				"hooks": [
-					{
-						"type": "command",
-						"command": "node",
-						"args": ["${CLAUDE_PLUGIN_ROOT}/scripts/pre-commit-gate.js"],
-						"timeout": 60
-					}
-				]
-			}
-		]
-	}
+  "description": "提交前跑仓库校验",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "if": "Bash(git commit *)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/pre-commit-gate.js"],
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
 }
 ```
 
@@ -450,11 +450,11 @@ JSON 输出三类字段：通用字段（`continue`、`stopReason`、`systemMess
 
 ```json
 {
-	"hookSpecificOutput": {
-		"hookEventName": "PreToolUse",
-		"permissionDecision": "deny",
-		"permissionDecisionReason": "本仓库禁止直接改 plugin.json 的 version，用 scripts/bump.mjs"
-	}
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "本仓库禁止直接改 plugin.json 的 version，用 scripts/bump.mjs"
+  }
 }
 ```
 
@@ -507,18 +507,18 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/validate.sh *)
 
 ```json
 {
-	"hooks": {
-		"SessionStart": [
-			{
-				"hooks": [
-					{
-						"type": "command",
-						"command": "diff -q \"${CLAUDE_PLUGIN_ROOT}/package.json\" \"${CLAUDE_PLUGIN_DATA}/package.json\" >/dev/null 2>&1 || (cd \"${CLAUDE_PLUGIN_DATA}\" && cp \"${CLAUDE_PLUGIN_ROOT}/package.json\" . && npm install) || rm -f \"${CLAUDE_PLUGIN_DATA}/package.json\""
-					}
-				]
-			}
-		]
-	}
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "diff -q \"${CLAUDE_PLUGIN_ROOT}/package.json\" \"${CLAUDE_PLUGIN_DATA}/package.json\" >/dev/null 2>&1 || (cd \"${CLAUDE_PLUGIN_DATA}\" && cp \"${CLAUDE_PLUGIN_ROOT}/package.json\" . && npm install) || rm -f \"${CLAUDE_PLUGIN_DATA}/package.json\""
+          }
+        ]
+      }
+    ]
+  }
 }
 ```
 
@@ -544,19 +544,19 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/validate.sh *)
 
 ```json
 {
-	"hooks": {
-		"SessionStart": [
-			{
-				"hooks": [
-					{
-						"type": "command",
-						"command": "node",
-						"args": ["${CLAUDE_PLUGIN_ROOT}/scripts/session-context.js"]
-					}
-				]
-			}
-		]
-	}
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/session-context.js"]
+          }
+        ]
+      }
+    ]
+  }
 }
 ```
 
@@ -567,12 +567,12 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/validate.sh *)
 const branch = require('node:child_process').execSync('git rev-parse --abbrev-ref HEAD', { encoding: 'utf8' }).trim()
 
 process.stdout.write(
-	JSON.stringify({
-		hookSpecificOutput: {
-			hookEventName: 'SessionStart',
-			additionalContext: `当前分支：${branch}。发布分支只走 main，其他分支禁止执行发布脚本。`
-		}
-	})
+  JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'SessionStart',
+      additionalContext: `当前分支：${branch}。发布分支只走 main，其他分支禁止执行发布脚本。`,
+    },
+  }),
 )
 ```
 
@@ -592,13 +592,13 @@ process.stdout.write(
 
 ```json
 {
-	"mcpServers": {
-		"workflow-db": {
-			"command": "node",
-			"args": ["${CLAUDE_PLUGIN_ROOT}/servers/db.js"],
-			"env": { "NODE_PATH": "${CLAUDE_PLUGIN_DATA}/node_modules" }
-		}
-	}
+  "mcpServers": {
+    "workflow-db": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/servers/db.js"],
+      "env": { "NODE_PATH": "${CLAUDE_PLUGIN_DATA}/node_modules" }
+    }
+  }
 }
 ```
 
@@ -614,12 +614,12 @@ process.stdout.write(
 
 ```json
 [
-	{
-		"name": "error-log",
-		"command": "tail -F ./logs/error.log",
-		"description": "应用错误日志",
-		"when": "on-skill-invoke:debug"
-	}
+  {
+    "name": "error-log",
+    "command": "tail -F ./logs/error.log",
+    "description": "应用错误日志",
+    "when": "on-skill-invoke:debug"
+  }
 ]
 ```
 
@@ -653,15 +653,15 @@ process.stdout.write(
 
 ```json
 {
-	"name": "release-tools",
-	"displayName": "Release Tools",
-	"version": "1.2.0",
-	"description": "发布流程自动化",
-	"author": { "name": "huanghe", "url": "https://github.com/huang-hee" },
-	"repository": "https://github.com/huang-hee/agents-workflow",
-	"license": "MIT",
-	"keywords": ["release", "ci"],
-	"defaultEnabled": true
+  "name": "release-tools",
+  "displayName": "Release Tools",
+  "version": "1.2.0",
+  "description": "发布流程自动化",
+  "author": { "name": "huanghe", "url": "https://github.com/huang-hee" },
+  "repository": "https://github.com/huang-hee/agents-workflow",
+  "license": "MIT",
+  "keywords": ["release", "ci"],
+  "defaultEnabled": true
 }
 ```
 
@@ -675,11 +675,11 @@ process.stdout.write(
 
 关键区别在**替换还是追加**默认目录：
 
-| 字段                                                                                              | 行为                                                                     |
-| :------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------- |
-| `skills`                                                                                          | **追加**。默认 `skills/` 永远会扫，这里列的目录额外加载                  |
+| 字段                                                                                              | 行为                                                                                                                 |
+| :------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------- |
+| `skills`                                                                                          | **追加**。默认 `skills/` 永远会扫，这里列的目录额外加载                                                              |
 | `commands`、`agents`、`workflows`、`outputStyles`、`experimental.themes`、`experimental.monitors` | **替换**。写了之后对应的默认目录不再扫。想保留默认目录就把它显式列进数组。`agents` 只接受 `.md` 文件路径，不接受目录 |
-| `hooks`、`mcpServers`、`lspServers`                                                               | 各有自己的合并规则，可以是路径、数组或内联配置                           |
+| `hooks`、`mcpServers`、`lspServers`                                                               | 各有自己的合并规则，可以是路径、数组或内联配置                                                                       |
 
 路径规则：必须相对插件根、以 `./` 开头（`skills` 字段额外接受 `"."`）；不能用 `../` 逃出插件目录，逃出的路径会被拒绝且该组件不加载，插件其余部分照常。
 
@@ -701,10 +701,10 @@ CI 里用 `--strict` 把警告当错误，能在发布前抓住拼错的字段�
 
 ```json
 {
-	"name": "agents-workflow",
-	"description": "以 skills 为核心的可复用工作流资产",
-	"owner": { "name": "huanghe", "url": "https://github.com/huang-hee" },
-	"plugins": [{ "name": "example-plugin", "source": "./plugins/example-plugin", "description": "…" }]
+  "name": "agents-workflow",
+  "description": "以 skills 为核心的可复用工作流资产",
+  "owner": { "name": "huanghe", "url": "https://github.com/huang-hee" },
+  "plugins": [{ "name": "example-plugin", "source": "./plugins/example-plugin", "description": "…" }]
 }
 ```
 
@@ -740,10 +740,10 @@ CI 里用 `--strict` 把警告当错误，能在发布前抓住拼错的字段�
 
 ```json
 {
-	"name": "someone-plugin",
-	"source": { "source": "github", "repo": "owner/their-plugin" },
-	"description": "转载条目，上游见 repository 字段",
-	"repository": "https://github.com/owner/their-plugin"
+  "name": "someone-plugin",
+  "source": { "source": "github", "repo": "owner/their-plugin" },
+  "description": "转载条目，上游见 repository 字段",
+  "repository": "https://github.com/owner/their-plugin"
 }
 ```
 
@@ -763,13 +763,13 @@ CI 里用 `--strict` 把警告当错误，能在发布前抓住拼错的字段�
 
 ```json
 {
-	"name": "someone-plugin",
-	"source": {
-		"source": "github",
-		"repo": "owner/their-plugin",
-		"ref": "v2.0.0",
-		"sha": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
-	}
+  "name": "someone-plugin",
+  "source": {
+    "source": "github",
+    "repo": "owner/their-plugin",
+    "ref": "v2.0.0",
+    "sha": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
+  }
 }
 ```
 
@@ -786,10 +786,10 @@ CI 里用 `--strict` 把警告当错误，能在发布前抓住拼错的字段�
 
 ```json
 {
-	"name": "frontend-standard",
-	"version": "1.0.0",
-	"description": "前端开发标准插件集",
-	"dependencies": ["our-review-flow", { "name": "some-formatter", "version": "^3.0" }]
+  "name": "frontend-standard",
+  "version": "1.0.0",
+  "description": "前端开发标准插件集",
+  "dependencies": ["our-review-flow", { "name": "some-formatter", "version": "^3.0" }]
 }
 ```
 
@@ -805,10 +805,10 @@ CI 里用 `--strict` 把警告当错误，能在发布前抓住拼错的字段�
 
 ```json
 {
-	"name": "agents-workflow",
-	"owner": { "name": "huanghe" },
-	"allowCrossMarketplaceDependenciesOn": ["claude-plugins-official"],
-	"plugins": []
+  "name": "agents-workflow",
+  "owner": { "name": "huanghe" },
+  "allowCrossMarketplaceDependenciesOn": ["claude-plugins-official"],
+  "plugins": []
 }
 ```
 
@@ -824,12 +824,12 @@ CI 里用 `--strict` 把警告当错误，能在发布前抓住拼错的字段�
 
 ```json
 {
-	"extraKnownMarketplaces": {
-		"agents-workflow": {
-			"source": { "source": "github", "repo": "huang-hee/agents-workflow" }
-		}
-	},
-	"enabledPlugins": { "example-plugin@agents-workflow": true }
+  "extraKnownMarketplaces": {
+    "agents-workflow": {
+      "source": { "source": "github", "repo": "huang-hee/agents-workflow" }
+    }
+  },
+  "enabledPlugins": { "example-plugin@agents-workflow": true }
 }
 ```
 
@@ -845,21 +845,21 @@ CI 里用 `--strict` 把警告当错误，能在发布前抓住拼错的字段�
 
 ```json
 {
-	"userConfig": {
-		"api_endpoint": {
-			"type": "string",
-			"title": "API 地址",
-			"description": "团队内部 API 的地址",
-			"default": "https://api.internal"
-		},
-		"api_token": {
-			"type": "string",
-			"title": "API Token",
-			"description": "调用凭证",
-			"sensitive": true,
-			"required": true
-		}
-	}
+  "userConfig": {
+    "api_endpoint": {
+      "type": "string",
+      "title": "API 地址",
+      "description": "团队内部 API 的地址",
+      "default": "https://api.internal"
+    },
+    "api_token": {
+      "type": "string",
+      "title": "API Token",
+      "description": "调用凭证",
+      "sensitive": true,
+      "required": true
+    }
+  }
 }
 ```
 
@@ -923,14 +923,14 @@ claude -p --no-session-persistence --plugin-dir ./plugins/my-tool '/context'
 
 ### 13.3 排错
 
-| 症状                            | 先查                                                                           |
-| :------------------------------ | :----------------------------------------------------------------------------- |
-| 组件完全没加载                  | 目录是不是误放进了 `.claude-plugin/`。只有 `plugin.json` 在里面                |
-| 技能 `/name` 能跑但从不自动触发 | 依次查：设了 `disable-model-invocation`；description 和用户说法对不上；被清单预算砍掉；frontmatter YAML 解析失败。见 §3.6 |
-| 插件 agent 静默失效             | frontmatter YAML 解析失败。插件 agent 的 frontmatter 坏了不报错，只是所有字段被忽略，`claude plugin validate` 看报错 |
-| 钩子该拦却没拦                  | 用的是不是 `exit 1`。只有 `exit 2` 阻断；脚本路径写错也表现为不拦              |
-| 钩子 JSON 不起作用              | stdout 里是不是混进了别的输出，比如 shell 配置文件的欢迎语                     |
-| matcher 不匹配 MCP 工具         | 是不是写了裸服务名。要写 `mcp__plugin_<plugin>_<server>__.*`                   |
+| 症状                            | 先查                                                                                                                                                 |
+| :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 组件完全没加载                  | 目录是不是误放进了 `.claude-plugin/`。只有 `plugin.json` 在里面                                                                                      |
+| 技能 `/name` 能跑但从不自动触发 | 依次查：设了 `disable-model-invocation`；description 和用户说法对不上；被清单预算砍掉；frontmatter YAML 解析失败。见 §3.6                            |
+| 插件 agent 静默失效             | frontmatter YAML 解析失败。插件 agent 的 frontmatter 坏了不报错，只是所有字段被忽略，`claude plugin validate` 看报错                                 |
+| 钩子该拦却没拦                  | 用的是不是 `exit 1`。只有 `exit 2` 阻断；脚本路径写错也表现为不拦                                                                                    |
+| 钩子 JSON 不起作用              | stdout 里是不是混进了别的输出，比如 shell 配置文件的欢迎语                                                                                           |
+| matcher 不匹配 MCP 工具         | 是不是写了裸服务名。要写 `mcp__plugin_<plugin>_<server>__.*`                                                                                         |
 | 改了但没生效                    | 看加载方式，见 §1.3 的表。`--plugin-dir` 和本地目录市场的插件，改完用 `/reload-plugins`（`/reload-skills` 重扫的是技能和命令目录）；监视器要重启会话 |
 
 调试日志：`claude --debug-file <path>`，或 `claude --debug` 后读 `~/.claude/debug/<session-id>.txt`。`CLAUDE_CODE_DEBUG_LOG_LEVEL=verbose` 能看到钩子 matcher 的命中计数。`/plugin` 的 Errors 标签页汇总加载错误。
@@ -1047,16 +1047,16 @@ claude plugin tag [--push]               # 打 <name>--v<version>
 
 ### 占位符
 
-| 占位符                      | 指向                 | 可用范围                                                                               |
-| :-------------------------- | :------------------- | :------------------------------------------------------------------------------------- |
-| `${CLAUDE_PLUGIN_ROOT}`     | 插件安装目录         | 技能与 agent 正文、技能的 `allowed-tools` 规则、钩子与监视器命令、MCP/LSP 配置         |
-| `${CLAUDE_PLUGIN_DATA}`     | 跨更新存活的数据目录 | 同上                                                                                   |
-| `${CLAUDE_PROJECT_DIR}`     | 项目根               | 同上                                                                                   |
-| `${CLAUDE_SKILL_DIR}`       | `SKILL.md` 所在目录  | 技能正文，以及技能的 `allowed-tools` 规则                                              |
-| `${CLAUDE_SESSION_ID}`      | 当前会话 ID          | 技能正文                                                                               |
-| `${CLAUDE_EFFORT}`          | 当前 effort 档位     | 技能正文                                                                               |
-| `${user_config.KEY}`        | 用户配置值           | MCP/LSP 配置、钩子 exec form、技能与 agent 正文（非敏感值）。shell form 和监视器里禁用 |
-| `$ARGUMENTS`、`$ARGUMENTS[N]`、`$N`、`$name` | 调用参数 | 技能正文，规则见 §3.7                                                   |
+| 占位符                                       | 指向                 | 可用范围                                                                               |
+| :------------------------------------------- | :------------------- | :------------------------------------------------------------------------------------- |
+| `${CLAUDE_PLUGIN_ROOT}`                      | 插件安装目录         | 技能与 agent 正文、技能的 `allowed-tools` 规则、钩子与监视器命令、MCP/LSP 配置         |
+| `${CLAUDE_PLUGIN_DATA}`                      | 跨更新存活的数据目录 | 同上                                                                                   |
+| `${CLAUDE_PROJECT_DIR}`                      | 项目根               | 同上                                                                                   |
+| `${CLAUDE_SKILL_DIR}`                        | `SKILL.md` 所在目录  | 技能正文，以及技能的 `allowed-tools` 规则                                              |
+| `${CLAUDE_SESSION_ID}`                       | 当前会话 ID          | 技能正文                                                                               |
+| `${CLAUDE_EFFORT}`                           | 当前 effort 档位     | 技能正文                                                                               |
+| `${user_config.KEY}`                         | 用户配置值           | MCP/LSP 配置、钩子 exec form、技能与 agent 正文（非敏感值）。shell form 和监视器里禁用 |
+| `$ARGUMENTS`、`$ARGUMENTS[N]`、`$N`、`$name` | 调用参数             | 技能正文，规则见 §3.7                                                                  |
 
 三个路径占位符会作为同名环境变量导出给钩子进程和 MCP/LSP 子进程，但**不会**出现在 Bash 工具执行的命令和技能 `` !`cmd` `` 注入命令的环境里。`CLAUDE_SKILL_DIR` 也一样，技能捆绑的脚本读不到它（§3.4）。
 
@@ -1080,23 +1080,23 @@ claude plugin tag [--push]               # 打 <name>--v<version>
 
 ### 官方文档
 
-| 主题                               | 地址                                                           |
-| :--------------------------------- | :------------------------------------------------------------- |
-| 插件开发教程                       | <https://code.claude.com/docs/en/plugins/create>               |
-| 插件组件                           | <https://code.claude.com/docs/en/plugins/components>           |
-| `plugin.json` 参考                 | <https://code.claude.com/docs/en/plugins/manifest-reference>   |
-| `marketplace.json` 参考            | <https://code.claude.com/docs/en/plugins/marketplace-reference> |
-| 插件命令参考（validate、details 等） | <https://code.claude.com/docs/en/plugins/cli-reference>        |
-| 插件加载方式                       | <https://code.claude.com/docs/en/plugins/loading>              |
-| 插件成本与用量                     | <https://code.claude.com/docs/en/plugins/measure>              |
-| 插件排错                           | <https://code.claude.com/docs/en/plugins/troubleshooting>      |
-| 创建市场                           | <https://code.claude.com/docs/en/plugins/create-marketplace>   |
-| 托管与维护市场                     | <https://code.claude.com/docs/en/plugins/host-marketplace>     |
-| 插件依赖与版本约束                 | <https://code.claude.com/docs/en/plugins/dependencies>         |
-| 安装与管理插件                     | <https://code.claude.com/docs/en/plugins/install>              |
-| 插件 eval                          | <https://code.claude.com/docs/en/plugin-evals>                 |
-| 技能                               | <https://code.claude.com/docs/en/skills>                       |
-| 子代理                             | <https://code.claude.com/docs/en/sub-agents>                   |
-| 钩子                               | <https://code.claude.com/docs/en/hooks>                        |
+| 主题                                 | 地址                                                            |
+| :----------------------------------- | :-------------------------------------------------------------- |
+| 插件开发教程                         | <https://code.claude.com/docs/en/plugins/create>                |
+| 插件组件                             | <https://code.claude.com/docs/en/plugins/components>            |
+| `plugin.json` 参考                   | <https://code.claude.com/docs/en/plugins/manifest-reference>    |
+| `marketplace.json` 参考              | <https://code.claude.com/docs/en/plugins/marketplace-reference> |
+| 插件命令参考（validate、details 等） | <https://code.claude.com/docs/en/plugins/cli-reference>         |
+| 插件加载方式                         | <https://code.claude.com/docs/en/plugins/loading>               |
+| 插件成本与用量                       | <https://code.claude.com/docs/en/plugins/measure>               |
+| 插件排错                             | <https://code.claude.com/docs/en/plugins/troubleshooting>       |
+| 创建市场                             | <https://code.claude.com/docs/en/plugins/create-marketplace>    |
+| 托管与维护市场                       | <https://code.claude.com/docs/en/plugins/host-marketplace>      |
+| 插件依赖与版本约束                   | <https://code.claude.com/docs/en/plugins/dependencies>          |
+| 安装与管理插件                       | <https://code.claude.com/docs/en/plugins/install>               |
+| 插件 eval                            | <https://code.claude.com/docs/en/plugin-evals>                  |
+| 技能                                 | <https://code.claude.com/docs/en/skills>                        |
+| 子代理                               | <https://code.claude.com/docs/en/sub-agents>                    |
+| 钩子                                 | <https://code.claude.com/docs/en/hooks>                         |
 
 每个页面在地址后加 `.md` 能拿到 markdown 原文，适合直接喂给 Claude 查证。完整页面索引在 <https://code.claude.com/docs/llms.txt>。旧地址（`plugins-reference`、`plugin-marketplaces`、`discover-plugins` 等）还能打开，但 `plugins-reference` 现在只剩 `plugin.json` 参考，其余内容拆到了上面这些页面。本机 `claude plugin --help` 的行为优先于线上文档，线上常滞后于版本。
