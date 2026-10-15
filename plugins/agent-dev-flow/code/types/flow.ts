@@ -42,7 +42,7 @@ export interface Task {
 
 export type Agent = 'tech-leader' | 'pd-assistant' | 'ui' | 'engineer' | 'tester' | 'reviewer'
 
-export type TaskStatus = 'todo' | 'waiting' | 'doing' | 'confirming' | 'done' | 'failed'
+export type TaskStatus = 'todo' | 'waiting' | 'doing' | 'confirming' | 'accepting' | 'done' | 'failed'
 
 export interface SkillCall {
 	/** 插件 skills/<name>/SKILL.md 的 name */

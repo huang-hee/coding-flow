@@ -69,7 +69,7 @@ nodes:
 | `background` | `true`                                                                     | 后台任务，不阻塞流程；省略即前台任务                                     | 前台还是后台           |
 | `confirm`    | `true`                                                                     | 卡口：该任务 `done` 后要用户确认才往后走；只能标在前台任务上；省略即不停 | 要不要用户确认         |
 | `skills`     | `[{ skill, params }, ...]`                                                 | 按顺序执行；没有就省略，比如 `push`                                      | 这条任务做什么、怎么做 |
-| `status`     | `todo` / `waiting` / `doing` / `confirming` / `done` / `failed`            | 运行时字段                                                               | 进度和恢复             |
+| `status`     | `todo` / `waiting` / `doing` / `confirming` / `accepting` / `done` / `failed`            | 运行时字段                                                               | 进度和恢复             |
 
 `status` 的流转：
 
@@ -79,6 +79,7 @@ nodes:
 | `waiting`         | 参数里 `ref` 的目标还没 `done`                                                                     | 执行者自己 |
 | `doing`           | 开始执行                                                                                           | 执行者自己 |
 | `confirming`      | 标了 `confirm` 的任务做完等用户确认；或内部循环的技能到 `max_rounds` 仍没 `passed`，停下等用户选择 | 执行者自己 |
+| `accepting` | 后台任务出了产物、等用户验收，可能还会改。`ref` 引用它时视为可取，拿当前产物；流程走到 deliver 节点仍是 `accepting` 的，由 tech-leader 标 `done` | 执行者自己，最后一步由 tech-leader |
 | `done` / `failed` | 执行结束；标了 `confirm` 的任务要用户确认后才写 `done`                                             | 执行者自己 |
 
 任务层的三条规则：
