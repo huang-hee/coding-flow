@@ -85,8 +85,8 @@ claude plugin marketplace remove <市场名> --scope local
 读：指南 §4、§5、§7；<https://code.claude.com/docs/en/sub-agents>、<https://code.claude.com/docs/en/hooks>
 
 - [x] 写一个子代理 `agents/<名>.md`
-- [ ] 写 `hooks/hooks.json`，脚本放 `scripts/`：SessionStart 注入上下文，或者 PreToolUse 拦截，二选一
-- [ ] 验证 exit 2 能阻断
+- [x] 写 `hooks/hooks.json`，脚本放 `scripts/`：SessionStart 注入上下文，或者 PreToolUse 拦截，二选一
+- [x] 验证 exit 2 能阻断
 
 验收：执行 `/reload-plugins` 后，`/context` 里能看到这个 agent；hook 能按预期触发。排错看指南 §13.3。
 
