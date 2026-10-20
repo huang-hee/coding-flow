@@ -384,5 +384,4 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
 
 - 流程文件字段定义：[flow-schema.md](flow-schema.md)
 - 流程文件类型：[flow.ts](../plugins/agent-dev-flow/code/types/flow.ts)
-- 插件开发手册：[plugin-dev-guide.md](plugin-dev-guide.md)
 - 图的源文件：`assets/*.html`，可在浏览器打开后改字再导出

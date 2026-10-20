@@ -2,7 +2,7 @@
 # data-redline-guard.sh — 数据红线 PreToolUse 兜底闸门(D11)
 #
 # 作用:在工具调用前扫描输入,命中疑似密钥/凭证模式时**阻断**并提示脱敏。
-# 定位:启发式 tripwire,不是保证;真正的红线靠人的自觉(.claude/rules/global/data-redline.md)。
+# 定位:启发式 tripwire,不是保证;真正的红线靠人的自觉(业务仓库自己的规则文件)。
 # 契约:从 stdin 读 Claude Code 传入的 PreToolUse JSON;命中则退出码 2 + stderr 说明(阻断)。
 #       退出码 0 = 放行。JSON 字段与阻断语义已按官方文档核对,并经试点真实会话重放校准(拦截生效)。
 set -euo pipefail
