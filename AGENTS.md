@@ -8,7 +8,7 @@
 coding-flow/
 ├── .claude-plugin/
 │   ├── marketplace.json        # 市场清单，市场名 coding-flow，只有一个条目，source 为 "./"
-│   └── plugin.json             # 插件清单，version 只写在这里
+│   └── plugin.json             # 插件清单，version 由 npm run version 从 package.json 同步
 ├── skills/                     # flow-commit、update-file、write-file
 ├── code/
 │   ├── index.ts                # 流程入口
@@ -19,7 +19,11 @@ coding-flow/
 ├── tests/                      # 回归测试
 ├── docs/                       # 方案、流程定义、可行性报告
 │   └── assets/                 # 配图与图的 HTML 源文件
-├── .scripts/                   # 仓库检查脚本，不属于插件功能
+├── .changeset/                 # changesets 配置与待发版的 changeset
+├── .scripts/                   # 仓库检查与版本同步脚本，不属于插件功能
+├── .githooks/                  # pre-commit 与 pre-push
+├── CHANGELOG.md                # changesets 生成，不手改
+├── package.json                # 版本号的来源；私有包，只有 changesets 一个开发依赖
 ├── README.md
 ├── .prettierrc.json
 └── .editorconfig
@@ -27,6 +31,7 @@ coding-flow/
 
 - 仓库根下的 `skills/`、`agents/`、`hooks/`、`bin/`、`.mcp.json` 等会被当成插件组件加载，不要用这些名字放与插件无关的内容
 - 仓库自己的开发脚本放 `.scripts/`，插件运行时脚本放 `scripts/`
+- 仓库根不放 `.mcp.json`：在仓库里启动 Claude Code 时它也会被当成项目级 MCP 配置，`${CLAUDE_PLUGIN_ROOT}` 展开不了，server 连不上。MCP 配置写在 `mcp/servers.json`，由 `plugin.json` 的 `mcpServers` 引用
 
 ## 命名
 
@@ -37,14 +42,32 @@ coding-flow/
 
 ## 版本
 
-- `version` 只写在 `plugin.json`，格式 `x.y.z`，市场条目里不写
-- 每次推送发布之前必须升插件版本，默认升 patch，新增技能、agent 或 hook 升 minor
+- 版本号以 `package.json` 的 `version` 为准，格式 `x.y.z`；`npm run version` 升版本后会同步写进 `plugin.json`，两处必须一致，市场条目里不写
+- 不手改这两处的 version，也不直接跑 `npx changeset version`，它不会同步 `plugin.json`
+- 只有运行时文件变了才升版本。工程文件列在 `.changeset/config.json` 的 `changedFilePatterns` 里，其余都算运行时；新增一类工程文件时同步加进去
+- 改了运行时文件，在同一个提交里带上一条 changeset：在 `.changeset/` 下新建 `<描述改动的名字>.md`，frontmatter 写 `'coding-flow': patch`，新增技能、mcp、agent 或 hook 写 `minor`，正文写一句给使用者看的变更说明
+
+```md
+---
+'coding-flow': patch
+---
+
+修正 flow-commit 提交信息的类型判断
+```
 
 ## 提交前
 
 - `git config core.hooksPath` 的输出不是 `.githooks` 时 pre-commit 不会执行，先执行 `git config core.hooksPath .githooks`
 - 每次 `git commit` 都会由 pre-commit 自动执行 `node .scripts/check.mjs`，本机装了 Claude Cli 时再执行 `bash .scripts/validate-claude.sh`；你不用在提交前手动再跑
-- 提交被拦下时，提示我被拦下的原因，并且调用提问工具问我是你修还是我修（Claude Code 里是 AskUserQuestion），不要用 `--no-verify` 跳过
+- 提交或推送被拦下时，提示我被拦下的原因，并且调用提问工具问我是你修还是我修（Claude Code 里是 AskUserQuestion），不要用 `--no-verify` 跳过
+
+## 发版
+
+- 推送 main 前，`.changeset/` 里有待发版的 changeset 时，按顺序发版：
+  1. `npm run version`：消费 changeset，升 `package.json` 的版本、同步 `plugin.json`、写 `CHANGELOG.md`
+  2. 提交，提交信息写 `chore: 发布 vX.Y.Z`
+  3. `npx changeset git-tag`：打tag: `vX.Y.Z`
+  4. `git push --follow-tags`
 
 ## 同步后
 

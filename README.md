@@ -126,3 +126,72 @@ codex plugin add coding-flow@coding-flow
 - 技能正文必须有 `name` 和 `description` 两个 frontmatter 字段，其他agent平台兼容字段可以存在，正文不出现角色名和宿主工具的变量，保证跨平台能用。
 - 插件不含任何公司专属内容；公司规范放业务仓库自己的规则文件，公司专属的凭证模式放业务仓库的 `ai-workflow/redline.patterns`。
 - 图的源文件是 `docs/assets/*.html`，改字后重新导出 PNG。
+
+## 开发与发版
+
+clone 后执行一次：
+
+```bash
+git config core.hooksPath .githooks   # 启用 pre-commit 和 pre-push
+npm install                           # 安装 changesets
+```
+
+### 记录改动
+
+改了插件运行时会用到的文件（`skills/`、`code/`、`hooks/`、`scripts/`、`.claude-plugin/` 等，不算的工程文件列在 `.changeset/config.json` 的 `changedFilePatterns`）时，写一条 changeset：
+
+```bash
+npx changeset
+```
+
+按提示选 `patch`，新增技能、MCP、agent 或 hook 选 `minor`，再写一句给使用者看的变更说明，`.changeset/` 下会生成一个 md 文件。之后按下面两种发版方式之一提交。
+
+### 发版
+
+推送 main 前，写好的 changeset 都要发版。两种方式 pre-push 都会放行，漏了哪一步，推送时 pre-push 会拦下并提示。
+
+**改完马上发**：改动和发版放在同一个提交里，一次提交、一次推送。
+
+```bash
+npx changeset                   # 写 changeset，先不提交
+npm run version                 # 消费 changeset：升 package.json 的版本、同步 plugin.json、写 CHANGELOG.md
+git add -A
+git commit -m "fix: 修正……"
+npx changeset git-tag           # 打 vX.Y.Z tag，必须在提交之后，tag 打在当前提交上
+git push --follow-tags
+```
+
+这样 CHANGELOG 条目不带提交哈希：changeset 没有单独提交过，生成器找不到它是哪个提交加进来的。
+
+**攒几次再发**：每次改动和它的 changeset 一起提交，要发版时再统一发。CHANGELOG 每条会带上引入改动的提交哈希。
+
+```bash
+# 每次改动
+npx changeset
+git add -A
+git commit -m "fix: 修正……"
+
+# 攒够了，发版
+npm run version
+git add -A
+git commit -m "chore: 发布 vX.Y.Z"
+npx changeset git-tag
+git push --follow-tags
+```
+
+### 手动指定版本号
+
+不经过 changeset，直接定一个版本号，比如跳到 `1.0.0`：
+
+```bash
+npm pkg set version=1.0.0                # 只改 package.json
+node .scripts/sync-plugin-version.mjs    # 同步到 plugin.json
+git add -A
+git commit -m "chore: 发布 v1.0.0"
+npx changeset git-tag
+git push --follow-tags
+```
+
+这样不会生成 CHANGELOG 条目，需要的话手动补在 `CHANGELOG.md` 顶部；`.changeset/` 里还有待发版的 changeset 时，先用 `npm run version` 把它们发掉。
+
+不要用 `npm version`：它会顺带执行 package.json 里同名的 `version` 脚本，也就是 `changeset version`，没有 changeset 时报错退出，留下 package.json 已改、plugin.json 没同步的半成品。

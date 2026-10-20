@@ -59,7 +59,7 @@ const [entry] = entries
 // 验证条目信息
 if (entry) {
   if (entry.source !== './') errors.push(`marketplace.json：条目 source 应为 "./"，现在是 ${JSON.stringify(entry.source)}`)
-  if ('version' in entry) errors.push('marketplace.json：version 只写在 plugin.json，条目里不写')
+  if ('version' in entry) errors.push('marketplace.json：条目里不写 version，Claude Code 以 plugin.json 为准')
   if (plugin && entry.name !== plugin.name) errors.push(`marketplace.json：条目 name "${entry.name}" 与 plugin.json 的 "${plugin.name}" 不一致`)
 }
 // 验证插件信息
@@ -105,13 +105,20 @@ for (const name of skills) {
   if (index && !index.includes(`\`${name}\``)) errors.push(`README.md：「## 技能」漏列 ${name}`)
 }
 
-// ---------- 4. hooks.json 与 .mcp.json：插件内路径必须存在，user_config 必须声明。validate 不查这两项 ----------
+// ---------- 4. hooks 与 MCP 配置：插件内路径必须存在，user_config 必须声明 ----------
+// validate 不查引用的文件是否存在，也不查 hooks 里的 user_config；MCP 配置里的 user_config 它会查，这里重复检查不影响
 // 递归收集 JSON 里的所有字符串：字符串直接返回；对象和数组取所有值再递归，flatMap 把多层结果摊平成一维
 const strings = (value) => (typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [])
 // plugin.json 里声明过的 userConfig 键名
 const declared = new Set(Object.keys(plugin?.userConfig ?? {}))
-// 只检查仓库里实际存在的配置文件，没有 hooks.json 的仓库自动跳过
-for (const rel of ['hooks/hooks.json', '.mcp.json'].filter((f) => files.includes(f))) {
+// 配置文件除了默认位置的 hooks/hooks.json、.mcp.json，还有 plugin.json 里 hooks、mcpServers 写成 .json 路径的那些。
+// 这两个字段可以是单个值也可以是数组，[value].flat() 统一成数组；路径以 ./ 开头，去掉后才能和文件清单比对
+const configPaths = ['hooks', 'mcpServers']
+  .flatMap((key) => [plugin?.[key]].flat())
+  .filter((p) => typeof p === 'string' && p.endsWith('.json'))
+  .map((p) => p.replace(/^\.\//, ''))
+// Set 去重；只检查仓库里实际存在的配置文件，没有 hooks.json 的仓库自动跳过
+for (const rel of [...new Set(['hooks/hooks.json', '.mcp.json', ...configPaths])].filter((f) => files.includes(f))) {
   const config = readJson(rel)
   for (const s of strings(config)) {
     // matchAll 返回所有匹配；[, path] 解构跳过整段匹配，只取第一个捕获组。[^"'\s]+ 匹配到引号或空白为止
@@ -129,6 +136,15 @@ for (const rel of files.filter((f) => /^bin\/[^/]+$/.test(f))) {
   // mode 是文件权限位；0o111 是 owner、group、others 三个「可执行」位，按位与结果为 0 说明一个都没有
   if (!(statSync(at(rel)).mode & 0o111)) errors.push(`${rel}：没有可执行位，需要 chmod +x`)
   if (!readFileSync(at(rel), 'utf8').startsWith('#!')) errors.push(`${rel}：第一行需要 shebang`)
+}
+
+// ---------- 6. 版本号以 package.json 为准，npm run version 会同步进 plugin.json，两处必须一致 ----------
+// 直接跑 npx changeset version 或手改其中一处都会让两边不一致：tag 按 package.json 打，Claude Code 却按 plugin.json 判断更新
+if (files.includes('package.json')) {
+  const pkg = readJson('package.json')
+  if (pkg && plugin && pkg.version !== plugin.version) {
+    errors.push(`package.json 的 version "${pkg.version}" 与 plugin.json 的 "${plugin.version}" 不一致：升版本只用 npm run version，它会同步 plugin.json`)
+  }
 }
 
 // 用 exitCode 而不是 process.exit()：stderr 接管道时是异步写，立即退出可能截断输出
