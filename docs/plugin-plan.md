@@ -114,7 +114,7 @@ task-dispatch 做三件事：解析 `ref` 拿到输入；按 `template` 参数�
 
 流程文件在业务仓库里：`ai-workflow/<需求名>/flow.yaml`，一个需求产出一份流程文件和五份文档，最后和代码在同一个分支提交。新会话从当前分支反推到这份文件，流程就能接着跑。
 
-五层嵌套：流程 → 节点 → 任务 → 技能调用 → 参数。字段的完整定义见 [流程文件结构](flow-schema.md)，对应的类型在 [flow.ts](../plugins/agent-dev-flow/code/types/flow.ts)。
+五层嵌套：流程 → 节点 → 任务 → 技能调用 → 参数。字段的完整定义见 [流程文件结构](flow-schema.md)，对应的类型在 [flow.ts](../code/types/flow.ts)。
 
 ### 6.2 五条规则
 
@@ -376,12 +376,12 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
 
 内置七种通用凭证模式：私钥块、`sk-` / `pk-` 前缀的 key、AWS 访问密钥、GitHub token、带引号的凭证字面量、裸凭证字面量、URL 里的账号密码。裸字面量要求值里至少两个数字，`mockToken1`、`API_KEY_V2` 这类标识符不会误伤。公司专属的模式（内网域名、手机号、证件号）不进插件，放业务仓库的 `ai-workflow/redline.patterns`，脚本启动时合并。
 
-脚本在 `plugins/agent-dev-flow/scripts/`：`data-redline-lib.sh` 是模式表，`data-redline-scan.sh` 逐文件扫，`hooks/data-redline-guard.sh` 是 Claude Code 的 hook 入口，`tests/data-redline.test.sh` 固化了 31 条正反例。脚本只报路径和模式名，不复述疑似秘密。
+脚本在 `scripts/`：`data-redline-lib.sh` 是模式表，`data-redline-scan.sh` 逐文件扫，`hooks/data-redline-guard.sh` 是 Claude Code 的 hook 入口，`tests/data-redline.test.sh` 固化了 31 条正反例。脚本只报路径和模式名，不复述疑似秘密。
 
 两条边界要说清：扫描是启发式兜底，不穷举个人信息、编码或拆分后的秘密，不能把「扫描通过」当成合规证明；真实值留在 `.env` 这类本机文件里，脚本运行时自己读，所以脱敏不影响执行。
 
 ## 附录
 
 - 流程文件字段定义：[flow-schema.md](flow-schema.md)
-- 流程文件类型：[flow.ts](../plugins/agent-dev-flow/code/types/flow.ts)
+- 流程文件类型：[flow.ts](../code/types/flow.ts)
 - 图的源文件：`assets/*.html`，可在浏览器打开后改字再导出

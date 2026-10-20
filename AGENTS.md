@@ -1,44 +1,36 @@
-# agents-workflow
+# coding-flow
 
-多平台 agent 插件市场。仓库根目录的 `.claude-plugin/marketplace.json` 里存储Claude Code插件清单，插件在`plugins/<插件名>/`目录下。
+单插件市场：市场里只有 `coding-flow` 一个插件，插件根就是仓库根。除 `.git` 外整个仓库都会随插件分发给安装者。
 
 ## 目录
 
 ```text
-agents-workflow/
+coding-flow/
 ├── .claude-plugin/
-│   └── marketplace.json        # claude市场清单，市场名 agents-workflow，插件条目存储在plugins字段下
-├── plugins/
-│   ├── agent-dev-flow/         # 正式插件：开发流程
-│   │   ├── .claude-plugin/
-│   │   │   └── plugin.json     # claude插件清单，version 只写在这里
-│   │   ├── skills/             # flow-commit、update-file、write-file
-│   │   ├── code/
-│   │   │   ├── index.ts        # 流程入口
-│   │   │   ├── types/flow.ts   # flow.yaml 的类型定义
-│   │   │   └── templates/      # flow.yaml 与五份文档模板
-│   │   ├── hooks/              # 插件 hook 入口
-│   │   ├── scripts/            # 插件用到的脚本
-│   │   └── tests/              # 回归测试
-│   └── learn/                  # Claude Code 练习插件，不面向使用者
-│       ├── .claude-plugin/
-│       │   └── plugin.json     # 插件清单，version 只写在这里
-│       ├── skills/             # 参数注入、仅手动调用、! 注入脚本
-│       ├── agents/             # code-improver 只读审查
-│       ├── hooks/              # hooks.json 与 scripts/ 护栏脚本
-│       ├── bin/                # echo-name，启用后进 Bash 的 PATH
-│       ├── mcp/server.mjs      # 零依赖 MCP server
-│       └── .mcp.json
+│   ├── marketplace.json        # 市场清单，市场名 coding-flow，只有一个条目，source 为 "./"
+│   └── plugin.json             # 插件清单，version 只写在这里
+├── skills/                     # flow-commit、update-file、write-file
+├── code/
+│   ├── index.ts                # 流程入口
+│   ├── types/flow.ts           # flow.yaml 的类型定义
+│   └── templates/              # flow.yaml 与五份文档模板
+├── hooks/                      # 插件 hook 入口
+├── scripts/                    # 插件运行时用到的脚本
+├── tests/                      # 回归测试
 ├── docs/                       # 方案、流程定义、可行性报告
 │   └── assets/                 # 配图与图的 HTML 源文件
+├── .scripts/                   # 仓库检查脚本，不属于插件功能
 ├── README.md
 ├── .prettierrc.json
 └── .editorconfig
 ```
 
+- 仓库根下的 `skills/`、`agents/`、`hooks/`、`bin/`、`.mcp.json` 等会被当成插件组件加载，不要用这些名字放与插件无关的内容
+- 仓库自己的开发脚本放 `.scripts/`，插件运行时脚本放 `scripts/`
+
 ## 命名
 
-- 插件名用 kebab-case，且目录名、`plugin.json` 的 `name`、插件条目的 `name` 三处一致
+- 插件名用 kebab-case，且 `plugin.json` 的 `name` 与市场条目的 `name` 一致
 - skill 的目录名和 frontmatter 的 `name` 一致
 - 插件名发生更改，需要定义好`renames`字段，`renames`字段不知道如何定义查询文档
 
@@ -49,7 +41,8 @@ agents-workflow/
 
 ## 改完插件要做的事
 
-- 提交前执行 `node scripts/check.mjs`，必须通过
+- 提交前执行 `node .scripts/check.mjs`，必须通过
+- 本机装了 Claude Code 时，再执行 `bash .scripts/validate-claude.sh`，必须通过
 
 ## 跨平台约定
 

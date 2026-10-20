@@ -27,7 +27,7 @@
 
 - 角色正文只存一份在技能里、agent 文件做薄壳的做法成立：`skills` 字段会在启动时把指定技能全文注入。
 - `memory` 取 `user` / `project` / `local`。实测：`memory: project` 的插件 agent 存在 `<项目根>/.claude/agent-memory/<插件名>-<agent名>/MEMORY.md`，纯文本；记忆按 agent 类型存，不按实例或会话存，跨会话的新实例能读到旧实例写的内容，同一会话并发的多个实例读写的也是同一份文件。`MEMORY.md` 在实例启动时注入系统提示，是启动那一刻的快照，启动后别的实例再写，已在跑的实例只能自己再读文件。写记忆就是普通 Write / Edit，没有锁。所以 engineer「写方案再实现」靠记忆接续能成立，但多个 engineer 实例会互相看到、互相改，任务私有的上下文要写进按任务区分的文件，不进 agent memory。
-- tech-leader 作为主线程时，`tools` 白名单里派插件 agent 要写全名 `Agent(agent-dev-flow:<agent名>)`。实测 `Agent(memo-probe:memo-agent)` 能派且确实限制类型；`Agent(memo-agent)` 不带前缀匹配不到，可派列表变空，到派发时才报错；裸写 `Agent` 不限制类型。一行里写多个全名的写法没测。
+- tech-leader 作为主线程时，`tools` 白名单里派插件 agent 要写全名 `Agent(coding-flow:<agent名>)`。实测 `Agent(memo-probe:memo-agent)` 能派且确实限制类型；`Agent(memo-agent)` 不带前缀匹配不到，可派列表变空，到派发时才报错；裸写 `Agent` 不限制类型。一行里写多个全名的写法没测。
 - `isolation: worktree` 会让子代理在临时工作树里干活，无改动自动清理。会写业务仓库的角色不要设它，否则 `flow.yaml` 和代码写进临时目录。
 - tech-leader 作为主会话身份时，`initialPrompt` 不生效，开场要靠入口技能或 SessionStart hook。
 
@@ -117,7 +117,7 @@ workflow 脚本是纯 JavaScript，能做的是 `agent()`、`parallel()`、`pipe
 2. **加锁脚本保留**：执行者改 `status` 统一调 `scripts/flow-status.sh`，降低跨进程竞态，并把改动约束在一行。
 3. **模板放插件根 `templates/`**：技能正文用 `../../templates/<名>.md` 引用，不用 `${CLAUDE_PLUGIN_ROOT}`。
 
-另加两条实现约束：入口技能先确认 AskUserQuestion 可用，不可用就停在卡口；tech-leader 的 `tools` 白名单写 `Agent(agent-dev-flow:<agent名>)` 全名。
+另加两条实现约束：入口技能先确认 AskUserQuestion 可用，不可用就停在卡口；tech-leader 的 `tools` 白名单写 `Agent(coding-flow:<agent名>)` 全名。
 
 ## 附录
 

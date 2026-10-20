@@ -1,47 +1,51 @@
-# agents-workflow
+# coding-flow
 
-面向多个 AI 编码工具的 agent 插件市场。第一个插件 `agent-dev-flow` 把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送的全过程装进你自己的工具里：零后端、零账号、零审批，纯流程，不含公司规范。
+面向多个 AI 编码工具的 agent 插件市场。第一个插件 `coding-flow` 把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送的全过程装进你自己的工具里：零后端、零账号、零审批，纯流程，不含公司规范。
 
 ![溪流汇成河](docs/assets/d1-cover.png)
 
 ## 仓库里有什么
 
-| 路径                              | 内容                                                                               |
-| --------------------------------- | ---------------------------------------------------------------------------------- |
-| `.claude-plugin/marketplace.json` | 市场清单，市场名 `agents-workflow`。Claude Code 原生读取，Codex 也能直接把它当市场 |
-| `plugins/agent-dev-flow/`         | 开发流程插件：技能、流程文件类型、模板、数据红线脚本与测试                         |
-| `plugins/learn/`                  | 练习插件，用来验证技能、agent 的各种写法，不面向使用者                             |
-| `docs/`                           | 方案文档、流程文件定义、两份可行性报告、分享用的图和 PPT                           |
-| `AGENTS.md`                       | 给 AI 编码工具看的仓库规则，`CLAUDE.md` 只导入它                                   |
+| 路径                              | 内容                                                                          |
+| --------------------------------- | ----------------------------------------------------------------------------- |
+| `.claude-plugin/marketplace.json` | 市场清单，市场名 `coding-flow`，只有 `coding-flow` 一个插件，插件根就是仓库根 |
+| `.claude-plugin/plugin.json`      | 插件清单，版本号写在这里                                                      |
+| `skills/`                         | 插件的技能                                                                    |
+| `code/`                           | 流程文件类型、默认流程与文档模板                                              |
+| `hooks/`、`scripts/`              | 数据红线的 hook 入口与扫描脚本                                                |
+| `tests/`                          | 脚本回归测试                                                                  |
+| `docs/`                           | 方案文档、流程文件定义、两份可行性报告、分享用的图和 PPT                      |
+| `.scripts/`                       | 仓库自己的检查脚本，不属于插件功能                                            |
+| `AGENTS.md`                       | 给 AI 编码工具看的仓库规则，Claude Code 也直接读它                            |
 
 ## 安装
 
 ### Claude Code
 
 ```bash
-claude plugin marketplace add huang-hee/agents-workflow
+claude plugin marketplace add huang-hee/coding-flow
 ```
 
 ```bash
-claude plugin install agent-dev-flow@agents-workflow
+claude plugin install coding-flow@coding-flow
 ```
 
 更新：
 
 ```bash
-claude plugin marketplace update agents-workflow && claude plugin update agent-dev-flow@agents-workflow
+claude plugin marketplace update coding-flow && claude plugin update coding-flow@coding-flow
 ```
 
 卸载：
 
 ```bash
-claude plugin uninstall agent-dev-flow@agents-workflow
+claude plugin uninstall coding-flow@coding-flow
 ```
 
 连市场一起移除。移除市场时，从这个市场装的插件会一并卸载：
 
 ```bash
-claude plugin marketplace remove agents-workflow
+claude plugin marketplace remove coding-flow
 ```
 
 ### Codex
@@ -49,14 +53,14 @@ claude plugin marketplace remove agents-workflow
 Codex 能直接读取本仓库的 Claude 格式市场清单，技能、hooks 可用；agent 定义不随插件分发，见 [feasibility-codex.md](docs/feasibility-codex.md)。
 
 ```bash
-codex plugin marketplace add huang-hee/agents-workflow
+codex plugin marketplace add huang-hee/coding-flow
 ```
 
 ```bash
-codex plugin add agent-dev-flow@agents-workflow
+codex plugin add coding-flow@coding-flow
 ```
 
-## agent-dev-flow 方案速览
+## coding-flow 方案速览
 
 ![六个模块，一层一层组成流程](docs/assets/d2-modules-layers.png)
 
@@ -75,13 +79,13 @@ codex plugin add agent-dev-flow@agents-workflow
 
 ## 文档导航
 
-| 文档                                                          | 读什么                                                                                                     |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| [plugin-plan.md](docs/plugin-plan.md)                         | 方案全文：背景、目标、六个模块、默认流程、编排规则、卡口、数据边界、多平台、三期路线                       |
-| [flow-schema.md](docs/flow-schema.md)                         | 流程文件 `flow.yaml` 的逐层字段定义与默认流程；类型在 [flow.ts](plugins/agent-dev-flow/code/types/flow.ts) |
-| [feasibility-claude-code.md](docs/feasibility-claude-code.md) | 方案在 Claude Code 插件上的可行性，含本机实测结论                                                          |
-| [feasibility-codex.md](docs/feasibility-codex.md)             | 方案在 Codex 上的可行性，哪些要降级                                                                        |
-| [agent-dev-flow-share.pptx](docs/agent-dev-flow-share.pptx)   | 团队分享用的 PPT                                                                                           |
+| 文档                                                          | 读什么                                                                               |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [plugin-plan.md](docs/plugin-plan.md)                         | 方案全文：背景、目标、六个模块、默认流程、编排规则、卡口、数据边界、多平台、三期路线 |
+| [flow-schema.md](docs/flow-schema.md)                         | 流程文件 `flow.yaml` 的逐层字段定义与默认流程；类型在 [flow.ts](code/types/flow.ts)  |
+| [feasibility-claude-code.md](docs/feasibility-claude-code.md) | 方案在 Claude Code 插件上的可行性，含本机实测结论                                    |
+| [feasibility-codex.md](docs/feasibility-codex.md)             | 方案在 Codex 上的可行性，哪些要降级                                                  |
+| [coding-flow-share.pptx](docs/coding-flow-share.pptx)         | 团队分享用的 PPT                                                                     |
 
 ## 当前状态
 

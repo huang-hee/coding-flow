@@ -2,7 +2,6 @@
 node_modules/
 .history/
 /.diagram-design
-/learning/
 /.claude/
-/.agents/skills/
+/.agents/
 /skills-lock.json

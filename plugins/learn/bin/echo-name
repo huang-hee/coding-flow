@@ -1,8 +1,0 @@
-#! /usr/bin/env bash
-# 用法： echo-name <名字>
-name="${1:-}"
-if [[ -z "$name" ]]; then
-  echo "Name is empty" >&2
-  exit 1
-fi
-echo "Name: $name"

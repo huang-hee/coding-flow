@@ -1,8 +1,8 @@
 {
-	"name": "agent-dev-flow",
+	"name": "coding-flow",
 	"description": "开发流程插件：把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送装进你自己的 AI 编码工具。六个角色、十三份技能、五个卡口，纯流程不含公司规范。",
 	"version": "0.0.1",
-	"author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/agents-workflow/plugins/agent-dev-flow" },
-	"displayName": "Agent Dev Flow",
+	"author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/coding-flow" },
+	"displayName": "Coding Flow",
 	"keywords": ["workflow", "develop", "agent", "skills"]
 }
