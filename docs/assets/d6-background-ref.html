@@ -1,137 +1,276 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>前台、后台、依赖：两个字段，四种走法</title>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400&display=swap" rel="stylesheet">
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --color-paper:   #f4f7f5;
-      --color-paper-2: #e6eeea;
-      --color-ink:     #1f3a33;
-      --color-muted:   #4a6b60;
-      --color-soft:    #7a948b;
-      --color-accent:  #1aa37a;
-      --font-sans:     'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
-      --font-serif:    'Instrument Serif', 'Noto Serif SC', serif;
-      --font-mono:     'Geist Mono', ui-monospace, monospace;
-    }
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>前台、后台、依赖：两个字段，四种走法</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      :root {
+        --color-paper: #f4f7f5;
+        --color-paper-2: #e6eeea;
+        --color-ink: #1f3a33;
+        --color-muted: #4a6b60;
+        --color-soft: #7a948b;
+        --color-accent: #1aa37a;
+        --font-sans: 'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+        --font-serif: 'Instrument Serif', 'Noto Serif SC', serif;
+        --font-mono: 'Geist Mono', ui-monospace, monospace;
+      }
 
-    body {
-      font-family: var(--font-sans);
-      background: var(--color-paper);
-      color: var(--color-ink);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 3rem 2rem;
-    }
+      body {
+        font-family: var(--font-sans);
+        background: var(--color-paper);
+        color: var(--color-ink);
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 3rem 2rem;
+      }
 
-    .frame { max-width: 1280px; width: 100%; }
+      .frame {
+        max-width: 1280px;
+        width: 100%;
+      }
 
-    .eyebrow {
-      font-family: var(--font-mono);
-      font-size: 0.66rem;
-      font-weight: 500;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-      color: var(--color-muted);
-      margin-bottom: 0.5rem;
-    }
+      .eyebrow {
+        font-family: var(--font-mono);
+        font-size: 0.66rem;
+        font-weight: 500;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+        margin-bottom: 0.5rem;
+      }
 
-    h1 {
-      font-family: var(--font-serif);
-      font-size: 2.5rem;
-      font-weight: 400;
-      letter-spacing: -0.02em;
-      line-height: 1.15;
-      color: var(--color-ink);
-      margin-bottom: 1.5rem;
-    }
+      h1 {
+        font-family: var(--font-serif);
+        font-size: 2.5rem;
+        font-weight: 400;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+        color: var(--color-ink);
+        margin-bottom: 1.5rem;
+      }
 
-    svg { width: 100%; min-width: 900px; display: block; }
-  </style>
-</head>
-<body>
-  <div class="frame">
-    <p class="eyebrow">AGENT DEV FLOW · 06</p>
-    <h1>前台、后台、依赖：两个字段，四种走法</h1>
+      svg {
+        width: 100%;
+        min-width: 900px;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="frame">
+      <p class="eyebrow">CODING FLOW · 06</p>
+      <h1>前台、后台、依赖：两个字段，四种走法</h1>
 
-    <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="d6-background-ref-title d6-background-ref-desc">
-      <title id="d6-background-ref-title">前台、后台、依赖：两个字段，四种走法</title>
-      <desc id="d6-background-ref-desc">象限图：横轴是 background 字段有没有写成后台，纵轴是 ref 引用的任务有没有完成，六个 coding-flow 阶段按这两个字段落入直接做、先等再做、派出去立刻往后、派出去在后台等四种走法，其中后台加等待的象限是焦点。</desc>
-      <defs>
-        <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4a6b60"/></marker>
-        <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1aa37a"/></marker>
-        <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2a7f9e"/></marker>
-        <linearGradient id="river-d6-background-ref" gradientUnits="userSpaceOnUse" x1="240" y1="360" x2="1040" y2="360">
-          <stop offset="0" stop-color="#b7e4d3"/>
-          <stop offset="1" stop-color="#1aa37a"/>
-        </linearGradient>
-      </defs>
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="d6-background-ref-title d6-background-ref-desc">
+        <title id="d6-background-ref-title">前台、后台、依赖：两个字段，四种走法</title>
+        <desc id="d6-background-ref-desc">
+          象限图：横轴是 background 字段有没有写成后台，纵轴是 ref 引用的任务有没有完成，六个 coding-flow
+          阶段按这两个字段落入直接做、先等再做、派出去立刻往后、派出去在后台等四种走法，其中后台加等待的象限是焦点。
+        </desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4a6b60" /></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1aa37a" /></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2a7f9e" /></marker>
+          <linearGradient id="river-d6-background-ref" gradientUnits="userSpaceOnUse" x1="240" y1="360" x2="1040" y2="360">
+            <stop offset="0" stop-color="#b7e4d3" />
+            <stop offset="1" stop-color="#1aa37a" />
+          </linearGradient>
+        </defs>
 
-      <rect width="100%" height="100%" fill="#f4f7f5"/>
+        <rect width="100%" height="100%" fill="#f4f7f5" />
 
-      <!-- 焦点象限：后台 + 有引用还没完成 -->
-      <rect x="652" y="80" width="388" height="268" rx="8" fill="rgba(26,163,122,0.10)" stroke="#1aa37a" stroke-width="1" stroke-dasharray="5,4"/>
+        <!-- 焦点象限：后台 + 有引用还没完成 -->
+        <rect x="652" y="80" width="388" height="268" rx="8" fill="rgba(26,163,122,0.10)" stroke="#1aa37a" stroke-width="1" stroke-dasharray="5,4" />
 
-      <!-- 轴十字：横轴是主干，用溪流到河的渐变 -->
-      <line x1="240" y1="360" x2="1040" y2="360" stroke="url(#river-d6-background-ref)" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
-      <line x1="640" y1="640" x2="640" y2="80" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- 轴十字：横轴是主干，用溪流到河的渐变 -->
+        <line x1="240" y1="360" x2="1040" y2="360" stroke="url(#river-d6-background-ref)" stroke-width="1.2" marker-end="url(#arrow-accent)" />
+        <line x1="640" y1="640" x2="640" y2="80" stroke="#4a6b60" stroke-width="1.2" marker-end="url(#arrow)" />
 
-      <!-- 轴端标签 -->
-      <text x="228" y="365" fill="#1f3a33" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="end">前台（没写）</text>
-      <text x="1052" y="365" fill="#1f3a33" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">后台（<tspan font-size="12" font-family="'Geist Mono', ui-monospace, monospace">background: true</tspan>）</text>
-      <text x="640" y="60" fill="#1f3a33" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">有引用还没完成</text>
-      <text x="640" y="664" fill="#1f3a33" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">引用的都已完成</text>
+        <!-- 轴端标签 -->
+        <text
+          x="228"
+          y="365"
+          fill="#1f3a33"
+          font-size="14"
+          font-weight="500"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          text-anchor="end"
+        >
+          前台（没写）
+        </text>
+        <text
+          x="1052"
+          y="365"
+          fill="#1f3a33"
+          font-size="14"
+          font-weight="500"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+        >
+          后台（
+          <tspan font-size="12" font-family="'Geist Mono', ui-monospace, monospace">background: true</tspan>
+          ）
+        </text>
+        <text
+          x="640"
+          y="60"
+          fill="#1f3a33"
+          font-size="14"
+          font-weight="500"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          text-anchor="middle"
+        >
+          有引用还没完成
+        </text>
+        <text
+          x="640"
+          y="664"
+          fill="#1f3a33"
+          font-size="14"
+          font-weight="500"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          text-anchor="middle"
+        >
+          引用的都已完成
+        </text>
 
-      <!-- 轴名：贴在各自箭头尖附近，不落在中点 -->
-      <text x="1040" y="380" fill="#7a948b" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">background</text>
-      <text x="628" y="104" fill="#7a948b" font-size="14" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="end"><tspan font-size="12" font-family="'Geist Mono', ui-monospace, monospace">ref</tspan> 的目标</text>
+        <!-- 轴名：贴在各自箭头尖附近，不落在中点 -->
+        <text x="1040" y="380" fill="#7a948b" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">background</text>
+        <text
+          x="628"
+          y="104"
+          fill="#7a948b"
+          font-size="14"
+          font-weight="500"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          text-anchor="end"
+        >
+          <tspan font-size="12" font-family="'Geist Mono', ui-monospace, monospace">ref</tspan>
+          的目标
+        </text>
 
-      <!-- 象限角标：名字 + 一句走法 -->
-      <text x="256" y="104" fill="#1f3a33" font-size="14" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">前台 · 未完成</text>
-      <text x="256" y="126" fill="#4a6b60" font-size="14" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">先等，再做，做完才往后</text>
+        <!-- 象限角标：名字 + 一句走法 -->
+        <text
+          x="256"
+          y="104"
+          fill="#1f3a33"
+          font-size="14"
+          font-weight="600"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+        >
+          前台 · 未完成
+        </text>
+        <text x="256" y="126" fill="#4a6b60" font-size="14" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+          先等，再做，做完才往后
+        </text>
 
-      <text x="1024" y="104" fill="#1aa37a" font-size="14" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="end">后台 · 未完成</text>
-      <text x="1024" y="126" fill="#4a6b60" font-size="14" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="end">派出去，它在后台等</text>
+        <text
+          x="1024"
+          y="104"
+          fill="#1aa37a"
+          font-size="14"
+          font-weight="600"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          text-anchor="end"
+        >
+          后台 · 未完成
+        </text>
+        <text
+          x="1024"
+          y="126"
+          fill="#4a6b60"
+          font-size="14"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          text-anchor="end"
+        >
+          派出去，它在后台等
+        </text>
 
-      <text x="256" y="608" fill="#1f3a33" font-size="14" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">前台 · 已完成</text>
-      <text x="256" y="630" fill="#4a6b60" font-size="14" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">直接做，做完才往后</text>
+        <text
+          x="256"
+          y="608"
+          fill="#1f3a33"
+          font-size="14"
+          font-weight="600"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+        >
+          前台 · 已完成
+        </text>
+        <text x="256" y="630" fill="#4a6b60" font-size="14" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+          直接做，做完才往后
+        </text>
 
-      <text x="1024" y="608" fill="#1f3a33" font-size="14" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="end">后台 · 已完成</text>
-      <text x="1024" y="630" fill="#4a6b60" font-size="14" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="end">派出去，立刻往后</text>
+        <text
+          x="1024"
+          y="608"
+          fill="#1f3a33"
+          font-size="14"
+          font-weight="600"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          text-anchor="end"
+        >
+          后台 · 已完成
+        </text>
+        <text
+          x="1024"
+          y="630"
+          fill="#4a6b60"
+          font-size="14"
+          font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          text-anchor="end"
+        >
+          派出去，立刻往后
+        </text>
 
-      <!-- 条目：左下 前台 · 已完成 -->
-      <circle cx="420" cy="480" r="5" fill="#1f3a33"/>
-      <text x="432" y="484" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">clarify.discuss</text>
+        <!-- 条目：左下 前台 · 已完成 -->
+        <circle cx="420" cy="480" r="5" fill="#1f3a33" />
+        <text x="432" y="484" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">clarify.discuss</text>
 
-      <!-- 条目：左上 前台 · 未完成 -->
-      <circle cx="348" cy="212" r="5" fill="#1f3a33"/>
-      <text x="360" y="216" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">prepare-review.discuss</text>
-      <text x="360" y="232" fill="#4a6b60" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">等 spec-tech</text>
+        <!-- 条目：左上 前台 · 未完成 -->
+        <circle cx="348" cy="212" r="5" fill="#1f3a33" />
+        <text x="360" y="216" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">prepare-review.discuss</text>
+        <text x="360" y="232" fill="#4a6b60" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+          等 spec-tech
+        </text>
 
-      <circle cx="460" cy="300" r="5" fill="#1f3a33"/>
-      <text x="472" y="304" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">test.test-fix</text>
-      <text x="472" y="320" fill="#4a6b60" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">等 joint</text>
+        <circle cx="460" cy="300" r="5" fill="#1f3a33" />
+        <text x="472" y="304" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">test.test-fix</text>
+        <text x="472" y="320" fill="#4a6b60" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">等 joint</text>
 
-      <!-- 条目：右下 后台 · 已完成 -->
-      <circle cx="820" cy="480" r="5" fill="#1f3a33"/>
-      <text x="832" y="484" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">docs.spec-ui</text>
-      <text x="832" y="500" fill="#4a6b60" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">引 specs.discuss</text>
+        <!-- 条目：右下 后台 · 已完成 -->
+        <circle cx="820" cy="480" r="5" fill="#1f3a33" />
+        <text x="832" y="484" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">docs.spec-ui</text>
+        <text x="832" y="500" fill="#4a6b60" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+          引 specs.discuss
+        </text>
 
-      <!-- 条目：右上 后台 · 未完成（焦点） -->
-      <circle cx="740" cy="212" r="5" fill="#1f3a33"/>
-      <text x="752" y="216" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">develop.frontend</text>
-      <text x="752" y="232" fill="#4a6b60" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">等 design-ui</text>
+        <!-- 条目：右上 后台 · 未完成（焦点） -->
+        <circle cx="740" cy="212" r="5" fill="#1f3a33" />
+        <text x="752" y="216" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">develop.frontend</text>
+        <text x="752" y="232" fill="#4a6b60" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+          等 design-ui
+        </text>
 
-      <circle cx="860" cy="300" r="5" fill="#1f3a33"/>
-      <text x="872" y="304" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">integrate.joint</text>
-      <text x="872" y="320" fill="#4a6b60" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">等 frontend · backend</text>
-    </svg>
-  </div>
-</body>
+        <circle cx="860" cy="300" r="5" fill="#1f3a33" />
+        <text x="872" y="304" fill="#1f3a33" font-size="12" font-family="'Geist Mono', ui-monospace, monospace">integrate.joint</text>
+        <text x="872" y="320" fill="#4a6b60" font-size="12" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+          等 frontend · backend
+        </text>
+      </svg>
+    </div>
+  </body>
 </html>

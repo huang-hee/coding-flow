@@ -1,6 +1,6 @@
 # coding-flow
 
-面向多个 AI 编码工具的 agent 插件市场。第一个插件 `coding-flow` 把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送的全过程装进你自己的工具里：零后端、零账号、零审批，纯流程，不含公司规范。
+面向多个 AI 编码工具的 agent coding 流程插件市场。只有一个插件 `coding-flow` 把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送的全过程装进你自己的工具里：零后端、零账号、零审批，纯流程，不含公司规范。
 
 ![溪流汇成河](docs/assets/d1-cover.png)
 
@@ -60,6 +60,28 @@ codex plugin marketplace add huang-hee/coding-flow
 codex plugin add coding-flow@coding-flow
 ```
 
+## 技能
+
+| 技能          | 调用方式                                                      | 作用                                                                         |
+| ------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `flow-commit` | 自动触发，或 `/coding-flow:flow-commit [文件范围] [目标分支]` | 只提交给定范围的改动：先确认分支，再按清单暂存，生成带署名的提交信息；不推送 |
+| `update-file` | 处理 Markdown 文件时自动触发，或 `/coding-flow:update-file`   | 按给定的改动内容修改已有文档，不补全、不修正参数本身                         |
+| `write-file`  | 处理 Markdown 文件时自动触发，或 `/coding-flow:write-file`    | 按给定的内容写入文档，不补全、不修正参数本身                                 |
+
+## 其他组件
+
+| 组件                           | 作用                                                                              | 状态                                      |
+| ------------------------------ | --------------------------------------------------------------------------------- | ----------------------------------------- |
+| `hooks/data-redline-guard.sh`  | 数据红线的 PreToolUse 兜底：工具调用前扫描输入，命中疑似凭证就阻断                | 还没有写进 `hooks/hooks.json`，目前不生效 |
+| `scripts/data-redline-lib.sh`  | 凭证模式表，guard 与扫描器共用                                                    | 可用                                      |
+| `scripts/data-redline-scan.sh` | 在内容进入 Git 之前逐文件扫描真实凭证                                             | 可用                                      |
+| `code/types/flow.ts`           | 流程文件 `flow.yaml` 的类型定义                                                   | 可用                                      |
+| `code/templates/`              | 默认流程 `flow.yaml`，以及需求、UI 方案、技术方案、测试方案、交付总结五份文档模板 | 可用                                      |
+| `code/index.ts`                | 流程入口                                                                          | 空壳                                      |
+| `tests/`                       | 数据红线模式的正反例回归，`bash tests/data-redline.test.sh`                       | 可用                                      |
+
+角色 agent 还没有加入插件，见下文「当前状态」。
+
 ## coding-flow 方案速览
 
 ![六个模块，一层一层组成流程](docs/assets/d2-modules-layers.png)
@@ -101,6 +123,6 @@ codex plugin add coding-flow@coding-flow
 
 ## 约定
 
-- 技能正文只用 `name` 和 `description` 两个 frontmatter 字段，正文不出现角色名和宿主工具的变量，保证跨平台能用。
+- 技能正文必须有 `name` 和 `description` 两个 frontmatter 字段，其他agent平台兼容字段可以存在，正文不出现角色名和宿主工具的变量，保证跨平台能用。
 - 插件不含任何公司专属内容；公司规范放业务仓库自己的规则文件，公司专属的凭证模式放业务仓库的 `ai-workflow/redline.patterns`。
 - 图的源文件是 `docs/assets/*.html`，改字后重新导出 PNG。

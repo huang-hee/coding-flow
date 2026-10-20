@@ -1,6 +1,6 @@
 # coding-flow
 
-单插件市场：市场里只有 `coding-flow` 一个插件，插件根就是仓库根。除 `.git` 外整个仓库都会随插件分发给安装者。
+单插件市场：市场`coding-flow`只有 `coding-flow` 一个插件，插件根就是仓库根。除 `.git` 外整个仓库都会随插件分发给安装者。
 
 ## 目录
 
@@ -31,22 +31,28 @@ coding-flow/
 ## 命名
 
 - 插件名用 kebab-case，且 `plugin.json` 的 `name` 与市场条目的 `name` 一致
-- skill 的目录名和 frontmatter 的 `name` 一致
+- skill 的目录名和 `SKILL.md` frontmatter 的 `name` 一致
 - 插件名发生更改，需要定义好`renames`字段，`renames`字段不知道如何定义查询文档
+- 增删技能时同步 README 的技能索引
 
 ## 版本
 
-- `version` 只写在 `plugin.json`，市场条目里不写
-- 每次更新插件相关的文件，发布推送之前必须升插件版本，默认升 patch，新增技能、agent 或 hook 升 minor
+- `version` 只写在 `plugin.json`，格式 `x.y.z`，市场条目里不写
+- 每次推送发布之前必须升插件版本，默认升 patch，新增技能、agent 或 hook 升 minor
 
-## 改完插件要做的事
+## 提交前
 
-- 提交前执行 `node .scripts/check.mjs`，必须通过
-- 本机装了 Claude Code 时，再执行 `bash .scripts/validate-claude.sh`，必须通过
+- 每次提交由 `pre-commit` 自动执行下面两项
+  - 提交前执行 `node .scripts/check.mjs`，必须通过
+  - 本机安装了 Claude Cli 时，再执行 `bash .scripts/validate-claude.sh`，必须通过
+
+## 同步后
+
+- `clone` 后执行一次 `git config core.hooksPath .githooks`
 
 ## 跨平台约定
 
-- skill 的 frontmatter 只用 `name` 和 `description`
+- skill 的 frontmatter 必须有 `name` 和 `description` 两个 frontmatter 字段，其他agent平台兼容字段可以存在
 - 插件里不允许放任何团队或者用户个人专属内容，如团队工具使用、规范、API等等
 
 ## 文档
