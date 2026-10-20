@@ -42,9 +42,9 @@ coding-flow/
 
 ## 提交前
 
-- 每次提交由 `pre-commit` 自动执行下面两项
-  - 提交前执行 `node .scripts/check.mjs`，必须通过
-  - 本机安装了 Claude Cli 时，再执行 `bash .scripts/validate-claude.sh`，必须通过
+- `git config core.hooksPath` 的输出不是 `.githooks` 时 pre-commit 不会执行，先执行 `git config core.hooksPath .githooks`
+- 每次 `git commit` 都会由 pre-commit 自动执行 `node .scripts/check.mjs`，本机装了 Claude Cli 时再执行 `bash .scripts/validate-claude.sh`；你不用在提交前手动再跑
+- 提交被拦下时，提示我被拦下的原因，并且调用提问工具问我是你修还是我修（Claude Code 里是 AskUserQuestion），不要用 `--no-verify` 跳过
 
 ## 同步后
 
@@ -58,4 +58,4 @@ coding-flow/
 ## 文档
 
 - 不写过程流水账，只写知识和结论，不写日期、版本号、改动记录
-- 文档写完必须用户确认无误后才能提交推送
+- 文档写完必须我确认无误后才能提交推送
