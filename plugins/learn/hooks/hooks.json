@@ -20,6 +20,25 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Edit(**/.claude-plugin/**)",
+            "timeout": 30,
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/validate_change_plugin.mjs"]
+          },
+          {
+            "type": "command",
+            "if": "Write(**/.claude-plugin/**)",
+            "timeout": 30,
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/validate_change_plugin.mjs"]
+          }
+        ]
       }
     ],
 
@@ -27,6 +46,12 @@
       {
         "matcher": "Edit|Write",
         "hooks": [{ "type": "command", "timeout": 30, "command": "bash", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/validate_bash.sh"] }]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "^learn:code-improver$",
+        "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/inject_reviewer_rules.sh\"", "timeout": 30 }]
       }
     ]
   }
