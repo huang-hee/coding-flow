@@ -12,6 +12,7 @@
 | `plugins/agent-dev-flow/`         | 开发流程插件：技能、流程文件类型、模板、数据红线脚本与测试                         |
 | `plugins/learn/`                  | 练习插件，用来验证技能、agent 的各种写法，不面向使用者                             |
 | `docs/`                           | 方案文档、流程文件定义、两份可行性报告、分享用的图和 PPT                           |
+| `AGENTS.md`                       | 给 AI 编码工具看的仓库规则，`CLAUDE.md` 只导入它                                   |
 
 ## 安装
 
@@ -31,6 +32,18 @@ claude plugin install agent-dev-flow@agents-workflow
 claude plugin marketplace update agents-workflow && claude plugin update agent-dev-flow@agents-workflow
 ```
 
+卸载：
+
+```bash
+claude plugin uninstall agent-dev-flow@agents-workflow
+```
+
+连市场一起移除。移除市场时，从这个市场装的插件会一并卸载：
+
+```bash
+claude plugin marketplace remove agents-workflow
+```
+
 ### Codex
 
 Codex 能直接读取本仓库的 Claude 格式市场清单，技能、hooks 可用；agent 定义不随插件分发，见 [feasibility-codex.md](docs/feasibility-codex.md)。
@@ -41,20 +54,6 @@ codex plugin marketplace add huang-hee/agents-workflow
 
 ```bash
 codex plugin add agent-dev-flow@agents-workflow
-```
-
-### 本地开发
-
-不装进用户目录，直接从仓库加载：
-
-```bash
-claude --plugin-dir ./plugins/agent-dev-flow
-```
-
-校验清单：
-
-```bash
-claude plugin validate --strict plugins/agent-dev-flow
 ```
 
 ## agent-dev-flow 方案速览
