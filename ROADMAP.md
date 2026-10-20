@@ -94,9 +94,9 @@ claude plugin marketplace remove <市场名> --scope local
 
 读：指南 §6、§8、§12
 
-- [ ] 在 `bin/` 放一个命令
-- [ ] 用 `.mcp.json` 接一个现成的 MCP server
-- [ ] 声明一项 userConfig
+- [x] 在 `bin/` 放一个命令
+- [x] 用 `.mcp.json` 接一个现成的 MCP server
+- [x] 声明一项 userConfig
 
 验收：在 Bash 里能直接调这个命令；`/mcp` 里能看到 server。
 
