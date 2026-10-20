@@ -21,6 +21,13 @@
           }
         ]
       }
+    ],
+
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "timeout": 30, "command": "bash", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/validate_bash.sh"] }]
+      }
     ]
   }
 }

@@ -8,6 +8,8 @@ cmd=$(jq -r '.tool_input.command // empty' <<<"$input")
 if [[ "$cmd" == *"git push"* ]]; then
   # 写到 >&2 的内容就是拦截原因，配合 exit 2 一起交给 Claude。
   echo "learn 插件禁止 Claude 执行 git push，请让用户自己推送。" >&2
-  exit 2
+
+  # exit 2 # 阻塞执行
+  exit 1 # 不阻塞执行
 fi
 exit 0

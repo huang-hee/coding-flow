@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SessionStart: stdout 的纯文本会作为上下文交给 Claude
 # 文档说明 SessionStart 的 stdin 里有一个 source 字段，取值是 startup、resume、clear、compact、fork 之一。
-input=$(cat)  # 从 stdin 读入 Claude Code 传进来的整段 JSON。
+input=$(cat) # 从 stdin 读入 Claude Code 传进来的整段 JSON。
 # 取出source参数。// unknown 表示字段不存在时返回unknown，不会输出 null
 source=$(jq -r '.source // "unknown"' <<<"$input")
 
