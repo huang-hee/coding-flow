@@ -8,6 +8,7 @@
     "version": "changeset version && node .scripts/sync-plugin-version.mjs"
   },
   "devDependencies": {
-    "@changesets/cli": "3.0.3"
+    "@changesets/cli": "3.0.3",
+    "@types/node": "24.19.2"
   }
 }

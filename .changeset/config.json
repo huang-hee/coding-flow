@@ -18,6 +18,7 @@
     ".*",
     ".*/**",
     "!docs/**",
+    "!code/**",
     "!tests/**",
     "!README.md",
     "!AGENTS.md",
@@ -29,6 +30,7 @@
     "!.githooks/**",
     "!.gitignore",
     "!.prettierrc.json",
-    "!.editorconfig"
+    "!.editorconfig",
+    "!tsconfig.json"
   ]
 }
