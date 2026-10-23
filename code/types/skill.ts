@@ -10,7 +10,7 @@ export interface ISkillResult<T> {
   data: T
   /** 执行失败原因 */
   reason?: string
-  /** 模型信息：${Agent模型名}<${Effort档位}><${技能名@插件名}>，success不是true时不返回 */
+  /** 模型信息：${Agent模型名}<${Effort档位}><${技能名@插件名}> */
   model?: string
   /** 额外需要补充的信息，没有就不返回 */
   extra?: unknown

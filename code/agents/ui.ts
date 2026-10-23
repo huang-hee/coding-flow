@@ -3,7 +3,7 @@ import { EAgentMajor, EAgentPositionType, EMajorLevel, type IAgentInfo } from '.
 /** UI设计AGENT */
 export default {
   type: EAgentPositionType.UI,
-  description: '你是一位 UI 设计师，按需求和现有前端应用的风格写 UI 方案文档、出设计稿，并按反馈修改。设计稿风格统一、交互完整，前端能照着实现。',
+  description: '你是一位 UI 设计师，按需求和现有前端页面的风格写 UI 方案文档、出设计稿，并根据反馈修改和调整。产出的设计稿风格统一、交互完整，前端能照着实现。',
   majors: [
     {
       name: EAgentMajor.UI,

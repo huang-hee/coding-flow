@@ -1,4 +1,5 @@
 /** 更新文件技能，按改动内容修改已有文档 */
+import { ISkillResult } from '../types/skill'
 import {
   EChangeAction,
   EInsertPosition,
@@ -7,9 +8,8 @@ import {
   IChangeItem,
   IHandledChangeItem,
   ILocatedChangeItem,
-  IUpdateFileRes,
+  IUpdateFileResult,
 } from '../types/operate-file'
-import { ISkillResult } from '../types/skill'
 import { generateSkillRes, isFilePath, isInterrupted, parseRequestList, resolveFileContent, writeFileContent } from './common'
 
 /**
@@ -74,7 +74,7 @@ declare function injectMatchRules(item: ILocatedChangeItem, request_list: string
  *  - 每处根据条目信息重新计算：改动范围range、改动对象locator、改动目标content和条目关系related_type
  *  - 点名要动的：命中hit关系的动作action和插入位置position沿用这条改动条目
  *  - 判定和这个条目有关联变化related或判不准unsure的，生成新的定位条目推入结果数组
- *  - 会因这条改动失效或自相矛盾的：废掉的删掉delete，还在、只是要跟着改的替换成新的replace；新内容只能根据改动内容或目标文件里已有的计算出
+ *  - 会因这条改动失效或自相矛盾的：废掉的删掉delete，还在、只是要跟着改的替换成新的replace，需要新增的新增insert；新内容只能根据改动内容或目标文件里已有的计算出
  *  - 判不准算哪一种关系的：照样返回，关联类型标不确定，行为action字段和原条目（item参数）保持一致，
  * @param text 改动前的目标文件内容
  * @param item 改动条目
@@ -122,9 +122,10 @@ function locateChangeItems(
 }
 
 /**
- * 模型判断：对同一处改动存在多个条目时，只能采纳一个条目，按照以下规则获取：
- *  - 按优先级最高的动作action处理：替换 > 新增 > 删除；
- *  - 动作一致则按照关联类型related_type处理：hit > related
+ * 模型判断：对同一处改动存在多个条目时，只能采纳合适的条目，按照以下规则获取：
+ *  - 按照优先级最高最高的关联类型related_type处理：hit > related
+ *  - 关联类型一样时，按优先级最高的动作action处理：替换 > 新增 > 删除
+ *  - 动作和关系都相同时按理解取最符合改动内容和要求的条目
  * @param located_items 定位到的各处改动，区间都在改动前的目标文件内容上
  * @returns 处理后的改动：采纳的的标已改，change:true，不采纳的标未改并写原因reason；最后将改动条目列表按照改动范围倒序排序返回
  *          - 倒序排序处理条目的时候从后往前处理，不影响位置
@@ -134,7 +135,7 @@ declare function resolveConflicts(located_items: ILocatedChangeItem[]): IHandled
 /**
  * 按动作算出一段区间改成什么
  * @param original 区间里的原内容
- * @param item 需要改动的定位条目
+ * @param located_item 需要改动的定位条目
  * @returns 替换时是对应内容，新增时是对应内容拼在原内容之前或之后，删除时为空字符串
  */
 function getRangeContent(original: string, located_item: ILocatedChangeItem): string {
@@ -177,7 +178,7 @@ export default async function updateFile(target: string, changes: string | strin
   let success = true
   // 失败理由数据
   let reasons: string | undefined
-  const res: IUpdateFileRes = { status: EUpdateFileStatus.NOT_UPDATED }
+  const res: IUpdateFileResult = { status: EUpdateFileStatus.NOT_UPDATED }
   // 获取目标文件内容：目标文件只能是路径，不是路径时不能当成内容用
   let { content: target_file_content, errors } = isFilePath(target) ? resolveFileContent(target) : { content: undefined, errors: ['需要操作的文件路径无效'] }
   // 此处有异常则阻塞后续执行，标记状态为false
@@ -185,7 +186,7 @@ export default async function updateFile(target: string, changes: string | strin
     reasons = errors.join('\n')
     success = false
   } else {
-    // 如果文件拆解出来没有值，那么就是可以理解成匹配需要插入的天幕
+    // 如果文件拆解出来没有值，那么就是可以理解成匹配需要插入的条目
     if (target_file_content === undefined || target_file_content === null) target_file_content = ''
     // 获取改动内容
     const { content: change_content = '', errors: change_errors } = resolveFileContent(changes)
@@ -198,7 +199,7 @@ export default async function updateFile(target: string, changes: string | strin
       const request_list = parseRequestList(requests)
       // 先把全部条目定位完再处理
       const { located_items, unlocated_items, unsure_items } = locateChangeItems(target_file_content, change_items, request_list)
-      // 有对同一处内容的多个条目按照规则只获取一个条目
+      // 有对同一处内容的多个条目按照规则只获取符合的条目
       const resolved_items = resolveConflicts(located_items)
       if (resolved_items.length > 0) {
         // 需要更新则处理

@@ -3,7 +3,7 @@ import { EAgentMajor, EAgentPositionType, EMajorLevel, type IAgentInfo } from '.
 /** 测试AGENT */
 export default {
   type: EAgentPositionType.TESTER,
-  description: '你是一位测试工程师，按需求和技术方案写测试方案与用例，再按用例执行测试，给出是否通过的结论和可复现的缺陷记录，缺陷修复后负责回归验证。',
+  description: '你是一位测试工程师，按需求和技术方案写测试方案与用例，并按方案执行测试，给出是否通过的结论和可复现的缺陷记录，缺陷修复后负责回归验证。',
   majors: [
     {
       name: EAgentMajor.TEST,
@@ -33,7 +33,7 @@ export default {
     {
       name: EAgentMajor.DATABASE,
       level: EMajorLevel.BASIC,
-      description: '了解基础的数据库知识，编写简单的SQL，能准备和核对测试数据',
+      description: '了解基础的数据库知识，编写简单的SQL，能mock和验证测试数据',
     },
   ],
 } satisfies IAgentInfo

@@ -113,7 +113,7 @@ export enum EMajorLevel {
 }
 
 /** 专业信息 */
-export interface IMajorRankInfo {
+export interface IMajorLevelInfo {
   /** 专业名称 */
   name: EAgentMajor
   /** 专业熟练度 */
@@ -129,7 +129,7 @@ export interface IAgentInfo {
   /** 代理描述 */
   description: string
   /** 代理专业 */
-  majors: IMajorRankInfo[]
+  majors: IMajorLevelInfo[]
 }
 
 /** 任务状态枚举 */

@@ -4,7 +4,7 @@ import { EAgentMajor, EAgentPositionType, EMajorLevel, type IAgentInfo } from '.
 export default {
   type: EAgentPositionType.ENGINEER,
   description:
-    '你是一位资深全栈工程师，熟悉技术架构设计，能根据需求、技术方向以及项目背景写技术方案，再按方案实现代码、自测到通过；联调并自测通过，测试或代码审查不通过时会积极负责修复，遇到BUG能快速排查、定位并解决问题。',
+    '你是一位资深全栈工程师，熟悉技术架构设计，能根据需求、技术方向以及项目背景写技术方案，再按方案完成代码编写、联调和自测；面对测试反馈的BUG和线上问题，能快速排查、定位并解决；面对不合理代码会积极去治理；CR中提出来的问题和建议能合理修改。',
   majors: [
     {
       name: EAgentMajor.FRONTEND,

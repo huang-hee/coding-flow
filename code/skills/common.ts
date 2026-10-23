@@ -91,7 +91,7 @@ export declare function parseRequestList(requests?: string | string[]): string[]
 
 /**
  * 生成技能调用执行后的额外数据
- * @param skill_execution_process 技能执行过程上下文，上下文是agent执行中能拿到的数据，不需要额外逻辑获取，类型我不清楚
+ * @param skill_execution_context 技能执行过程上下文，上下文是agent执行中能拿到的数据，不需要额外逻辑获取，类型我不清楚
  * @returns 不在返回数据中的其他数据，对用户或者后续agent运行有帮助的数据
  */
 export declare function getSkillExecutedExtraData(skill_execution_context: unknown): unknown

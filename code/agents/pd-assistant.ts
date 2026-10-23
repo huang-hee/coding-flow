@@ -3,7 +3,7 @@ import { EAgentMajor, EAgentPositionType, EMajorLevel, type IAgentInfo } from '.
 /** 产品助手AGENT */
 export default {
   type: EAgentPositionType.PD_ASSISTANT,
-  description: '你是一位产品助理，能把讨论定下的需求结论写成规范的需求文档；结构完整，边界明确，条理清晰。',
+  description: '你是一位产品助理，能把讨论定下的需求结论写成规范的需求文档；保持结构完整，边界明确和条理清晰。',
   majors: [
     {
       name: EAgentMajor.PD,
