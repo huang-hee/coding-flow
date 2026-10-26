@@ -56,7 +56,7 @@ export enum ELocatedType {
 export interface ILocatedChangeItem extends IChangeItem {
   /** 改动遵循的要求，在执行阶段生成 */
   rules: string[]
-  /**改动在目标文件内容中的位置,[start, end)区间，在执行阶段生成 */
+  /**改动在目标文件内容中的位置，[start, end)区间，在执行阶段生成 */
   range: [number, number]
   /** 定位到内容和改动条目的关联类型 */
   related_type: ELocatedType
@@ -71,7 +71,7 @@ export interface IHandledChangeItem extends ILocatedChangeItem {
 }
 
 /** 更新改动文件结果数据类型 */
-export interface IUpdateFileRes {
+export interface IUpdateFileResult {
   /** 改动状态 */
   status: EUpdateFileStatus
   /** 冲突处理后的各处改动：已改的落到了文件上，未改的带原因；没走到定位就不返回 */
@@ -82,4 +82,63 @@ export interface IUpdateFileRes {
   unsure_items?: ILocatedChangeItem[]
   /** 没能构成改动条目的原文，没有就不返回 */
   un_change_list?: string[]
+}
+
+/** 写入状态枚举 */
+export enum EWriteFileStatus {
+  /** 已写入 */
+  WRITTEN = 'written',
+  /** 未写入 */
+  NOT_WRITTEN = 'not-written',
+  /** 被中断，写入中途被打断 */
+  INTERRUPTED = 'interrupted',
+}
+
+/** 写入路径的类型枚举 */
+export enum EWritePathType {
+  /** 没给产物落点，按项目目录结构推导出的路径 */
+  DERIVED_PATH = 'derived-path',
+  /** 覆盖已有文件 */
+  OVERWRITE = 'overwrite',
+  /** 新建文件 */
+  CREATE = 'create',
+}
+
+/** 模板信息里的一个分区 */
+export interface ITemplateSection {
+  /** 分区里的要求 */
+  rules: string[]
+  /** 标题或段落说明 */
+  description?: string
+  /** 示例 */
+  examples: string[]
+  /** 子分区 */
+  children?: TTemplateStructure
+}
+
+/** 模板结构结构：以分区标题为 key 的嵌套 Map数据 */
+export type TTemplateStructure = Map<string, ITemplateSection>
+
+/** 解析后的参考模板 */
+export interface IParsedTemplateData {
+  /** 模板结构 */
+  structure?: TTemplateStructure
+  /** 只保留纯粹骨架的参考模板 */
+  skeleton?: string
+}
+
+/** 写入文件结果数据类型 */
+export interface IWriteFileResult {
+  /** 写入状态 */
+  status: EWriteFileStatus
+  /** 写入的完整路径，没写入就不返回 */
+  path?: string
+  /** 写入章节数对比总章节数,格式 filled_leaves/total_leaf_count */
+  structure_rate?: string
+  /** 采用的内容骨架 */
+  skeleton?: string
+  /** 写入文件的性质：推导目录、覆盖、新建；没写入就不返回 */
+  write_path_type?: EWritePathType
+  /** 没生效的要求和原因；没写入或者没有就不返回 */
+  skipped_rules?: string[]
 }

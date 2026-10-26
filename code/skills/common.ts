@@ -2,7 +2,8 @@
  * @module 技能函数需要用得到通用能力
  */
 
-import { PathLike, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { accessSync, existsSync, PathLike, readFileSync, writeFileSync, constants } from 'node:fs'
 import { ISkillResult } from '../types/skill'
 
 /**
@@ -28,11 +29,43 @@ export const writeFileContent = (file_path: PathLike, content: string, encoding:
 }
 
 /**
- * 判断是否是文件路径
- * @param value 字符
- * @returns 是否是有效路径，不传或者传的不是有效路径则返回false，有效路径返回true
+ * 判断给的文件路径内容是不是合法路径值：按当前系统的命名规则逐段校验写法，可以是目录或者文件也可能是一段文本；不看存不存在、能不能写
+ *  - 先看值是不是在表达一个路径（文件或目录），而不是内容本身；是内容（比如一段正文、一句描述）直接返回 false
+ *  - 所有系统：不能是空串或只有空白，不能是空字符
+ *  - Windows 再看根（盘符、UNC 前缀）之后的每一段，. 和 .. 跳过：
+ *    - 不能含 <>:"|?* 和 1~31 的控制字符；/ 和 \ 是分隔符，拆段后不会留在段里
+ *    - 不能是保留设备名 CON、PRN、AUX、NUL、COM1~9、LPT1~9，COM、LPT 后接 ¹²³ 也算，带扩展名同样不行，比如 NUL.txt
+ *    - 不能以空格或点结尾
+ *  - 段长和总长的上限跟文件系统走
+ * @param value 文件路径字符串
+ * @returns 有效路径返回 true，不传或者传的不是有效路径则返回false
  */
-export declare function isFilePath(value?: string): boolean
+export declare function isLegalFilePath(value: string): boolean
+
+/**
+ * 判断文件可不可写，只检查，不读内容也不写入
+ *  - 路径不存在：向上找到最近的存在的目录，最多到根目录，找不到或没有写权限都不可写
+ *  - 路径存在且是文件：看文件有没有写权限
+ *  - 路径存在且是目录：看目录有没有写权限
+ * @param value 文件路径
+ * @returns 返回是否可写：true可写，false不可写
+ */
+export function canWrite(value: string): boolean {
+  // 路径不存在就向上找最近的存在的目录，dirname 到根目录时返回自身，说明到顶了还没找到
+  let target = value
+  while (!existsSync(target)) {
+    const parent = dirname(target)
+    if (parent === target) return false
+    target = parent
+  }
+  // 文件看文件的写权限，目录看目录的写权限，没有写权限时 accessSync 抛错
+  try {
+    accessSync(target, constants.W_OK)
+    return true
+  } catch {
+    return false
+  }
+}
 
 /**
  * 读取传入参数，参数可能是路径或者文件内容，也可能是两者的列表
@@ -52,7 +85,7 @@ export function resolveFileContent(file?: string | string[]): { content?: string
       if (value) {
         try {
           // 如果是文件路径，则读取文件内容，否则直接使用
-          const file_content = isFilePath(value) ? readFileContent(value) : value
+          const file_content = isLegalFilePath(value) ? readFileContent(value) : value
           // 获取到内容则放进内容列表，最后按换行拼接，第一段前面不加换行
           if (file_content) contents.push(file_content)
         } catch (err) {
@@ -80,14 +113,14 @@ export declare function isInterrupted(err: unknown): boolean
 export declare function getModelInfo(): string
 
 /**
- * 将要求参数解析为要求列表：
- *     - 先调用resolveFileContent读取到要求内容：content
- *     - 解析要求内容得到要求列表，解析过程不能因为产生异常就把已经解析的要求丢失
- *     - 没有内容或者文件路径不对则当作要求列表为空
- * @param requests 要求信息
- * @returns 解析好的要求列表
+ * 模型解析：将规则参数解析为规则列表：
+ *     - 先调用resolveFileContent读取到规则内容：content
+ *     - 解析规则内容得到要求列表，解析过程不能因为产生异常就把已经解析的规则丢失
+ *     - 没有内容或者文件路径不对则当作规则列表为空
+ * @param rules 规则文件路径或文件内容参数，可传递单个，也可传递列表
+ * @returns 解析好的规则列表
  */
-export declare function parseRequestList(requests?: string | string[]): string[]
+export declare function parseRuleList(rules?: string | string[]): string[]
 
 /**
  * 生成技能调用执行后的额外数据
@@ -105,9 +138,9 @@ export let skill_execution_context: unknown = undefined
  * 生成skill函数执行结果数据
  * @param success 是否执行成功，可以作为唯一凭证，
  * @param data 执行结果
- * @param reason 执行不成功原因
+ * @param reason 执行过程异常数据，一般在执行失败返回，偶尔执行成功也会返回过程中的非阻塞异常数据
  * @returns 统一格式的结果数据，后续任务需要时根据data类型获取自己需要的数据
  */
-export function generateSkillRes<T>(data: T, success: boolean, reason?: string): ISkillResult<T> {
+export function generateSkillResult<T>(data: T, success: boolean, reason?: string): ISkillResult<T> {
   return { success, data, reason, model: getModelInfo(), extra: getSkillExecutedExtraData(skill_execution_context) }
 }

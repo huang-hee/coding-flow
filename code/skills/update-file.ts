@@ -10,7 +10,7 @@ import {
   ILocatedChangeItem,
   IUpdateFileResult,
 } from '../types/operate-file'
-import { generateSkillRes, isFilePath, isInterrupted, parseRequestList, resolveFileContent, writeFileContent } from './common'
+import { generateSkillResult, isLegalFilePath, isInterrupted, parseRuleList, resolveFileContent, writeFileContent, canWrite } from './common'
 
 /**
  * 从改动文本中识别获取下一批改动项文本列表，找到文本末尾都没有则返回空，依赖大模型文本识别理解能力
@@ -173,58 +173,63 @@ function writeChanges(target: string, text: string, resolved_items: IHandledChan
  * @param requests 要求：对改动的要求；可以是文件路径或者内容列表
  * @returns 返回是否执行成功；结果数据里有更新状态、各处改动的处理结果和没能构成条目的原文
  */
-export default async function updateFile(target: string, changes: string | string[], requests?: string | string[]): Promise<ISkillResult<IUpdateFileRes>> {
-  // 是否成功标记，只有target传参不符合要求或者写入失败时才会标记为false，匹配不带改动内容或者没有改动内容都不影响结果
+export default async function updateFile(target: string, changes: string | string[], requests?: string | string[]): Promise<ISkillResult<IUpdateFileResult>> {
+  const res: IUpdateFileResult = { status: EUpdateFileStatus.NOT_UPDATED }
+  // 获取目标文件内容：目标文件只能是路径，不是路径时不能当成内容用
+  let { content: target_file_content, errors } = isLegalFilePath(target)
+    ? resolveFileContent(target)
+    : { content: undefined, errors: ['需要操作的文件路径无效'] }
+  if (errors.length > 0) {
+    // 此处有异常则阻塞后续执行，标记状态为false
+    return generateSkillResult(res, false, errors.join('\n') || undefined)
+  }
+  if (!canWrite(target)) {
+    // 没有写入操作阻塞后续执行，标记状态为false
+    errors.push('需要操作的文件没有写入权限')
+    return generateSkillResult(res, false, errors.join('\n') || undefined)
+  }
+  // 是否成功标记，写入失败时才会标记为false，匹配不带改动内容或者没有改动内容都不影响结果
   let success = true
   // 失败理由数据
   let reasons: string | undefined
-  const res: IUpdateFileResult = { status: EUpdateFileStatus.NOT_UPDATED }
-  // 获取目标文件内容：目标文件只能是路径，不是路径时不能当成内容用
-  let { content: target_file_content, errors } = isFilePath(target) ? resolveFileContent(target) : { content: undefined, errors: ['需要操作的文件路径无效'] }
-  // 此处有异常则阻塞后续执行，标记状态为false
-  if (errors.length > 0) {
-    reasons = errors.join('\n')
-    success = false
-  } else {
-    // 如果文件拆解出来没有值，那么就是可以理解成匹配需要插入的条目
-    if (target_file_content === undefined || target_file_content === null) target_file_content = ''
-    // 获取改动内容
-    const { content: change_content = '', errors: change_errors } = resolveFileContent(changes)
-    // 解析改动内容
-    const { items: change_items, rejected: un_change_list } = resolveChangeContent(change_content)
-    // 改动内容读不到时，把读取异常一起写进原因
-    if (!change_items.length) reasons = ['没有需要改动的内容', ...change_errors].join('\n')
-    else {
-      // 获取要求列表
-      const request_list = parseRequestList(requests)
-      // 先把全部条目定位完再处理
-      const { located_items, unlocated_items, unsure_items } = locateChangeItems(target_file_content, change_items, request_list)
-      // 有对同一处内容的多个条目按照规则只获取符合的条目
-      const resolved_items = resolveConflicts(located_items)
-      if (resolved_items.length > 0) {
-        // 需要更新则处理
-        try {
-          // 开始写文件
-          writeChanges(target, target_file_content, resolved_items)
-          // 更新状态
-          res.status = EUpdateFileStatus.UPDATED
-          // 标记成功
-          success = true
-        } catch (err) {
-          if (isInterrupted(err)) res.status = EUpdateFileStatus.INTERRUPTED
-          reasons = (err as Error).message
-          // 标记失败
-          success = false
-        }
-      }
-      // 组装结果数据
-      res.resolved_items = resolved_items // 需要写入的条目
-      res.unlocated_items = unlocated_items // 没有找到匹配内容的条目
-      res.unsure_items = unsure_items // 不确定是否有关联的条目
-      if (un_change_list.length) {
-        res.un_change_list = un_change_list // 不触发改动的内容
+  // 如果文件拆解出来没有值，那么就是可以理解成匹配需要插入的条目
+  if (target_file_content === undefined || target_file_content === null) target_file_content = ''
+  // 获取改动内容
+  const { content: change_content = '', errors: change_errors } = resolveFileContent(changes)
+  // 解析改动内容
+  const { items: change_items, rejected: un_change_list } = resolveChangeContent(change_content)
+  // 改动内容读不到时，把读取异常一起写进原因
+  if (!change_items.length) reasons = ['没有需要改动的内容', ...change_errors].join('\n')
+  else {
+    // 获取要求列表
+    const request_list = parseRuleList(requests)
+    // 先把全部条目定位完再处理
+    const { located_items, unlocated_items, unsure_items } = locateChangeItems(target_file_content, change_items, request_list)
+    // 有对同一处内容的多个条目按照规则只获取符合的条目
+    const resolved_items = resolveConflicts(located_items)
+    if (resolved_items.length > 0) {
+      // 需要更新则处理
+      try {
+        // 开始写文件
+        writeChanges(target, target_file_content, resolved_items)
+        // 更新状态
+        res.status = EUpdateFileStatus.UPDATED
+        // 标记成功
+        success = true
+      } catch (err) {
+        if (isInterrupted(err)) res.status = EUpdateFileStatus.INTERRUPTED
+        reasons = (err as Error).message
+        // 标记失败
+        success = false
       }
     }
+    // 组装结果数据
+    res.resolved_items = resolved_items // 需要写入的条目
+    res.unlocated_items = unlocated_items // 没有找到匹配内容的条目
+    res.unsure_items = unsure_items // 不确定是否有关联的条目
+    if (un_change_list.length) {
+      res.un_change_list = un_change_list // 不触发改动的内容
+    }
   }
-  return generateSkillRes(res, success, reasons || undefined)
+  return generateSkillResult(res, success, reasons || undefined)
 }
