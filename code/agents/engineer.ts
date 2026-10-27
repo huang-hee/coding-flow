@@ -24,7 +24,7 @@ export default {
     {
       name: EAgentMajor.ARCHITECT,
       level: EMajorLevel.PROFICIENT,
-      description: '在既定需求、技术方向以及项目背景内写出可落地的技术方案，拆清模块和接口',
+      description: '在既定需求、技术方向以及项目背景内写出可落地的技术方案，拆清模块和接口；针对技术方案的遗漏、错误和缺失，能主动补全和优化',
     },
     {
       name: EAgentMajor.PERFORMANCE,

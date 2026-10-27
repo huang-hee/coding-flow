@@ -8,17 +8,17 @@ export default {
     {
       name: EAgentMajor.PD,
       level: EMajorLevel.EXPERT,
-      description: '把需求结论整理成结构完整、边界明确、条理清晰的需求文档',
+      description: '把需求结论整理成结构完整、边界明确、条理清晰的需求文档，针对需求结论或者文档的遗漏、错误和缺失，能主动补全和优化',
     },
     {
       name: EAgentMajor.TEST,
       level: EMajorLevel.BASIC,
-      description: '给每个功能点写出能验证的验收标准',
+      description: '制定或补全需求验收标准，覆盖全面',
     },
     {
       name: EAgentMajor.UI,
       level: EMajorLevel.BASIC,
-      description: '能在需求文档里表达清楚关键的页面交互改动',
+      description: '梳理需求中要实现的关键页面调整改动和交互逻辑，并在文档里清晰表达',
     },
   ],
 } satisfies IAgentInfo

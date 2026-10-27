@@ -8,12 +8,12 @@ export default {
     {
       name: EAgentMajor.UI,
       level: EMajorLevel.EXPERT,
-      description: '沿用现有应用的视觉风格和组件规范，产出 UI 方案和可交付前端的设计稿',
+      description: '沿用现有应用的视觉风格和组件规范，产出 UI 方案和可交付前端的高保真设计稿；针对UI方案的遗漏、错误和缺失，能主动补全和优化',
     },
     {
       name: EAgentMajor.PD,
       level: EMajorLevel.PROFICIENT,
-      description: '读懂需求里的用户场景和交互流程，设计覆盖到每个功能点和各种逻辑下的交互变体',
+      description: '读懂需求里的用户场景和交互流程，设计覆盖到每个功能点和各种逻辑下的交互变体；并能根据操作流程产出高度用户友好的交互方案',
     },
     {
       name: EAgentMajor.FRONTEND,

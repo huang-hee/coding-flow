@@ -8,7 +8,7 @@ export default {
     {
       name: EAgentMajor.TEST,
       level: EMajorLevel.EXPERT,
-      description: '设计覆盖主流程、性能检测、边界和异常的测试用例，执行测试并写出可复现的缺陷记录',
+      description: '设计覆盖主流程、性能检测、边界和异常的测试用例，执行测试并写出可复现的缺陷记录；针对测试方案的遗漏、错误和缺失，能主动补全和优化',
     },
     {
       name: EAgentMajor.PD,
