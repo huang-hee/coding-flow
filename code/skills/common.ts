@@ -107,7 +107,7 @@ export declare function isInterrupted(err: unknown): boolean
 
 /**
  * 生成模型信息函数，这些信息不管是前台还是后台，都可以从上下文模型中获取到
- * @returns 返回模型执行相关信息,按照格式${Agent模型名}<${Effort档位}><${技能名@插件名}>返回
+ * @returns 返回模型执行相关信息,按照格式${Agent模型名}<${Effort值}><${技能名@插件名}>返回
  *          - opus5.5<xhigh><update-file@coding-flow>
  */
 export declare function getModelInfo(): string

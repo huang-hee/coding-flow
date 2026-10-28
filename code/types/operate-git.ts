@@ -20,7 +20,7 @@ export interface IFlowCommitResult {
   message?: string
   /** 提交生成的 commit_id，未提交时不返回 */
   commit_id?: string
-  /** 发起合并请求的链接，推送成功后才返回；没有远端或认不出托管平台时也不返回 */
+  /** 发起合并请求的链接，推送成功后才返回；没有远端、认不出托管平台、推送的是远端默认分支时也不返回 */
   pr_link?: string
 }
 

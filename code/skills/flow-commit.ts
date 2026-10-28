@@ -166,6 +166,12 @@ declare function push(branch: string): { success: boolean; errors?: string[] }
 declare function getRemoteUrl(): string | undefined
 
 /**
+ * 取远端 origin 的默认分支：git ls-remote --symref origin HEAD，第一行 ref: refs/heads/<分支> 里的分支名
+ * @returns 默认分支名；取不到时返回 undefined
+ */
+declare function getDefaultBranch(): string | undefined
+
+/**
  * 从分支名定类型：按 / 切，第一段在类型表里就返回它
  * @param branch 分支名称
  * @returns 提交类型；第一段不在类型表里时返回 undefined
@@ -214,10 +220,12 @@ function toWebUrl(remote: string): string | undefined {
  *  - GitHub 拼 /compare/<分支>?expand=1，GitLab 拼 /-/merge_requests/new?merge_request[source_branch]=<分支>
  *  - 自建的按域名里带 github、gitlab 认
  *  - 分支名按 URL 片段编码（encodeURIComponent），/ # + & % 都编：feat/order-export → feat%2Forder-export，fix#12 → fix%2312；# 不编会被当成锚点截断，+、& 不编在查询参数里会被解成空格、截断参数
+ *  - 推送的是远端默认分支时不给：合并请求是把别的分支合进默认分支，默认分支自己没有可发起的合并请求
  * @param branch 分支
- * @returns 合并请求链接；没有远端、或认不出平台时返回 undefined
+ * @returns 合并请求链接；没有远端、认不出平台、推送的是远端默认分支时返回 undefined
  */
 function getPullRequestLink(branch: string): string | undefined {
+  if (branch === getDefaultBranch()) return undefined
   const remote = getRemoteUrl()
   const web = remote && toWebUrl(remote)
   if (!web) return undefined
