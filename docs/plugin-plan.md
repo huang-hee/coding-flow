@@ -28,14 +28,14 @@
 
 ![六个模块，一层一层组成流程](assets/d2-modules-layers.png)
 
-| 模块        | 回答的问题                                 | 落在哪                                    |
-| ----------- | ------------------------------------------ | ----------------------------------------- |
-| 角色 + 专业 | 谁做、负责什么；具备的专业素养             | agent 定义                                |
-| 技能        | 工具、函数、怎么做                         | `skills/<name>/SKILL.md`                  |
-| 编排 + 并行 | 先做什么后做什么、哪些同时做、哪些要等待   | 业务仓库里的流程文件 `flow.yaml`          |
-| 卡口        | 哪里要用户确认                             | 流程文件里任务的 `confirm` 字段           |
-| 模板        | 文档长什么样                               | `templates/<name>.md`                     |
-| 数据边界    | 什么不能出本机                             | `scripts/data-redline-*.sh`，裹住上面五层 |
+| 模块        | 回答的问题                               | 落在哪                                    |
+| ----------- | ---------------------------------------- | ----------------------------------------- |
+| 角色 + 专业 | 谁做、负责什么；具备的专业素养           | agent 定义                                |
+| 技能        | 工具、函数、怎么做                       | `skills/<name>/SKILL.md`                  |
+| 编排 + 并行 | 先做什么后做什么、哪些同时做、哪些要等待 | 业务仓库里的流程文件 `flow.yaml`          |
+| 卡口        | 哪里要用户确认                           | 流程文件里任务的 `confirm` 字段           |
+| 模板        | 文档长什么样                             | `templates/<name>.md`                     |
+| 数据边界    | 什么不能出本机                           | `scripts/data-redline-*.sh`，裹住上面五层 |
 
 模块化带来三件事：换一种编排法只改节点编排和配置，不动角色能力；技能是各家工具都认的通用层，换平台不用重写；加一个角色或一份技能，不碰其他模块。
 
@@ -45,14 +45,14 @@
 
 ![六个角色：一个主 agent，五个后台手下](assets/d3-roles.png)
 
-| 角色         | 专业                                       | 实例                                         | 产出                                          |
-| ------------ | ------------------------------------------ | -------------------------------------------- | --------------------------------------------- |
-| tech-leader  | pm + pd + architect                        | 一个，始终在前台和用户对话，编排流程和安排任务 | 需求结论、技术方向、CR 侧重点、交付总结、流程编排 |
-| pd-assistant | pd                                         | 按需                                         | 需求文档                                      |
-| ui           | ui                                         | 按需                                         | UI 方案文档、设计稿                           |
-| engineer     | 全栈，按任务属性分为：前端 / 服务端 / 全栈 | 一个任务一个实例                             | 技术方案、代码、自测与联调                    |
-| tester       | tester                                     | 按需                                         | 测试方案用例、测试执行结果                    |
-| reviewer     | reviewer                                   | 按需                                         | 审查意见                                      |
+| 角色         | 专业                                       | 实例                                           | 产出                                              |
+| ------------ | ------------------------------------------ | ---------------------------------------------- | ------------------------------------------------- |
+| tech-leader  | pm + pd + tech                             | 一个，始终在前台和用户对话，编排流程和安排任务 | 需求结论、技术方向、CR 侧重点、交付总结、流程编排 |
+| pd-assistant | pd                                         | 按需                                           | 需求文档                                          |
+| ui           | ui                                         | 按需                                           | UI 方案文档、设计稿                               |
+| engineer     | 全栈，按任务属性分为：前端 / 服务端 / 全栈 | 一个任务一个实例                               | 技术方案、代码、自测与联调                        |
+| tester       | tester                                     | 按需                                           | 测试方案用例、测试执行结果                        |
+| reviewer     | reviewer                                   | 按需                                           | 审查意见                                          |
 
 四条规则：
 
@@ -65,20 +65,20 @@
 
 技能是给专业套上「怎么做」的工具。技能没有归属，只有场景，谁的任务需要就谁调。
 
-| 技能                   | 名称            | 场景                                                                    |
-| ---------------------- | --------------- | ----------------------------------------------------------------------- |
-| deep-discuss           | 深度探讨        | 把一件事聊清楚。参数限定场景：需求、技术、UI、测试、CR 侧重点、需求变更 |
-| draw-flow              | 编排流程        | 按聊清楚的方案编排后续节点，写进流程文件                                |
-| task-dispatch          | 任务分发        | 把任务派给角色，带参数                                                  |
-| write-file/update-file | 写 / 更新文档   | 按模板把内容写成文档                                                    |
-| design-ui              | UI 设计         | 出设计稿，用什么工具由使用者自己配置                                    |
-| implement              | 实现            | 编码到自测通过，内部循环                                                |
-| run-test               | 测试            | 按用例执行测试，返回结果                                                |
-| review-code            | 代码 CR         | 按规范和方案审代码，返回意见                                            |
-| test-fix-loop          | 测试返修 loop   | 测试 → 修复 → 回归，循环到通过                                          |
+| 技能                   | 名称             | 场景                                                                    |
+| ---------------------- | ---------------- | ----------------------------------------------------------------------- |
+| deep-discuss           | 深度探讨         | 把一件事聊清楚。参数限定场景：需求、技术、UI、测试、CR 侧重点、需求变更 |
+| draw-flow              | 编排流程         | 按聊清楚的方案编排后续节点，写进流程文件                                |
+| task-dispatch          | 任务分发         | 把任务派给角色，带参数                                                  |
+| write-file/update-file | 写 / 更新文档    | 按模板把内容写成文档                                                    |
+| design-ui              | UI 设计          | 出设计稿，用什么工具由使用者自己配置                                    |
+| implement              | 实现             | 编码到自测通过，内部循环                                                |
+| run-test               | 测试             | 按用例执行测试，返回结果                                                |
+| review-code            | 代码 CR          | 按规范和方案审代码，返回意见                                            |
+| test-fix-loop          | 测试返修 loop    | 测试 → 修复 → 回归，循环到通过                                          |
 | review-code-test-loop  | CR 测试返修 loop | 审查 → 修改 → 回归，循环到通过                                          |
-| skill-loop             | 递归 loop       | 通用循环：给条件就循环到满足，供其他技能递归自身                        |
-| flow-commit            | 流程提交        | 按文件范围和提交信息提交                                                |
+| skill-loop             | 递归 loop        | 通用循环：给条件就循环到满足，供其他技能递归自身                        |
+| flow-commit            | 流程提交         | 按文件范围和提交信息提交                                                |
 
 一份技能的三条判据：对应一个流程动作的做法，与角色解耦；正文中不出现角色，任何角色拿到都能照做；正文不出现宿主工具（Claude Code、ChatGPT 等）的变量和工具名。不同的 Agent 各有自己的环境变量，这么做是为了让技能在各个工具里通用。
 
@@ -92,13 +92,13 @@
 
 拿 `docs.spec-tech` 这条任务举例：
 
-| 来源     | 文件                                     | 提供什么                       |
-| -------- | ---------------------------------------- | ------------------------------ |
-| 任务信息 | `flow.yaml` 里的一条                     | 谁用什么技能做什么             |
-| 角色人员 | `agents/engineer.md`                     | 身份和专业：资深工程师         |
-| 技能     | `skills/write-file/SKILL.md`             | 调用工具：怎么按模板把内容写成文档 |
-| 模板     | `templates/spec-tech.md`                 | 产物骨架：技术方案章节和内容   |
-| 参数     | `template` + `{ ref: specs.discuss }` 解析后的结论 | 工具参数                       |
+| 来源     | 文件                                            | 提供什么                           |
+| -------- | ----------------------------------------------- | ---------------------------------- |
+| 任务信息 | `flow.yaml` 里的一条                            | 谁用什么技能做什么                 |
+| 角色人员 | `agents/engineer.md`                            | 身份和专业：资深工程师             |
+| 技能     | `skills/write-file/SKILL.md`                    | 调用工具：怎么按模板把内容写成文档 |
+| 模板     | `templates/spec-tech.md`                        | 产物骨架：技术方案章节和内容       |
+| 参数     | `template` + `$ref[specs.discuss]` 解析后的结论 | 工具参数                           |
 
 task-dispatch 做三件事：解析 `ref` 拿到输入；按 `template` 参数读模板文件；把角色人员描述、技能正文、模板、讨论好的技术方案拼成一个实例的任务说明，派到后台去执行。人员写完 `spec-tech.md`，通知工头完工。
 
@@ -120,7 +120,7 @@ task-dispatch 做三件事：解析 `ref` 拿到输入；按 `template` 参数�
 
 1. **节点串行，任务并行**。节点数组的顺序就是执行顺序；节点内的任务各自满足条件就启动。
 2. **`background: true` 的任务不阻塞流程**。不是 `true` 的就是前台任务，前台任务完成了流程才继续走；节点完成 = 前台任务全部完成。
-3. **依赖只用 `ref`**。参数值写 `param_name: { ref: 节点.任务 }` 就是取那个任务的结果；目标没完成，任务就等。要等谁，就引用谁的结果。
+3. **依赖只用 `ref`**。参数值写 `param_name: '$ref[节点.任务]'` 就是取那个任务的结果；目标没完成，任务就等。要等谁，就引用谁的结果。
 4. **循环在技能内部**。流程文件里不出现循环体；`implement`、`test-fix-loop`、`review-code-test-loop` 自己调 `skill-loop` 递归。
 5. **结构和运行时分开写**。节点和任务的增删改只由 draw-flow 做；任务的 `status` 由执行它的 agent 写，每个执行者只碰自己那条记录；写入统一调插件脚本 `scripts/flow-status.sh <任务> <状态>`，脚本加锁、原子替换、只改那一行，兜住跨进程写入。后台任务的完工通知只做触发，流程状态以 yaml 文件为准。
 
@@ -130,17 +130,17 @@ task-dispatch 做三件事：解析 `ref` 拿到输入；按 `template` 参数�
 
 ![默认流程：九个节点，两条泳道](assets/d5-default-flow.png)
 
-| 节点           | 前台任务                             | 后台任务                                           |
-| -------------- | ------------------------------------ | -------------------------------------------------- |
-| clarify        | 聊需求                               |                                                    |
-| specs          | 聊技术 / UI / 测试方案；编排后续节点 | 写需求文档                                         |
-| docs           |                                      | 写 UI 方案、技术方案、测试方案；出设计稿           |
+| 节点           | 前台任务                             | 后台任务                                             |
+| -------------- | ------------------------------------ | ---------------------------------------------------- |
+| clarify        | 聊需求                               |                                                      |
+| specs          | 聊技术 / UI / 测试方案；编排后续节点 | 写需求文档                                           |
+| docs           |                                      | 写 UI 方案、技术方案、测试方案；出设计稿             |
 | develop        |                                      | 按项目属性和技术方案实现，前端做到视觉部分再等设计稿 |
-| integrate      |                                      | 联调，等两个项目都实现完                           |
-| prepare-review | 聊 CR 侧重点，等技术方案写完         |                                                    |
-| test           | 测试修复循环                         |                                                    |
-| review         | 审查修改回归循环                     |                                                    |
-| deliver        | 写交付总结；提交；推送               |                                                    |
+| integrate      |                                      | 联调，等两个项目都实现完                             |
+| prepare-review | 聊 CR 侧重点，等技术方案写完         |                                                      |
+| test           | 测试修复循环                         |                                                      |
+| review         | 审查修改回归循环                     |                                                      |
+| deliver        | 写交付总结；提交；推送               |                                                      |
 
 ### 6.4 前台、后台、依赖
 
@@ -152,12 +152,12 @@ task-dispatch 做三件事：解析 `ref` 拿到输入；按 `template` 参数�
 
 draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结论，输出是 `flow.yaml` 里 `docs` 起的全部节点。它不做判断题，只按下面四条规则展开：
 
-| 看什么                                   | 生成什么                                                                                         |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `projects` 里涉及哪些项目属性            | develop 节点生成几条 engineer 任务，`project` 参数各不相同                                       |
-| `projects` 多于一个                      | 生成 integrate 节点和 `joint` 任务，`ref` 引全部 develop 任务                                    |
-| 方案里涉及 UI                            | docs 节点生成 `spec-ui` 和 `design-ui`，前端任务加 `mockup` 引用                                 |
-| 总是                                     | docs 的 `spec-tech`、`spec-test`；`prepare-review`、`test`、`review`、`deliver` 四个节点原样生成 |
+| 看什么                        | 生成什么                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| `projects` 里涉及哪些项目属性 | develop 节点生成几条 engineer 任务，`project` 参数各不相同                                       |
+| `projects` 多于一个           | 生成 integrate 节点和 `joint` 任务，`ref` 引全部 develop 任务                                    |
+| 方案里涉及 UI                 | docs 节点生成 `spec-ui` 和 `design-ui`，前端任务加 `mockup` 引用                                 |
+| 总是                          | docs 的 `spec-tech`、`spec-test`；`prepare-review`、`test`、`review`、`deliver` 四个节点原样生成 |
 
 两个例子的差别：
 
@@ -176,20 +176,20 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
 ```yaml
 - node: docs
   tasks:
-    - {
-        task: spec-tech,
-        agent: engineer,
-        background: true,
-        status: todo,
-        skills: [{ skill: write-file, params: { template: spec-tech, content: { ref: specs.discuss } } }],
-      }
-    - {
-        task: spec-test,
-        agent: tester,
-        background: true,
-        status: todo,
-        skills: [{ skill: write-file, params: { template: spec-test, content: { ref: specs.discuss } } }],
-      }
+    - task: spec-tech
+      agent: engineer
+      background: true
+      status: todo
+      pre_prompt: 审查聊定的技术方案内容，从技术方案和架构设计专业角度补全优化内容
+      skills:
+        - { skill: write-file, params: { template: spec-tech, content: '$ref[specs.discuss]' } }
+    - task: spec-test
+      agent: tester
+      background: true
+      status: todo
+      pre_prompt: 审查聊定的测试方案内容，从测试专业角度补全优化内容
+      skills:
+        - { skill: write-file, params: { template: spec-test, content: '$ref[specs.discuss]' } }
 
 - node: develop
   tasks:
@@ -198,7 +198,7 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
         agent: engineer,
         background: true,
         status: todo,
-        skills: [{ skill: implement, params: { project: frontend, design: { ref: specs.discuss } } }],
+        skills: [{ skill: implement, params: { project: frontend, design: '$ref[specs.discuss]' } }],
       }
 
 - node: prepare-review
@@ -208,7 +208,7 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
       status: todo
       confirm: true
       skills:
-        - { skill: deep-discuss, params: { scene: review-criteria, spec: { ref: docs.spec-tech } } }
+        - { skill: deep-discuss, params: { scene: review-criteria, spec: '$ref[docs.spec-tech]' } }
 
 - node: test
   tasks:
@@ -216,7 +216,7 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
       agent: tech-leader
       status: todo
       skills:
-        - { skill: test-fix-loop, params: { cases: { ref: docs.spec-test }, build: { ref: develop.frontend }, max_rounds: 5 } }
+        - { skill: test-fix-loop, params: { cases: '$ref[docs.spec-test]', build: '$ref[develop.frontend]', max_rounds: 5 } }
 
 - node: review
   tasks:
@@ -228,10 +228,10 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
             skill: review-code-test-loop,
             params:
               {
-                criteria: { ref: prepare-review.discuss },
-                spec: { ref: docs.spec-tech },
-                cases: { ref: docs.spec-test },
-                build: { ref: test.test-fix },
+                criteria: '$ref[prepare-review.discuss]',
+                spec: '$ref[docs.spec-tech]',
+                cases: '$ref[docs.spec-test]',
+                build: '$ref[test.test-fix]',
                 max_rounds: 5,
               },
           }
@@ -245,8 +245,7 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
       skills:
         - {
             skill: write-file,
-            params:
-              { template: summary, content: [{ ref: clarify.discuss }, { ref: specs.discuss }, { ref: test.test-fix }, { ref: review.review-code-test }] },
+            params: { template: summary, content: ['$ref[clarify.discuss]', '$ref[specs.discuss]', '$ref[test.test-fix]', '$ref[review.review-code-test]'] },
           }
     - task: commit
       agent: tech-leader
@@ -256,13 +255,13 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
           params:
             files:
               [
-                { ref: develop.frontend },
-                { ref: test.test-fix },
-                { ref: review.review-code-test },
-                { ref: specs.write-prd },
-                { ref: docs.spec-tech },
-                { ref: docs.spec-test },
-                { ref: deliver.summary },
+                '$ref[develop.frontend]',
+                '$ref[test.test-fix]',
+                '$ref[review.review-code-test]',
+                '$ref[specs.write-prd]',
+                '$ref[docs.spec-tech]',
+                '$ref[docs.spec-test]',
+                '$ref[deliver.summary]',
               ]
             message: <提交信息>
     - task: push
@@ -358,7 +357,7 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
 | ------------------------- | -------------------------------------------------------------------------- |
 | 一期 · 流程成型           | Claude Code 跑通默认流程；六角色、十三技能、五卡口；在一个真实业务仓库试点 |
 | 二期 · 多平台与配置       | Codex、WorkBuddy、Cursor 适配；流程点可配置；按诉求难度选默认流程          |
-| 三期 · 团队规范和工具沉淀 | 通过额外的项目开发团队自己的能力，如规范、MCP 服务等                        |
+| 三期 · 团队规范和工具沉淀 | 通过额外的项目开发团队自己的能力，如规范、MCP 服务等                       |
 
 ## 12. 数据边界
 

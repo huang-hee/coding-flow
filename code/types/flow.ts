@@ -54,6 +54,8 @@ export interface ITaskItem {
   confirm?: true
   /** 运行时字段，由执行者写 */
   status: ETaskStatus
+  /** 调用技能前的提示词，传文本，比如按专业审查补全内容；没有就省略 */
+  pre_prompt?: string
   /** 按顺序执行；没有就省略 */
   skills?: ISkillCallInfo[]
 }
@@ -80,8 +82,8 @@ export enum EAgentMajor {
   PM = 'pm',
   /** 产品设计 */
   PD = 'pd',
-  /** 架构设计 */
-  ARCHITECT = 'architect',
+  /** 技术方案｜架构设计 */
+  TECH_ARCH = 'tech-arch',
   /** UI 设计 */
   UI = 'ui',
   /** 前端开发 */
@@ -191,5 +193,10 @@ export enum ESkillName {
 /** 参数值，数组和对象可以嵌套 */
 export type TParamValue = string | number | boolean | TRef | TParamValue[] | { [key: string]: TParamValue }
 
-/** 引用某次执行的返回：`$ref[节点.任务]` 或 `$ref[节点.任务.技能]`；目标未 done 时任务等待 */
+/**
+ * 引用某次执行的返回；目标未 done 时任务等待
+ *  - `$ref[节点.任务]`：该任务最后一个技能调用的返回
+ *  - `$ref[节点.任务.技能]`：该任务里指定那次技能调用的返回
+ *  - `$ref[节点.任务.技能.字段]`：指定那次技能调用返回数据（data）里的字段，多级字段接着用 `.` 往下取，比如 `$ref[docs.spec-tech.write-file.path]`
+ */
 export type TRef = `$ref[${string}]`

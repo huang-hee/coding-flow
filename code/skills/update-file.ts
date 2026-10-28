@@ -64,10 +64,10 @@ function resolveChangeContent(change_content: string): { items: IChangeItem[]; r
  *          - 把matched_rules写入定位条目的rules上
  *          - 根据matched_rules重写content字段的内容
  * @param item 已经定位好range的条目
- * @param request_list 要求列表
+ * @param rule_list 规则列表
  * @returns 携带更改规则的条目
  */
-declare function injectMatchRules(item: ILocatedChangeItem, request_list: string[]): ILocatedChangeItem
+declare function injectMatchRules(item: ILocatedChangeItem, rule_list: string[]): ILocatedChangeItem
 
 /**
  * 模型判断：在改动前的目标文件内容上，定位改动条目涉及的各处内容生成新的定位条目，无关的不返回；
@@ -86,7 +86,7 @@ declare function locateChange(text: string, item: IChangeItem): ILocatedChangeIt
  * 把全部改动条目定位完，定位都在改动前的内容上做，免得前面改完后面就定不准了
  * @param text 改动前的目标文件内容
  * @param items 改动条目
- * @param request_list 要求列表
+ * @param rule_list 规则列表
  * @returns - located_items: 定位到的各处改动
  *          - unlocated_items: 没有定位到改动的条目
  *          - unsure_items: 定位到的不确定要改的条目
@@ -94,7 +94,7 @@ declare function locateChange(text: string, item: IChangeItem): ILocatedChangeIt
 function locateChangeItems(
   text: string,
   items: IChangeItem[],
-  request_list: string[],
+  rule_list: string[],
 ): { located_items: ILocatedChangeItem[]; unsure_items: ILocatedChangeItem[]; unlocated_items: IChangeItem[] } {
   // 定位到要改的条目
   const located_items: ILocatedChangeItem[] = []
@@ -115,7 +115,7 @@ function locateChangeItems(
         unsure_items.push(loc_item)
       else
         // 写入规则
-        located_items.push(injectMatchRules(loc_item, request_list))
+        located_items.push(injectMatchRules(loc_item, rule_list))
     }
   }
   return { located_items, unsure_items, unlocated_items }
@@ -170,10 +170,10 @@ function writeChanges(target: string, text: string, resolved_items: IHandledChan
  * @mark 这里说明一下，代码逻辑是体现一个事件的的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，文档中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param target 需要操作的文件路径，必传，不是有效路径时不更新
  * @param changes 改动内容，必传；可以是文件路径或者内容列表
- * @param requests 要求：对改动的要求；可以是文件路径或者内容列表
+ * @param rules 规则列表：对改动的要求；可以是文件路径或者内容列表
  * @returns 返回是否执行成功；结果数据里有更新状态、各处改动的处理结果和没能构成条目的原文
  */
-export default async function updateFile(target: string, changes: string | string[], requests?: string | string[]): Promise<ISkillResult<IUpdateFileResult>> {
+export default async function updateFile(target: string, changes: string | string[], rules?: string | string[]): Promise<ISkillResult<IUpdateFileResult>> {
   const res: IUpdateFileResult = { status: EUpdateFileStatus.NOT_UPDATED }
   // 获取目标文件内容：目标文件只能是路径，不是路径时不能当成内容用
   let { content: target_file_content, errors } = isLegalFilePath(target)
@@ -201,10 +201,10 @@ export default async function updateFile(target: string, changes: string | strin
   // 改动内容读不到时，把读取异常一起写进原因
   if (!change_items.length) reasons = ['没有需要改动的内容', ...change_errors].join('\n')
   else {
-    // 获取要求列表
-    const request_list = parseRuleList(requests)
+    // 获取规则列表
+    const rule_list = parseRuleList(rules)
     // 先把全部条目定位完再处理
-    const { located_items, unlocated_items, unsure_items } = locateChangeItems(target_file_content, change_items, request_list)
+    const { located_items, unlocated_items, unsure_items } = locateChangeItems(target_file_content, change_items, rule_list)
     // 有对同一处内容的多个条目按照规则只获取符合的条目
     const resolved_items = resolveConflicts(located_items)
     if (resolved_items.length > 0) {

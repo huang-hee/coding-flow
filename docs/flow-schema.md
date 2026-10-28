@@ -120,12 +120,15 @@ nodes:
 
 任何技能的 `params` 都可以用这两条约定，流程文件只管这两条。
 
-**1. `ref` 引用**。参数值可以是某次执行的返回，写 `{ ref: <路径> }`：
+**1. `ref` 引用**。参数值可以是某次执行的返回，写 `'$ref[<路径>]'`：
 
-| 写法             | 取什么                         |
-| ---------------- | ------------------------------ |
-| `节点.任务`      | 该任务最后一个技能调用的返回   |
-| `节点.任务.技能` | 该任务里指定那次技能调用的返回 |
+| 写法                  | 取什么                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `节点.任务`           | 该任务最后一个技能调用的返回                                                                                 |
+| `节点.任务.技能`      | 该任务里指定那次技能调用的返回                                                                               |
+| `节点.任务.技能.字段` | 指定那次技能调用返回数据（`data`）里的字段，多级字段接着用 `.` 往下取，比如 `docs.spec-tech.write-file.path` |
+
+引用要加单引号：在 `{ }`、`[ ]` 里不加引号，`[` `]` 会被当成 YAML 的数组。
 
 `ref` 就是等待：目标没 `done`，任务标 `waiting`；目标完成，结果送达，任务继续。`ref` 不影响任务是前台还是后台。要等谁，就引用谁的结果，比如 `commit` 的 `files` 列出全部要提交的产物，就自动等它们写完。
 
@@ -183,34 +186,65 @@ nodes:
         agent: pd-assistant
         background: true
         status: todo
+        pre_prompt: 审查聊定的需求内容，从产品需求设计专业角度补全优化内容
         skills:
-          - { skill: write-file, params: { template: requirement, content: { ref: clarify.discuss } } }
+          - { skill: write-file, params: { template: requirement, content: '$ref[clarify.discuss]' } }
       - task: discuss
         agent: tech-leader
         status: todo
         confirm: true
         skills:
-          - { skill: deep-discuss, params: { scene: [tech, ui, test], requirement: { ref: clarify.discuss } } }
+          - { skill: deep-discuss, params: { scene: [tech, ui, test], requirement: '$ref[clarify.discuss]' } }
       - task: draw-flow
         agent: tech-leader
         status: todo
         confirm: true
         skills:
-          - { skill: draw-flow, params: { specs: { ref: specs.discuss } } }
+          - { skill: draw-flow, params: { specs: '$ref[specs.discuss]' } }
 
   # ---- 以下由 specs.draw-flow 生成 ----
 
   - node: docs
     tasks:
-      - { task: spec-ui, agent: ui, background: true, status: todo, skills: [{ skill: write-file, params: { template: spec-ui, content: { ref: specs.discuss } } }] }
-      - { task: spec-tech, agent: engineer, background: true, status: todo, skills: [{ skill: write-file, params: { template: spec-tech, content: { ref: specs.discuss } } }] }
-      - { task: spec-test, agent: tester, background: true, status: todo, skills: [{ skill: write-file, params: { template: spec-test, content: { ref: specs.discuss } } }] }
-      - { task: design-ui, agent: ui, background: true, status: todo, skills: [{ skill: design-ui, params: { spec: { ref: specs.discuss } } }] }
+      - task: spec-ui
+        agent: ui
+        background: true
+        status: todo
+        pre_prompt: 审查聊定的 UI 方案内容，从 UI 设计专业角度补全优化内容
+        skills:
+          - { skill: write-file, params: { template: spec-ui, content: '$ref[specs.discuss]' } }
+      - task: spec-tech
+        agent: engineer
+        background: true
+        status: todo
+        pre_prompt: 审查聊定的技术方案内容，从技术方案和架构设计专业角度补全优化内容
+        skills:
+          - { skill: write-file, params: { template: spec-tech, content: '$ref[specs.discuss]' } }
+      - { task: design-ui, agent: ui, background: true, status: todo, skills: [{ skill: design-ui, params: { spec: '$ref[specs.discuss]' } }] }
+      - task: spec-test
+        agent: tester
+        background: true
+        status: todo
+        pre_prompt: 审查聊定的测试方案内容，从测试专业角度补全优化内容
+        skills:
+          - { skill: write-file, params: { template: spec-test, content: '$ref[specs.discuss]' } }
 
   - node: develop
     tasks:
-      - { task: frontend, agent: engineer, background: true, status: todo, skills: [{ skill: implement, params: { project: frontend, design: { ref: specs.discuss }, mockup: { ref: docs.design-ui } } }] }
-      - { task: backend, agent: engineer, background: true, status: todo, skills: [{ skill: implement, params: { project: backend, design: { ref: specs.discuss } } }] }
+      - {
+          task: frontend,
+          agent: engineer,
+          background: true,
+          status: todo,
+          skills: [{ skill: implement, params: { project: frontend, design: '$ref[specs.discuss]', mockup: '$ref[docs.design-ui]' } }],
+        }
+      - {
+          task: backend,
+          agent: engineer,
+          background: true,
+          status: todo,
+          skills: [{ skill: implement, params: { project: backend, design: '$ref[specs.discuss]' } }],
+        }
 
   - node: integrate
     tasks:
@@ -219,7 +253,11 @@ nodes:
         background: true
         status: todo
         skills:
-          - { skill: implement, params: { project: fullstack, scope: integration, spec: { ref: docs.spec-tech }, frontend: { ref: develop.frontend }, backend: { ref: develop.backend } } }
+          - {
+              skill: implement,
+              params:
+                { project: fullstack, scope: integration, spec: '$ref[docs.spec-tech]', frontend: '$ref[develop.frontend]', backend: '$ref[develop.backend]' },
+            }
 
   - node: prepare-review
     tasks:
@@ -228,7 +266,7 @@ nodes:
         status: todo
         confirm: true
         skills:
-          - { skill: deep-discuss, params: { scene: review-criteria, spec: { ref: docs.spec-tech } } }
+          - { skill: deep-discuss, params: { scene: review-criteria, spec: '$ref[docs.spec-tech]' } }
 
   - node: test
     tasks:
@@ -236,7 +274,7 @@ nodes:
         agent: tech-leader
         status: todo
         skills:
-          - { skill: test-fix-loop, params: { cases: { ref: docs.spec-test }, build: { ref: integrate.joint }, max_rounds: 5 } }
+          - { skill: test-fix-loop, params: { cases: '$ref[docs.spec-test]', build: '$ref[integrate.joint]', max_rounds: 5 } }
 
   - node: review
     tasks:
@@ -244,7 +282,17 @@ nodes:
         agent: tech-leader
         status: todo
         skills:
-          - { skill: review-code-test-loop, params: { criteria: { ref: prepare-review.discuss }, spec: { ref: docs.spec-tech }, cases: { ref: docs.spec-test }, build: { ref: test.test-fix }, max_rounds: 5 } }
+          - {
+              skill: review-code-test-loop,
+              params:
+                {
+                  criteria: '$ref[prepare-review.discuss]',
+                  spec: '$ref[docs.spec-tech]',
+                  cases: '$ref[docs.spec-test]',
+                  build: '$ref[test.test-fix]',
+                  max_rounds: 5,
+                },
+            }
 
   - node: deliver
     tasks:
@@ -253,7 +301,10 @@ nodes:
         status: todo
         confirm: true
         skills:
-          - { skill: write-file, params: { template: summary, content: [{ ref: clarify.discuss }, { ref: specs.discuss }, { ref: test.test-fix }, { ref: review.review-code-test }] } }
+          - {
+              skill: write-file,
+              params: { template: summary, content: ['$ref[clarify.discuss]', '$ref[specs.discuss]', '$ref[test.test-fix]', '$ref[review.review-code-test]'] },
+            }
       - task: commit
         agent: tech-leader
         status: todo
@@ -261,16 +312,16 @@ nodes:
           - skill: flow-commit
             params:
               files:
-                - { ref: develop.frontend }
-                - { ref: develop.backend }
-                - { ref: integrate.joint }
-                - { ref: test.test-fix }
-                - { ref: review.review-code-test }
-                - { ref: specs.write-prd }
-                - { ref: docs.spec-ui }
-                - { ref: docs.spec-tech }
-                - { ref: docs.spec-test }
-                - { ref: deliver.summary }
+                - '$ref[develop.frontend]'
+                - '$ref[develop.backend]'
+                - '$ref[integrate.joint]'
+                - '$ref[test.test-fix]'
+                - '$ref[review.review-code-test]'
+                - '$ref[specs.write-prd]'
+                - '$ref[docs.spec-ui]'
+                - '$ref[docs.spec-tech]'
+                - '$ref[docs.spec-test]'
+                - '$ref[deliver.summary]'
               message: <提交信息>
       - task: push
         agent: tech-leader
