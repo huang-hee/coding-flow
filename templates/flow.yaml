@@ -156,7 +156,4 @@ nodes:
                 - '$ref[docs.spec-tech]'
                 - '$ref[docs.spec-test]'
                 - '$ref[deliver.summary]'
-              message: <提交信息>
-      - task: push
-        agent: tech-leader
-        status: todo
+              message: '$ref[deliver.summary]'

@@ -1,4 +1,4 @@
-import { EAgentMajor, EAgentPositionType, EMajorLevel, type IAgentInfo } from '../types/flow'
+import { EAgentMajor, EAgentPositionType, EMajorLevel, type IAgentInfo } from '../types/common'
 
 /** 产品助手AGENT */
 export default {

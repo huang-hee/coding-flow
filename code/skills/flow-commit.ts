@@ -2,7 +2,7 @@
 import { ISkillResult } from '../types/skill'
 import { EImplementType } from '../types/common'
 import { EFlowCommitStatus, IBranchStateInfo, ICommitSummaryInfo, IFileChangeItem, IFlowCommitResult } from '../types/operate-git'
-import { generateSkillResult } from './common'
+import { generateSkillResult, resolveFileContent } from './common'
 
 // 下面列文件的命令输出的都是相对仓库根目录的路径；都加 -z 按 NUL 分隔，配合 core.quotepath=false 让非 ASCII 路径原样输出，文件名里有空格、引号、换行也不会被转义或拆错
 // 暂存、提交、读改动都在仓库根目录执行（git -C <仓库根>），清单按独立参数逐个传，不拼成一个字符串
@@ -97,13 +97,21 @@ declare function readChanges(list: string[]): IFileChangeItem[]
 declare function judgeCommitType(changes: IFileChangeItem[]): EImplementType | undefined
 
 /**
- * 模型判断：汇总提交信息
+ * 模型判断：按改动内容汇总提交信息
  *  - 简述不超过 64 个字符，不含类型前缀
  *  - 清单里是几件不相干的改动时不拆成多次提交，在正文里分条列出每件是什么、做了什么
  * @param changes 每个文件的改动
  * @returns 提交信息的简述和正文
  */
 declare function summarizeCommit(changes: IFileChangeItem[]): ICommitSummaryInfo
+
+/**
+ * 模型判断：从给定的提交信息里整理出类型、简述和正文，不看分支名和改动内容
+ *  - 简述不超过 64 个字符，不含类型前缀；放不下的内容进正文
+ * @param message 提交信息内容
+ * @returns 类型，以及提交信息的简述和正文
+ */
+declare function parseCommitMessage(message: string): { type: EImplementType } & ICommitSummaryInfo
 
 /**
  * 取提交人：git config user.name、git config user.email
@@ -257,10 +265,11 @@ function getPullRequestLink(branch: string): string | undefined {
  *    - 从files 列表中 获取 在暂存区和改动文件区的文件，如果files传入的是目录而非文件，则匹配在暂存区和改动文件区里匹配目录下的所有文件
  *    - 得到的最终文件列表中去除没有发生改动的文件，只保留有改动，新增、删除的文件
  *    - 已暂存删除、磁盘上还在的文件（git rm --cached 取消跟踪的，或 git rm 后又建了同名文件，写进了 .gitignore 的也算）不提交，原样留着，异常信息里提示；带路径提交会把它们重新加回仓库
- *  - 根据改动内容定类型和提交message,约定如下：
- *    - 类型只会有一个，是EImplementType枚举中的一员，如果能根据分支名拿到则用分支上的类型，不能则根据改动内容推导，推导多个类型则以feat为准
+ *  - 定类型和提交message，约定如下：
+ *    - 没给提交信息时，类型只会有一个，是EImplementType枚举中的一员，如果能根据分支名拿到则用分支上的类型，不能则根据改动内容推导，推导多个类型则以feat为准
  *    - 提交信息首行：`<类型>: <简述>`，简介不超过 64 个字符，64字符限制不包括`<类型>`文本
  *    - 正文可选，为本次改动做了什么
+ *    - 给了提交信息（文件路径或内容）就从它整理出类型、简述和正文，不看分支名和改动；读不到按没给处理
  *  - 暂存要提交的未跟踪新文件，一次性暂存，不逐条add；已跟踪文件的修改、删除，带路径提交时直接按工作区提交，不用先暂存
  *  - 提交并返回结果，询问是否推送和提供PR链接
  *      - 没有 origin、远端连不上时不询问，按不推送处理
@@ -270,9 +279,10 @@ function getPullRequestLink(branch: string): string | undefined {
  *
  * @param files 需要提交的文件路径列表 没有传入则以当前目录下所有的改动的文件作为参数
  * @param branch 需要提交的分支 没有传入则以当前分支作为提交的分支
+ * @param message 提交信息，文件路径或内容；没有传入则按改动内容汇总
  * @returns 返回是否执行成功；结果数据里有完整的提交信息、状态、提交ID、异常信息、PR链接、以及过程中的异常信息
  */
-export default async function flowCommit(files?: string[], branch?: string): Promise<ISkillResult<IFlowCommitResult>> {
+export default async function flowCommit(files?: string[], branch?: string, message?: string): Promise<ISkillResult<IFlowCommitResult>> {
   const res: IFlowCommitResult = { status: EFlowCommitStatus.NOT_COMMITTED }
   // 1、不在 git 仓库里没有可提交的地方
   if (!isGitRepo()) return generateSkillResult(res, false, '当前仓库不是git仓库，无法提交')
@@ -336,10 +346,18 @@ export default async function flowCommit(files?: string[], branch?: string): Pro
     if (!switched) return generateSkillResult(res, false, [`切换到${target}分支失败`, ...switch_errors].join('\n'))
   }
 
-  // 7、汇总提交信息：类型分支名第一段优先，其次按改动内容判，都判不出用 feat
-  const changes = readChanges(list)
-  const type = typeFromBranch(target) ?? judgeCommitType(changes) ?? EImplementType.FEAT
-  const message = buildMessage(type, summarizeCommit(changes))
+  // 7、汇总提交信息：给了提交信息就从它整理类型、简述和正文，读不到按没给处理；没给时类型按分支名第一段、其次按改动内容判，都判不出用 feat，简述和正文按改动汇总
+  const { content: given_message, errors: message_errors } = resolveFileContent(message)
+  if (message_errors.length) all_errors.push(...message_errors)
+  let commit_message: string
+  if (given_message) {
+    const { type, ...summary } = parseCommitMessage(given_message)
+    commit_message = buildMessage(type, summary)
+  } else {
+    const changes = readChanges(list)
+    const type = typeFromBranch(target) ?? judgeCommitType(changes) ?? EImplementType.FEAT
+    commit_message = buildMessage(type, summarizeCommit(changes))
+  }
 
   // 8、暂存未跟踪的新文件，已跟踪的修改、删除带路径提交时直接提交
   const new_files = list.filter((file) => untracked.includes(file))
@@ -349,15 +367,15 @@ export default async function flowCommit(files?: string[], branch?: string): Pro
   }
 
   // 9、只提交清单里的文件，失败时不扩大范围、不重试、不回退
-  const { commit_id, errors: commit_errors = [] } = commit(message, list)
+  const { commit_id, errors: commit_errors = [] } = commit(commit_message, list)
   if (!commit_id) return generateSkillResult(res, false, ['提交失败', ...commit_errors, ...all_errors].join('\n'))
   // 组装结果数据
   res.status = EFlowCommitStatus.COMMITTED
-  res.message = message
+  res.message = commit_message
   res.commit_id = commit_id
 
   // 10、问用户要不要推送：没有 origin、远端连不上时不问；推送成功带上合并请求链接，推送失败不影响已经完成的提交
-  if (getRemoteUrl() && !state.unreachable && askPush(message, commit_id)) {
+  if (getRemoteUrl() && !state.unreachable && askPush(commit_message, commit_id)) {
     const { success: pushed, errors: push_errors = [] } = push(target)
     if (pushed) {
       res.status = EFlowCommitStatus.PUSHED

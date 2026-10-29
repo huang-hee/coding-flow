@@ -10,10 +10,12 @@
 | --------------------------------- | ----------------------------------------------------------------------------- |
 | `.claude-plugin/marketplace.json` | 市场清单，市场名 `coding-flow`，只有 `coding-flow` 一个插件，插件根就是仓库根 |
 | `.claude-plugin/plugin.json`      | 插件清单，版本号写在这里                                                      |
+| `agents/`                         | 插件的六个角色 agent                                                          |
 | `skills/`                         | 插件的技能                                                                    |
-| `code/`                           | 流程文件类型、默认流程与文档模板                                              |
+| `code/`                           | 角色和技能的逻辑代码、类型定义                                                |
+| `templates/`                      | 默认流程 `flow.yaml` 与五份文档模板                                           |
 | `hooks/`、`scripts/`              | 数据红线的 hook 入口与扫描脚本                                                |
-| `tests/`                          | 脚本回归测试                                                                  |
+| `tests/`                          | 脚本回归测试，以及技能、角色的验证记录                                        |
 | `docs/`                           | 方案文档、流程文件定义、两份可行性报告、分享用的图和 PPT                      |
 | `.scripts/`                       | 仓库自己的检查脚本，不属于插件功能                                            |
 | `AGENTS.md`                       | 给 AI 编码工具看的仓库规则，Claude Code 也直接读它                            |
@@ -62,25 +64,25 @@ codex plugin add coding-flow@coding-flow
 
 ## 技能
 
-| 技能          | 调用方式                                                      | 作用                                                                                     |
-| ------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `flow-commit` | 自动触发，或 `/coding-flow:flow-commit [文件范围] [目标分支]` | 只提交给定范围的改动：先查分支状态，生成带署名的提交信息，按清单提交；提交后问要不要推送 |
-| `update-file` | 处理 Markdown 文件时自动触发，或 `/coding-flow:update-file`   | 按给定的改动内容修改已有文档，不补全、不修正参数本身                                     |
-| `write-file`  | 处理 Markdown 文件时自动触发，或 `/coding-flow:write-file`    | 按给定的内容写入文档，不补全、不修正参数本身                                             |
+| 技能          | 调用方式                                                                 | 作用                                                                                                   |
+| ------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `flow-commit` | 自动触发，或 `/coding-flow:flow-commit [文件范围] [目标分支] [提交信息]` | 只提交给定范围的改动：先查分支状态，生成带署名的提交信息（也可以传入），按清单提交；提交后问要不要推送 |
+| `update-file` | 处理 Markdown 文件时自动触发，或 `/coding-flow:update-file`              | 按给定的改动内容修改已有文档，不补全、不修正参数本身                                                   |
+| `write-file`  | 自动触发，或 `/coding-flow:write-file`                                   | 根据内容、模板和要求重新编排并生成文档（新建文档，或整份覆盖已有文件）                                 |
 
 ## 其他组件
 
-| 组件                           | 作用                                                                              | 状态                                      |
-| ------------------------------ | --------------------------------------------------------------------------------- | ----------------------------------------- |
-| `hooks/data-redline-guard.sh`  | 数据红线的 PreToolUse 兜底：工具调用前扫描输入，命中疑似凭证就阻断                | 还没有写进 `hooks/hooks.json`，目前不生效 |
-| `scripts/data-redline-lib.sh`  | 凭证模式表，guard 与扫描器共用                                                    | 可用                                      |
-| `scripts/data-redline-scan.sh` | 在内容进入 Git 之前逐文件扫描真实凭证                                             | 可用                                      |
-| `code/types/flow.ts`           | 流程文件 `flow.yaml` 的类型定义                                                   | 可用                                      |
-| `code/templates/`              | 默认流程 `flow.yaml`，以及需求、UI 方案、技术方案、测试方案、交付总结五份文档模板 | 可用                                      |
-| `code/index.ts`                | 流程入口                                                                          | 空壳                                      |
-| `tests/`                       | 数据红线模式的正反例回归，`bash tests/data-redline.test.sh`                       | 可用                                      |
+| 组件                           | 作用                                                                                                   | 状态                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| `hooks/data-redline-guard.sh`  | 数据红线的 PreToolUse 兜底：工具调用前扫描输入，命中疑似凭证就阻断                                     | 还没有写进 `hooks/hooks.json`，目前不生效 |
+| `scripts/data-redline-lib.sh`  | 凭证模式表，guard 与扫描器共用                                                                         | 可用                                      |
+| `scripts/data-redline-scan.sh` | 在内容进入 Git 之前逐文件扫描真实凭证                                                                  | 可用                                      |
+| `code/types/`                  | 公共类型和各技能的类型定义，`flow.yaml` 的在 `common.ts`                                               | 可用                                      |
+| `templates/`                   | 默认流程 `flow.yaml`，以及需求、UI 方案、技术方案、测试方案、交付总结五份文档模板                      | 可用                                      |
+| `code/index.ts`                | 流程入口                                                                                               | 空壳                                      |
+| `tests/`                       | 数据红线模式的正反例回归，`bash tests/data-redline.test.sh`；`skills/`、`agents/` 下是各组件的验证记录 | 可用                                      |
 
-角色 agent 还没有加入插件，见下文「当前状态」。
+角色 agent 在 `agents/`，六个：tech-leader 是主 agent，和用户对话、派任务；pd-assistant、ui、engineer、tester、reviewer 在后台跑。
 
 ## coding-flow 方案速览
 
@@ -101,17 +103,17 @@ codex plugin add coding-flow@coding-flow
 
 ## 文档导航
 
-| 文档                                                          | 读什么                                                                               |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [plugin-plan.md](docs/plugin-plan.md)                         | 方案全文：背景、目标、六个模块、默认流程、编排规则、卡口、数据边界、多平台、三期路线 |
-| [flow-schema.md](docs/flow-schema.md)                         | 流程文件 `flow.yaml` 的逐层字段定义与默认流程；类型在 [flow.ts](code/types/flow.ts)  |
-| [feasibility-claude-code.md](docs/feasibility-claude-code.md) | 方案在 Claude Code 插件上的可行性，含本机实测结论                                    |
-| [feasibility-codex.md](docs/feasibility-codex.md)             | 方案在 Codex 上的可行性，哪些要降级                                                  |
-| [coding-flow-share.pptx](docs/coding-flow-share.pptx)         | 团队分享用的 PPT                                                                     |
+| 文档                                                          | 读什么                                                                                  |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [plugin-plan.md](docs/plugin-plan.md)                         | 方案全文：背景、目标、六个模块、默认流程、编排规则、卡口、数据边界、多平台、三期路线    |
+| [flow-schema.md](docs/flow-schema.md)                         | 流程文件 `flow.yaml` 的逐层字段定义与默认流程；类型在 [common.ts](code/types/common.ts) |
+| [feasibility-claude-code.md](docs/feasibility-claude-code.md) | 方案在 Claude Code 插件上的可行性，含本机实测结论                                       |
+| [feasibility-codex.md](docs/feasibility-codex.md)             | 方案在 Codex 上的可行性，哪些要降级                                                     |
+| [coding-flow-share.pptx](docs/coding-flow-share.pptx)         | 团队分享用的 PPT                                                                        |
 
 ## 当前状态
 
-方案已定稿，插件在搭建中。已有的部分：`write-file`、`update-file`、`flow-commit` 三份技能，流程文件类型与默认流程模板，数据红线的扫描脚本、hook 入口和回归测试。角色定义、其余技能、入口技能、hooks 配置逐步补齐。
+方案已定稿，插件在搭建中。已有的部分：六个角色 agent，`write-file`、`update-file`、`flow-commit` 三份技能，流程文件类型与默认流程模板，数据红线的扫描脚本、hook 入口和回归测试。其余技能、入口技能、hooks 配置逐步补齐。
 
 路线：
 

@@ -1,4 +1,4 @@
-import { EAgentMajor, EAgentPositionType, EMajorLevel, type IAgentInfo } from '../types/flow'
+import { EAgentMajor, EAgentPositionType, EMajorLevel, type IAgentInfo } from '../types/common'
 
 /** 工程师AGENT */
 export default {
@@ -7,9 +7,9 @@ export default {
     '你是一位资深全栈工程师，熟悉技术架构设计，能根据需求、项目背景、技术架构和方向设计技术方案，再按方案完成代码编写、联调和自测；面对测试反馈的BUG和线上问题，能快速排查、定位并解决；面对不合理代码会积极去治理；CR中提出来的问题和建议能合理修改。',
   majors: [
     {
-      name: EAgentMajor.FRONTEND,
+      name: EAgentMajor.FULLSTACK,
       level: EMajorLevel.EXPERT,
-      description: '按技术方案和设计稿实现前端页面、交互和业务逻辑，编写符合项目现有规范的代码，高效完成开发自测闭环',
+      description: '按技术方案实现服务端接口、前端页面、交互和业务逻辑，编写符合项目现有规范的代码，高效完成开发联调自测闭环',
     },
     {
       name: EAgentMajor.BACKEND,
@@ -17,9 +17,9 @@ export default {
       description: '按技术方案实现服务端接口和业务逻辑，编写符合项目现有规范的代码，高效完成开发自测闭环',
     },
     {
-      name: EAgentMajor.FULLSTACK,
+      name: EAgentMajor.FRONTEND,
       level: EMajorLevel.EXPERT,
-      description: '按技术方案实现服务端接口、前端页面、交互和业务逻辑，编写符合项目现有规范的代码，高效完成开发联调自测闭环',
+      description: '按技术方案和设计稿实现前端页面、交互和业务逻辑，编写符合项目现有规范的代码，高效完成开发自测闭环',
     },
     {
       name: EAgentMajor.TECH_ARCH,
