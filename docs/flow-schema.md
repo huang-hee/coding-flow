@@ -1,6 +1,6 @@
 # 流程文件结构
 
-流程文件是一个需求在业务仓库里的唯一运行态记录，路径 `ai-workflow/<需求名>/flow.yaml`，一个需求一份，和代码同分支提交。本文按层级定义它的字段：顶级 → 节点 → 任务 → 技能调用 → 参数，再定义卡口，最后给出默认流程。对应的 TypeScript 类型在 `code/types/flow.ts`。
+流程文件是一个需求在业务仓库里的唯一运行态记录，路径 `ai-workflow/<需求名>/flow.yaml`，一个需求一份，和代码同分支提交。本文按层级定义它的字段：顶级 → 节点 → 任务 → 技能调用 → 参数，再定义卡口，最后给出默认流程。对应的 TypeScript 类型在 `code/types/common.ts`。
 
 ## 顶级字段
 
@@ -9,7 +9,7 @@
 | `schema`   | `1`                                                     | 流程文件格式的版本号。**当前版本未生效**，字段先占位，draw-flow 和 task-dispatch 不读它 | 字段变更后能识别旧文件                               |
 | `name`     | 需求名                                                  | 和目录名 `ai-workflow/<name>/` 一致                                                     | 定位这份流程和它的文档                               |
 | `branch`   | 工作分支名                                              | 开流程时建的分支                                                                        | 新会话从当前分支反推到这份文件，实现恢复             |
-| `status`   | `active` / `finished` / `abandoned`                     | 整条流程的状态。`deliver.push` 完成翻 `finished`；用户明确放弃翻 `abandoned`            | 新会话一眼知道这条流程还要不要跑                     |
+| `status`   | `active` / `finished` / `abandoned`                     | 整条流程的状态。`deliver.commit` 完成翻 `finished`；用户明确放弃翻 `abandoned`          | 新会话一眼知道这条流程还要不要跑                     |
 | `projects` | 项目属性数组，取值 `frontend` / `backend` / `fullstack` | 这个需求涉及的项目属性，`specs.discuss` 聊出来、`specs.draw-flow` 写入                  | engineer 起几个实例、有没有 `integrate` 节点，都看它 |
 | `nodes`    | 节点数组                                                | 串行执行；前两个节点固定，其余由 `specs.draw-flow` 生成                                 | 流程的全部内容                                       |
 
@@ -62,25 +62,26 @@ nodes:
 
 `tasks` 数组里的每一项：
 
-| 字段         | 值                                                                         | 说明                                                                     | 作用                   |
-| ------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------- |
-| `task`       | 任务名，kebab-case，节点内唯一                                             | 跨节点引用写 `节点.任务`                                                 | 引用和定位             |
-| `agent`      | `tech-leader` / `pd-assistant` / `ui` / `engineer` / `tester` / `reviewer` | 谁做。`tech-leader` 是流程里定义的主 agent，一条任务派一个实例           | 派给谁                 |
-| `background` | `true`                                                                     | 后台任务，不阻塞流程；省略即前台任务                                     | 前台还是后台           |
-| `confirm`    | `true`                                                                     | 卡口：该任务 `done` 后要用户确认才往后走；只能标在前台任务上；省略即不停 | 要不要用户确认         |
-| `skills`     | `[{ skill, params }, ...]`                                                 | 按顺序执行；没有就省略，比如 `push`                                      | 这条任务做什么、怎么做 |
-| `status`     | `todo` / `waiting` / `doing` / `confirming` / `accepting` / `done` / `failed`            | 运行时字段                                                               | 进度和恢复             |
+| 字段         | 值                                                                            | 说明                                                                     | 作用                   |
+| ------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------- |
+| `task`       | 任务名，kebab-case，节点内唯一                                                | 跨节点引用写 `节点.任务`                                                 | 引用和定位             |
+| `agent`      | `tech-leader` / `pd-assistant` / `ui` / `engineer` / `tester` / `reviewer`    | 谁做。`tech-leader` 是流程里定义的主 agent，一条任务派一个实例           | 派给谁                 |
+| `background` | `true`                                                                        | 后台任务，不阻塞流程；省略即前台任务                                     | 前台还是后台           |
+| `confirm`    | `true`                                                                        | 卡口：该任务 `done` 后要用户确认才往后走；只能标在前台任务上；省略即不停 | 要不要用户确认         |
+| `pre_prompt` | 一段文本                                                                      | 调用技能前给执行者的提示，比如按专业审查补全内容；没有就省略             | 执行技能前的额外要求   |
+| `skills`     | `[{ skill, params }, ...]`                                                    | 按顺序执行；没有就省略                                                   | 这条任务做什么、怎么做 |
+| `status`     | `todo` / `waiting` / `doing` / `confirming` / `accepting` / `done` / `failed` | 运行时字段                                                               | 进度和恢复             |
 
 `status` 的流转：
 
-| 值                | 什么时候                                                                                           | 谁写       |
-| ----------------- | -------------------------------------------------------------------------------------------------- | ---------- |
-| `todo`            | 写进流程文件时的初值                                                                               | draw-flow  |
-| `waiting`         | 参数里 `ref` 的目标还没 `done`                                                                     | 执行者自己 |
-| `doing`           | 开始执行                                                                                           | 执行者自己 |
-| `confirming`      | 标了 `confirm` 的任务做完等用户确认；或内部循环的技能到 `max_rounds` 仍没 `passed`，停下等用户选择 | 执行者自己 |
-| `accepting` | 后台任务出了产物、等用户验收，可能还会改。`ref` 引用它时视为可取，拿当前产物；流程走到 deliver 节点仍是 `accepting` 的，由 tech-leader 标 `done` | 执行者自己，最后一步由 tech-leader |
-| `done` / `failed` | 执行结束；标了 `confirm` 的任务要用户确认后才写 `done`                                             | 执行者自己 |
+| 值                | 什么时候                                                                                                                                         | 谁写                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| `todo`            | 写进流程文件时的初值                                                                                                                             | draw-flow                          |
+| `waiting`         | 参数里 `ref` 的目标还没 `done`                                                                                                                   | 执行者自己                         |
+| `doing`           | 开始执行                                                                                                                                         | 执行者自己                         |
+| `confirming`      | 标了 `confirm` 的任务做完等用户确认；或内部循环的技能到 `max_rounds` 仍没 `passed`，停下等用户选择                                               | 执行者自己                         |
+| `accepting`       | 后台任务出了产物、等用户验收，可能还会改。`ref` 引用它时视为可取，拿当前产物；流程走到 deliver 节点仍是 `accepting` 的，由 tech-leader 标 `done` | 执行者自己，最后一步由 tech-leader |
+| `done` / `failed` | 执行结束；标了 `confirm` 的任务要用户确认后才写 `done`                                                                                           | 执行者自己                         |
 
 任务层的三条规则：
 
@@ -322,8 +323,5 @@ nodes:
                 - '$ref[docs.spec-tech]'
                 - '$ref[docs.spec-test]'
                 - '$ref[deliver.summary]'
-              message: <提交信息>
-      - task: push
-        agent: tech-leader
-        status: todo
+              message: '$ref[deliver.summary]'
 ```

@@ -1,0 +1,195 @@
+/** 流程切换分支技能，切换到新分支，存在直接切换，不存在切换+创建 */
+
+import { EFlowBranchSwitchStatus, IBranchStateInfo, IFlowBranchSwitchResult } from '../types/operate-git'
+import { ISkillResult } from '../types/skill'
+import {
+  generateSkillResult,
+  getBranchState,
+  getCurrentBranch,
+  getDefaultBranch,
+  getRemoteUrl,
+  isGitRepo,
+  isUnbornBranch,
+  listChanged,
+  listUntracked,
+  switchBranch,
+} from './common'
+
+/** 没传源分支、也取不到远端默认分支时，按顺序看有没有这几个分支 */
+const FALLBACK_DEFAULT_BRANCHES = ['main', 'master']
+
+/**
+ * 取本地分支跟随的远端分支：git rev-parse --abbrev-ref <分支>@{upstream}，没设跟随时命令报错
+ * @param branch 分支名称
+ * @returns 跟随的远端分支，比如 origin/feat/order；没设跟随时返回 undefined
+ */
+declare function getUpstream(branch: string): string | undefined
+
+/**
+ * 让本地分支跟随 origin 上的同名分支：git branch --set-upstream-to=origin/<分支> <分支>
+ *  - 要求本地已有 origin/<分支>：getBranchState 查到远端有这个分支时已经 fetch 过；远端没有这个分支时设不上，git 报上游分支不存在
+ *  - 设置不成功时，记录异常信息
+ * @param branch 分支名称
+ * @returns 设置结果
+ *            - success:true 设置成功；false 设置失败
+ *            - errors: 设置过程产生的异常信息
+ */
+declare function setUpstream(branch: string): { success: boolean; errors?: string[] }
+
+/**
+ * 取标签在本地和远端 origin 的状态，源分支找不到同名分支时用：
+ *  - 本地：git rev-parse --verify --quiet refs/tags/<标签>
+ *  - 远端：没有 origin（git remote get-url origin 报错）时不查；有 origin 就 git ls-remote --tags origin refs/tags/<标签>，连不上时 unreachable 为 true
+ *  - 本地没有、远端有时 git fetch origin refs/tags/<标签>:refs/tags/<标签>，把标签拉到本地
+ * @param tag 标签名
+ * @returns 标签状态
+ *          - local: 本地有没有，包括刚从远端拉下来的
+ *          - remote: 远端 origin 有没有；没有 origin 或连不上时为 false
+ *          - unreachable: 有 origin 但连不上时才返回
+ */
+declare function getTagState(tag: string): { local: boolean; remote: boolean; unreachable?: true }
+
+/**
+ * 从起点新建目标分支并切过去：git switch --no-overwrite-ignore --recurse-submodules --no-track -c <分支> [<起点>]
+ *  - 起点写全名：本地分支 refs/heads/<分支>，远端分支 refs/remotes/origin/<分支>，标签 refs/tags/<标签>；有同名的分支和标签时，只写名字 git 报对象名有歧义
+ *  - 起点是远端分支时 git 默认让新分支跟随它，--no-track 不跟随，新分支的跟随等第一次 push -u 时再建
+ *  - 没给起点时在当前位置新建，只用在当前分支一个提交都没有的空仓库
+ *  - 工作区和暂存区的改动跟着带过去；带过去的改动和起点冲突时 git 拒绝切换，原样留在当前分支，也不会建出新分支
+ *  - --no-overwrite-ignore：本地被 .gitignore 忽略的文件（比如 .env）在起点上被提交过时，git 默认用起点里的内容静默覆盖，加了改成拒绝切换
+ *  - --recurse-submodules：起点固定的 submodule 提交和当前不同时，把 submodule 检出到起点固定的提交，不然切完 submodule 显示成一项改动；submodule 里有没提交的改动时拒绝切换，没初始化的 submodule 跳过
+ *  - 新建或切换不成功时，记录异常信息
+ * @param branch 要新建的分支
+ * @param start_point 起点全名，不给时在当前位置新建
+ * @returns 新建结果
+ *            - success:true 新建并切换成功；false 失败
+ *            - errors: 过程中产生的异常信息
+ */
+declare function createBranch(branch: string, start_point?: string): { success: boolean; errors?: string[] }
+
+/**
+ * 说明源分支本地和远端不同步的情况：本地和远端都有、能比较时才有领先落后数，远端没有或连不上时比较不了
+ * @param branch 源分支
+ * @param state 源分支在本地和远端的状态
+ * @returns 不同步的说明；同步或比较不了时返回 undefined
+ */
+function describeUnsynced(branch: string, state: IBranchStateInfo): string | undefined {
+  const { ahead = 0, behind = 0 } = state
+  if (ahead && behind) return `源分支${branch}本地落后远端 ${behind} 个提交，同时领先 ${ahead} 个，已经分叉，新分支按本地的${branch}建`
+  if (behind) return `源分支${branch}本地落后远端 ${behind} 个提交，新分支按本地的${branch}建`
+  if (ahead) return `源分支${branch}本地领先远端 ${ahead} 个提交，新分支按本地的${branch}建`
+  return undefined
+}
+
+/**
+ * 定出新建目标分支的起点，只在本地和远端都没有目标分支时调用；起点写全名
+ *  - 传了源分支：先按分支找，本地有用本地的，本地没有、远端有用远端的；分支都没有再按标签找，本地有或者从远端拉下来了就用它；分支和标签都没有确定不了起点
+ *  - 没传：源分支取远端默认分支，取不到再按顺序看 main、master；本地有用本地的，本地没有、远端有用远端的
+ *  - 没传且都找不到：当前分支一个提交都没有（新建的空仓库）时在当前位置新建，否则确定不了起点
+ *  - 用本地的源分支、远端也有同名分支且两边不同步时，带上不同步的说明
+ * @param from 源分支
+ * @returns - start_point: 新建的起点；在当前位置新建时不返回
+ *          - error: 确定不了起点的原因，有它时不新建
+ *          - unsynced: 源分支本地和远端不同步的说明
+ */
+function resolveStartPoint(from?: string): { start_point?: string; error?: string; unsynced?: string } {
+  // 传了源分支：先按分支找
+  if (from) {
+    const state = getBranchState(from)
+    if (state.local) return { start_point: `refs/heads/${from}`, unsynced: describeUnsynced(from, state) }
+    if (state.remote) return { start_point: `refs/remotes/origin/${from}` }
+    // 分支都没有，再按标签找
+    const tag_state = getTagState(from)
+    if (tag_state.local) return { start_point: `refs/tags/${from}` }
+    if (tag_state.remote) return { error: `无法获取来源分支信息：远端有${from}标签，拉取到本地失败` }
+    const unreachable = state.unreachable || tag_state.unreachable
+    return { error: unreachable ? `无法获取来源分支信息：本地没有${from}分支或标签，远端没连上` : `无法获取来源分支信息：本地和远端都没有${from}分支或标签` }
+  }
+  // 没传：取远端默认分支，取不到按顺序看 main、master
+  const default_branch = getDefaultBranch()
+  for (const name of default_branch ? [default_branch] : FALLBACK_DEFAULT_BRANCHES) {
+    const state = getBranchState(name)
+    if (state.local) return { start_point: `refs/heads/${name}`, unsynced: describeUnsynced(name, state) }
+    if (state.remote) return { start_point: `refs/remotes/origin/${name}` }
+  }
+  // 都找不到：空仓库没有能当起点的提交，在当前位置新建
+  if (isUnbornBranch()) return {}
+  return { error: '未提供来源分支也无法获取默认分支信息' }
+}
+
+/**
+ * 流程切换分支技能，切换到新分支，存在直接切换，不存在切换+创建
+ * - 先判断是否是git 仓库，不是则报错直接返回
+ * - 判断切换的分支是否传入，不传入则报错返回
+ * - 判断当前分支是否就是切换分支，是则返回数据：已切换，reason标记：无需切换
+ * - 判断本地目标分支并切换
+ *   - 有：直接切，再查询远端信息（不阻塞后续执行）
+ *     - 远端信息查到了，本地是否有跟随的，没有则远端匹配同名分支作为跟随分支
+ *       - 根据跟随分支状态记录对应远端信息
+ *     - 远端信息没有（连不上/没远端），记录远端信息
+ *   - 没有：查询远端是否有对应分支（不阻塞后续执行）
+ *     - 远端有则把远端分支拉取到本地并切换。（前提是远端有并且连的上）
+ *     - 远端信息没有（连不上或者没有）则先确定源分支，再根据源分支新建并切换本地分支，源分支分为以下2个情况：
+ *       - 传入
+ *         - 本地分支有则以本地为源分支
+ *         - 本地没有，看远端是否有，有的话以远端作为源分支
+ *         - 本地和远端都没有这个分支，再找同名的标签：本地有用本地的，本地没有、远端有就拉取到本地再用
+ *         - 分支和标签都没有（连不上/远端没有），返回错误：无法获取来源分支信息
+ *       - 没传入，获取默认分支作为源分支，取不到默认分支则看是否有 main｜master
+ *         - 本地有，以本地默认分支作为源分支
+ *         - 本地没有，远端有，以远端默认分支作为源分支
+ *         - 远端和本地都没有：当前分支一个提交都没有（新建的空仓库）时，直接在当前位置新建并切换；否则返回错误：未提供来源分支也无法获取默认分支信息
+ *       - 以本地分支为源分支时，远端也有同名分支且两边状态不同步（落后、超前、分叉），在reason里写清楚不同步的情况，不阻塞后续执行；远端连不上时比较不了，跳过
+ *   - 切换时如果有未提交的文件（暂存的和工作区的），一并记录下返回
+ *   - 切换操作执行成功则状态更新，其他信息一并返回
+ *   - 过程中任何执行过程中异常，记录下来和结果一起返回
+ * @param to 切换的新分支。必传，不传报错
+ * @param from 切换的源分支，可以写分支或标签，同名时按分支；只在本地和远端都没有目标分支、需要新建时用到；默认当前仓库默认分支，没有默认分支，则判断是否是main｜master
+ * @returns 返回是否执行成功；结果数据里有切换状态、新建用的起点、目标分支、带过去的没提交的文件、切换前目标分支在本地和远端的状态
+ */
+export default async function flowSwitchBranch(to: string, from?: string): Promise<ISkillResult<IFlowBranchSwitchResult>> {
+  const res: IFlowBranchSwitchResult = { status: EFlowBranchSwitchStatus.NOT_SWITCHED }
+  // 1、不在 git 仓库里没有分支可切
+  if (!isGitRepo()) return generateSkillResult(res, false, '当前仓库不是git仓库，无法切换分支')
+  // 2、没给目标分支
+  if (!to) return generateSkillResult(res, false, '请提供要切换到哪个分支')
+  res.to = to
+  // 3、当前分支就在切换分支上，就不处理了
+  const current_branch = getCurrentBranch()
+  if (current_branch === to) {
+    res.status = EFlowBranchSwitchStatus.SWITCHED
+    return generateSkillResult(res, true, '当前处于目标分支上，无需切换')
+  }
+  // 所有不阻塞的异常信息
+  const all_errors: string[] = []
+  // 4、查目标分支在本地和远端的状态：远端有时已经 fetch 过；远端连不上不阻塞
+  const state = getBranchState(to)
+  if (state.unreachable) all_errors.push('远端没连上，无法获取远端分支状态')
+
+  if (state.local || state.remote) {
+    // 5、目标分支已经有了，用不到源分支：本地有就切过去，本地没有就从 origin/<分支> 建本地分支并跟随它；不覆盖本地被忽略的文件，submodule 跟着切
+    const { success, errors = [] } = switchBranch(to, true, true)
+    if (!success) return generateSkillResult(res, false, [`切换到${to}分支失败`, ...errors, ...all_errors].join('\n'))
+    res.status = EFlowBranchSwitchStatus.SWITCHED
+    // 本地已有的分支，远端也有同名分支、还没设跟随时补上；设不上不阻塞
+    if (state.local && state.remote && !getUpstream(to)) {
+      const { success: tracked, errors: track_errors = [] } = setUpstream(to)
+      if (!tracked) all_errors.push(`${to}分支跟随 origin/${to} 失败`, ...track_errors)
+    }
+  } else {
+    // 6、本地和远端都没有（远端连不上也算），先定出源分支，再从源分支新建
+    const { start_point, error, unsynced } = resolveStartPoint(from)
+    if (error) return generateSkillResult(res, false, [error, ...all_errors].join('\n'))
+    if (unsynced) all_errors.push(unsynced)
+    const { success, errors = [] } = createBranch(to, start_point)
+    if (!success) return generateSkillResult(res, false, [`新建并切换到${to}分支失败`, ...errors, ...all_errors].join('\n'))
+    res.status = EFlowBranchSwitchStatus.CREATED
+    if (start_point) res.from = start_point
+  }
+
+  // 7、切换成功后，新分支上没提交的文件都是跟着带过来的：按新分支的 .gitignore 判断
+  const uncommitted_files = [...new Set([...listChanged(), ...listUntracked()])]
+  if (uncommitted_files.length) res.uncommitted_files = uncommitted_files
+  // 8、有 origin 时带上切换前查到的目标分支状态
+  if (getRemoteUrl()) res.remote_state = state
+  return generateSkillResult(res, true, all_errors.join('\n') || undefined)
+}

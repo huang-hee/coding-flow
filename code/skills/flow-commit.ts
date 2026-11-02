@@ -1,63 +1,23 @@
-/** 流程提交技能，按文件范围把改动提交到目标分支，提交信息由技能汇总 */
+/** 流程提交技能，按文件范围把改动提交到目标分支，提交信息由技能或者提供的信息汇总 */
 import { ISkillResult } from '../types/skill'
 import { EImplementType } from '../types/common'
-import { EFlowCommitStatus, IBranchStateInfo, ICommitSummaryInfo, IFileChangeItem, IFlowCommitResult } from '../types/operate-git'
-import { generateSkillResult, resolveFileContent } from './common'
+import { EFlowCommitStatus, ICommitSummaryInfo, IFileChangeItem, IFlowCommitResult } from '../types/operate-git'
+import {
+  generateSkillResult,
+  resolveFileContent,
+  isGitRepo,
+  getCurrentBranch,
+  isUnbornBranch,
+  switchBranch,
+  getRemoteUrl,
+  getDefaultBranch,
+  getBranchState,
+  listChanged,
+  listUntracked,
+} from './common'
 
 // 下面列文件的命令输出的都是相对仓库根目录的路径；都加 -z 按 NUL 分隔，配合 core.quotepath=false 让非 ASCII 路径原样输出，文件名里有空格、引号、换行也不会被转义或拆错
 // 暂存、提交、读改动都在仓库根目录执行（git -C <仓库根>），清单按独立参数逐个传，不拼成一个字符串
-
-/**
- * 判断当前目录在不在 git 仓库里：git rev-parse --is-inside-work-tree，不在仓库里命令报错，返回false
- * @returns 返回结果，true 在git仓库里 false 不在git仓库里
- * */
-declare function isGitRepo(): boolean
-
-/**
- * 取当前分支：git branch --show-current，
- * 处于 detached HEAD 时取到空
- * @returns 当前仓库所在分支
- */
-declare function getCurrentBranch(): string
-
-/**
- * 判断当前分支是不是尚无提交：git rev-parse --verify --quiet HEAD 没有输出
- *  - 新仓库、克隆的空仓库、--orphan 建的分支都是：HEAD 指向的分支引用要第一次提交才建出来
- *  - 从其他分支拉出来的新分支已经指向起点提交，不算
- * @returns true 当前分支尚无提交
- */
-declare function isUnbornBranch(): boolean
-
-/**
- * 取分支在本地和远端 origin 的状态：
- *  - 本地：git rev-parse --verify --quiet refs/heads/<分支>
- *  - 远端：没有 origin（git remote get-url origin 报错）时不查；有 origin 就 git ls-remote --heads origin <分支>，连不上时 unreachable 为 true
- *  - 远端有这个分支时 git fetch origin <分支>，更新远端跟踪分支，只动 refs/remotes，不动工作区；本地没有的，git switch 靠它认出远端分支、自动建跟踪分支
- *  - 两边都有时 git rev-list --left-right --count <分支>...origin/<分支>，左边是本地领先数，右边是本地落后数
- * @param branch 分支名称
- * @returns 分支状态
- */
-declare function getBranchState(branch: string): IBranchStateInfo
-
-/**
- * 取已跟踪文件相对 HEAD 的净改动，包括修改、删除、只改权限、重命名、暂存了的新文件：git --literal-pathspecs -c core.quotepath=false diff HEAD --name-only --no-renames -z [-- <范围>]
- *  - 工作区直接和 HEAD 比，改了又改回去的不在结果里，不管中间有没有暂存过；未跟踪的新文件不在结果里，见 listUntracked
- *  - --no-renames 关掉重命名检测：默认只输出重命名后的新路径，旧路径的删除会漏掉，提交后新旧两份文件同时留在 HEAD 里
- *  - 给了范围才带 -- <范围>，按 git 路径规格匹配：相对当前目录，./ 前缀照样认，目录匹配下面所有文件，src/order 不会匹配 src/orderList.js；--literal-pathspecs 按字面匹配，* ? [] 不当通配符
- *  - 当前分支尚无提交时改用 git -c core.quotepath=false ls-files --cached --full-name -z [-- <范围>]，已跟踪的全部算新增
- * @param scope 文件范围，不给就取全部
- * @returns 相对仓库根目录的路径列表
- */
-declare function listChanged(scope?: string[]): string[]
-
-/**
- * 取未跟踪的新文件，展开到具体文件：git --literal-pathspecs -c core.quotepath=false ls-files --others --exclude-standard --full-name -z [-- <范围>]
- *  - --full-name 让子目录里跑也输出相对仓库根目录的路径；--exclude-standard 跳过 .gitignore 里忽略的
- *  - 范围的匹配规则同 listChanged
- * @param scope 文件范围，不给就取全部
- * @returns 相对仓库根目录的路径列表
- */
-declare function listUntracked(scope?: string[]): string[]
 
 /**
  * 取已暂存删除（git status 显示为 D 的）、磁盘上还在的文件：先取已暂存的删除 git --literal-pathspecs -c core.quotepath=false diff --cached --name-only --diff-filter=D --no-renames -z，再在仓库根目录逐个看磁盘上还在不在
@@ -67,18 +27,6 @@ declare function listUntracked(scope?: string[]): string[]
  * @returns 相对仓库根目录的路径列表
  */
 declare function listUnIndexed(): string[]
-
-/**
- * 切到目标分支：git switch <分支>:
- *  - 工作区和暂存区的改动跟着带过去；
- *  - 本地没有、远端有时自动建跟踪 origin/<分支> 的本地分支；
- *  - 切换不成功时，记录异常信息
- * @param branch 需要切换到哪个分支
- * @returns 返回切换结果
- *            - success:true 切换成功；false 切换失败
- *            - errors: 切换过程产生的异常信息
- */
-declare function switchBranch(branch: string): { success: boolean; errors?: string[] }
 
 /**
  * 读清单里每个文件相对基线的改动：在仓库根目录 git diff HEAD -- <清单>
@@ -156,7 +104,7 @@ declare function commit(message: string, list: string[]): { commit_id?: string; 
 declare function askPush(message: string, commit_id: string): boolean
 
 /**
- * 推送到远端：git push -u origin <分支>:
+ * 推送到远端：git push -u origin refs/heads/<分支>:
  *  - 远端没有这个分支时自动新建，并设好上游；
  *  - 调用者没强调则不加 --no-verify，被 pre-push hook 拦下也算推送不成功；
  *  - 推送不成功时，记录异常信息
@@ -166,18 +114,6 @@ declare function askPush(message: string, commit_id: string): boolean
  *            - errors: 推送过程产生的异常信息
  */
 declare function push(branch: string): { success: boolean; errors?: string[] }
-
-/**
- * 取远端地址：git remote get-url origin
- * @returns 远端地址；没有 origin 时返回 undefined
- */
-declare function getRemoteUrl(): string | undefined
-
-/**
- * 取远端 origin 的默认分支：git ls-remote --symref origin HEAD，第一行 ref: refs/heads/<分支> 里的分支名
- * @returns 默认分支名；取不到时返回 undefined
- */
-declare function getDefaultBranch(): string | undefined
 
 /**
  * 从分支名定类型：按 / 切，第一段在类型表里就返回它

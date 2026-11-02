@@ -59,7 +59,7 @@
 1. **只有 tech-leader 和用户对话**。后台角色需要用户表态时，只回传证据和问题，由 tech-leader 停下来问。
 2. **助手不是角色**，就是这些 agent 自己在后台跑的实例，可以同时多个。
 3. **谁写方案谁接着干**。engineer 写技术方案再实现，tester 写测试方案再执行，同一个 agent 能用自己的记忆。
-4. **不过度切分**。大多数需求是单项目，engineer 只起一个实例；只有前后端都有时才起两个并加联调。前端 / 服务端 / 性能 / 调优是 engineer 专业携带的能力，同时也具备运维、数据相关的基础技能，写在它的 agent 描述里，不是方案里的技能。
+4. **不过度切分**。大多数需求是单项目，engineer 只起一个实例；只有前后端都有时才起两个并加联调。前端 / 服务端 / 数据库 / 性能是 engineer 专业携带的能力，运维是它的基础技能，写在它的 agent 描述里，不是方案里的技能。
 
 ## 5. 技能
 
@@ -82,7 +82,7 @@
 
 一份技能的三条判据：对应一个流程动作的做法，与角色解耦；正文中不出现角色，任何角色拿到都能照做；正文不出现宿主工具（Claude Code、ChatGPT 等）的变量和工具名。不同的 Agent 各有自己的环境变量，这么做是为了让技能在各个工具里通用。
 
-技能的统一契约：参数、执行逻辑、异常处理和返回四段。返回统一带「状态」「模型信息」和「内容主体」，其余字段由技能自己定；检查类技能的返回带 `passed`，循环技能靠它判断退出。
+技能的统一契约：参数、执行逻辑、异常处理和返回四段。返回统一是「成功」「结果数据」「原因」「模型信息」「补充」五个字段，结果数据的结构由技能自己定；检查类技能的结果数据带 `passed`，循环技能靠它判断退出。
 
 ### 5.1 组合：一条任务怎么变成一个实例
 
@@ -114,7 +114,7 @@ task-dispatch 做三件事：解析 `ref` 拿到输入；按 `template` 参数�
 
 流程文件在业务仓库里：`ai-workflow/<需求名>/flow.yaml`，一个需求产出一份流程文件和五份文档，最后和代码在同一个分支提交。新会话从当前分支反推到这份文件，流程就能接着跑。
 
-五层嵌套：流程 → 节点 → 任务 → 技能调用 → 参数。字段的完整定义见 [流程文件结构](flow-schema.md)，对应的类型在 [flow.ts](../code/types/flow.ts)。
+五层嵌套：流程 → 节点 → 任务 → 技能调用 → 参数。字段的完整定义见 [流程文件结构](flow-schema.md)，对应的类型在 [common.ts](../code/types/common.ts)。
 
 ### 6.2 五条规则
 
@@ -140,7 +140,7 @@ task-dispatch 做三件事：解析 `ref` 拿到输入；按 `template` 参数�
 | prepare-review | 聊 CR 侧重点，等技术方案写完         |                                                      |
 | test           | 测试修复循环                         |                                                      |
 | review         | 审查修改回归循环                     |                                                      |
-| deliver        | 写交付总结；提交；推送               |                                                      |
+| deliver        | 写交付总结；提交并推送               |                                                      |
 
 ### 6.4 前台、后台、依赖
 
@@ -164,7 +164,7 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
 |                            | 前后端 + 涉及 UI                                             | 单前端 + 不涉及 UI   |
 | -------------------------- | ------------------------------------------------------------ | -------------------- |
 | 节点                       | 9 个                                                         | 8 个，没有 integrate |
-| 任务                       | 17 条                                                        | 13 条                |
+| 任务                       | 16 条                                                        | 12 条                |
 | docs                       | spec-ui、spec-tech、spec-test、design-ui                     | spec-tech、spec-test |
 | develop                    | frontend、backend                                            | frontend             |
 | integrate                  | joint                                                        | 无                   |
@@ -263,10 +263,7 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
                 '$ref[docs.spec-test]',
                 '$ref[deliver.summary]',
               ]
-            message: <提交信息>
-    - task: push
-      agent: tech-leader
-      status: todo
+            message: '$ref[deliver.summary]'
 ```
 
 前后端 + 涉及 UI 的完整版见 [流程文件结构](flow-schema.md) 的「默认流程」。需求变更时 draw-flow 再跑一次，只重写还没 `done` 的任务。
@@ -337,7 +334,7 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
 
 ## 10. 多平台
 
-技能是各家工具都认的通用层：一个 `SKILL.md`，frontmatter 只用 `name` 和 `description`，放在 `.agents/skills/` 这类目录下，Claude Code、Codex、Cursor、WorkBuddy、DeepSeek Harness、Pi、Gemini CLI 都能读。角色和卡口的具体机制各平台不同，核心流程不依赖它们。
+技能是各家工具都认的通用层：一个 `SKILL.md`，frontmatter 必须有 `name` 和 `description`，其他平台的字段可以加，放在 `.agents/skills/` 这类目录下，Claude Code、Codex、Cursor、WorkBuddy、DeepSeek Harness、Pi、Gemini CLI 都能读。角色和卡口的具体机制各平台不同，核心流程不依赖它们。
 
 | 平台                             | 技能                          | 插件清单                                         | 读 Claude Code 市场 |
 | -------------------------------- | ----------------------------- | ------------------------------------------------ | ------------------- |
@@ -382,5 +379,5 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
 ## 附录
 
 - 流程文件字段定义：[flow-schema.md](flow-schema.md)
-- 流程文件类型：[flow.ts](../code/types/flow.ts)
+- 流程文件类型：[common.ts](../code/types/common.ts)
 - 图的源文件：`assets/*.html`，可在浏览器打开后改字再导出

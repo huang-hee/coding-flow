@@ -37,7 +37,7 @@
 
 所以方案里的「前台任务」在 Claude Code 上不是一个派发选项，而是 tech-leader 的行为：派出去之后，不做别的，等完工通知到了再往下走。「后台任务」则是派出去之后继续处理下一个任务。这与 `flow.yaml` 里 `background` 字段的语义完全一致，只是实现方式是「等不等通知」而不是「同步还是异步调用」。
 
-默认流程里所有前台任务（聊需求、聊方案、draw-flow、聊 CR 侧重点、总结、commit、push）都是 tech-leader 自己做，不经过 Agent 工具，天然同步；test-fix 和 review-code-test 两个循环也是它的前台任务，但内部要派 tester、engineer、reviewer，每轮都是派出去等通知。
+默认流程里所有前台任务（聊需求、聊方案、draw-flow、聊 CR 侧重点、总结、commit）都是 tech-leader 自己做，不经过 Agent 工具，天然同步；test-fix 和 review-code-test 两个循环也是它的前台任务，但内部要派 tester、engineer、reviewer，每轮都是派出去等通知。
 
 并发上限：一个会话同时跑的子代理默认最多 20 个，默认流程的峰值是 6 个，够用。子代理需要授权的工具调用会把提示冒到主会话并标明是哪个子代理在问。
 

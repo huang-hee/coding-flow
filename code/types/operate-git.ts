@@ -12,6 +12,16 @@ export enum EFlowCommitStatus {
   PUSHED = 'pushed',
 }
 
+/** 分支切换状态枚举 */
+export enum EFlowBranchSwitchStatus {
+  /** 已切换：切到了本地或远端已有的分支，或者本来就在目标分支上 */
+  SWITCHED = 'switched',
+  /** 已新建：本地和远端都没有目标分支，从源分支新建并切过去 */
+  CREATED = 'created',
+  /** 未切换 */
+  NOT_SWITCHED = 'not-switched',
+}
+
 /** 流程提交的结果数据 */
 export interface IFlowCommitResult {
   /** 提交状态 */
@@ -52,4 +62,18 @@ export interface ICommitSummaryInfo {
   summary: string
   /** 正文，说清这次做了什么；没有就省略 */
   body?: string
+}
+
+/** 流程分支切换结果数据 */
+export interface IFlowBranchSwitchResult {
+  /** 切换状态 */
+  status: EFlowBranchSwitchStatus
+  /** 新建目标分支用的起点，写全名：本地分支 refs/heads/<分支>，远端分支 refs/remotes/origin/<分支>，标签 refs/tags/<标签>；没新建、或在空仓库里当前位置新建时不返回 */
+  from?: string
+  /** 切换的目标分支，不是 git 仓库、没传目标分支时不返回 */
+  to?: string
+  /** 切换成功后新分支上没提交的文件，都是跟着带过来的，相对仓库根目录；没有则不返回 */
+  uncommitted_files?: string[]
+  /** 切换前查到的目标分支在本地和远端 origin 的状态，切换成功且有 origin 时返回 */
+  remote_state?: IBranchStateInfo
 }
