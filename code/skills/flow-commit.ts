@@ -5,6 +5,8 @@ import { EFlowCommitStatus, ICommitSummaryInfo, IFileChangeItem, IFlowCommitResu
 import {
   generateSkillResult,
   resolveFileContent,
+  parseRuleList,
+  applyRuleList,
   isGitRepo,
   getCurrentBranch,
   isUnbornBranch,
@@ -182,6 +184,7 @@ function getPullRequestLink(branch: string): string | undefined {
 
 /**
  * coding-flow 流程提交和推送GIT代码到仓库：
+ *  - 规则约定，对整个执行过程持续生效：读 rules 得到规则（路径就读文件，读取异常记进异常信息，不阻断），和上下文里已加载的全局、项目、路径规则中与这次提交相关的部分合并，冲突时按 rules>路径规则>项目规则>全局规则取优先级高的；下面每一步都是默认做法，规则与默认一致照常执行，不一致以规则为准并记进异常信息，无法判断的按默认执行并记进异常信息
  *  - 判断是否是git仓库，不是则直接返回结果：未提交，当前仓库不是git仓库，无法提交
  *  - 判断分支是否可操作，当前分支和需要操作的分支一致，则继续，不一致则判断：
  *    - 判断目标分支在本地和远端的状态，切不切分支都判断：
@@ -216,10 +219,23 @@ function getPullRequestLink(branch: string): string | undefined {
  * @param files 需要提交的文件路径列表 没有传入则以当前目录下所有的改动的文件作为参数
  * @param branch 需要提交的分支 没有传入则以当前分支作为提交的分支
  * @param message 提交信息，文件路径或内容；没有传入则按改动内容汇总
+ * @param rules 对这次提交的要求，文件路径或内容，可以给多个；没有传入则只有上下文里已加载的规则参与
  * @returns 返回是否执行成功；结果数据里有完整的提交信息、状态、提交ID、异常信息、PR链接、以及过程中的异常信息
  */
-export default async function flowCommit(files?: string[], branch?: string, message?: string): Promise<ISkillResult<IFlowCommitResult>> {
+export default async function flowCommit(
+  files?: string[],
+  branch?: string,
+  message?: string,
+  rules?: string | string[],
+): Promise<ISkillResult<IFlowCommitResult>> {
   const res: IFlowCommitResult = { status: EFlowCommitStatus.NOT_COMMITTED }
+  // 所有异常信息
+  const all_errors: string[] = []
+  // 规则约定：定出规则列表并让它对后面的整个过程持续生效，读取异常不阻断
+  const { rule_list, errors: rule_errors } = parseRuleList(rules)
+  if (rule_errors.length) all_errors.push(...rule_errors)
+  applyRuleList(rule_list, all_errors)
+
   // 1、不在 git 仓库里没有可提交的地方
   if (!isGitRepo()) return generateSkillResult(res, false, '当前仓库不是git仓库，无法提交')
 
@@ -234,8 +250,6 @@ export default async function flowCommit(files?: string[], branch?: string, mess
   const has_scope = scope.length > 0
   const scoped = has_scope ? [...new Set([...listChanged(scope), ...listUntracked(scope)])] : all_changed
   const list = scoped.filter((file) => !un_indexed.includes(file))
-  // 所有异常信息
-  const all_errors: string[] = []
   // 已暂存删除、磁盘上还在的不提交，原样留着
   const skipped = scoped.filter((file) => un_indexed.includes(file))
   if (skipped.length) all_errors.push(`以下文件已暂存删除、但还在磁盘上，带路径提交会把它们重新加回仓库，这次没提交，原样留着：${skipped.join('、')}`)

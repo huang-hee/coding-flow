@@ -3,6 +3,7 @@
 import { EFlowBranchSwitchStatus, IBranchStateInfo, IFlowBranchSwitchResult } from '../types/operate-git'
 import { ISkillResult } from '../types/skill'
 import {
+  applyRuleList,
   generateSkillResult,
   getBranchState,
   getCurrentBranch,
@@ -12,6 +13,7 @@ import {
   isUnbornBranch,
   listChanged,
   listUntracked,
+  parseRuleList,
   switchBranch,
 } from './common'
 
@@ -118,6 +120,7 @@ function resolveStartPoint(from?: string): { start_point?: string; error?: strin
 
 /**
  * 流程切换分支技能，切换到新分支，存在直接切换，不存在切换+创建
+ * - 规则约定，对整个执行过程持续生效：读 rules 得到规则（路径就读文件，读取异常记进异常信息，不阻断），和上下文里已加载的全局、项目、路径规则中与这次切分支相关的部分合并，冲突时按 rules>路径规则>项目规则>全局规则取优先级高的；下面每一步都是默认做法，规则与默认一致照常执行，不一致以规则为准并记进异常信息，无法判断的按默认执行并记进异常信息
  * - 先判断是否是git 仓库，不是则报错直接返回
  * - 判断切换的分支是否传入，不传入则报错返回
  * - 判断当前分支是否就是切换分支，是则返回数据：已切换，reason标记：无需切换
@@ -144,10 +147,18 @@ function resolveStartPoint(from?: string): { start_point?: string; error?: strin
  *   - 过程中任何执行过程中异常，记录下来和结果一起返回
  * @param to 切换的新分支。必传，不传报错
  * @param from 切换的源分支，可以写分支或标签，同名时按分支；只在本地和远端都没有目标分支、需要新建时用到；默认当前仓库默认分支，没有默认分支，则判断是否是main｜master
+ * @param rules 对这次切分支的要求，文件路径或内容，可以给多个；没有传入则只有上下文里已加载的规则参与
  * @returns 返回是否执行成功；结果数据里有切换状态、新建用的起点、目标分支、带过去的没提交的文件、切换前目标分支在本地和远端的状态
  */
-export default async function flowSwitchBranch(to: string, from?: string): Promise<ISkillResult<IFlowBranchSwitchResult>> {
+export default async function flowSwitchBranch(to: string, from?: string, rules?: string | string[]): Promise<ISkillResult<IFlowBranchSwitchResult>> {
   const res: IFlowBranchSwitchResult = { status: EFlowBranchSwitchStatus.NOT_SWITCHED }
+  // 所有不阻塞的异常信息
+  const all_errors: string[] = []
+  // 规则约定：定出规则列表并让它对后面的整个过程持续生效，读取异常不阻断
+  const { rule_list, errors: rule_errors } = parseRuleList(rules)
+  if (rule_errors.length) all_errors.push(...rule_errors)
+  applyRuleList(rule_list, all_errors)
+
   // 1、不在 git 仓库里没有分支可切
   if (!isGitRepo()) return generateSkillResult(res, false, '当前仓库不是git仓库，无法切换分支')
   // 2、没给目标分支
@@ -159,8 +170,6 @@ export default async function flowSwitchBranch(to: string, from?: string): Promi
     res.status = EFlowBranchSwitchStatus.SWITCHED
     return generateSkillResult(res, true, '当前处于目标分支上，无需切换')
   }
-  // 所有不阻塞的异常信息
-  const all_errors: string[] = []
   // 4、查目标分支在本地和远端的状态：远端有时已经 fetch 过；远端连不上不阻塞
   const state = getBranchState(to)
   if (state.unreachable) all_errors.push('远端没连上，无法获取远端分支状态')

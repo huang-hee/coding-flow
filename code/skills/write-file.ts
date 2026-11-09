@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { dirname, extname, join } from 'node:path'
 import { ISkillResult } from '../types/skill'
 import { EWriteFileStatus, EWritePathType, IParsedTemplateData, IWriteFileResult, TTemplateStructure } from '../types/operate-file'
-import { generateSkillResult, isInterrupted, parseRuleList, resolveFileContent, writeFileContent, isLegalFilePath, canWrite } from './common'
+import { applyRuleList, generateSkillResult, isInterrupted, parseRuleList, resolveFileContent, writeFileContent, isLegalFilePath, canWrite } from './common'
+import { IRuleItem } from '../types/common'
 
 /**
  * 判断产物落点是不是文件路径：存在时看实际类型，不存在时看有没有扩展名
@@ -26,10 +27,21 @@ declare function parseContentSkeleton(content: string): string | undefined
 
 /**
  * 模型解析：从参考模板里提取要求、标题或段落说明、示例，生成以分区标题为 key 的 对象 作为模板信息，并只保留纯粹的骨架
+ *  - 要求按语义认：对怎么写的约束都算要求，比如格式、写法、编号、篇幅、没有内容时怎么处理，不管模板里标的是要求、说明还是文档约定；分区写什么、示例本身不算要求
  * @param template 参考模板内容
  * @returns 模板信息和只保留纯粹骨架的参考模板
  */
 declare function parseTemplateSkeleton(template: string): { data?: IParsedTemplateData; errors?: string[] }
+
+/**
+ * 模型行为：把模板结构里各分区的要求并入规则列表，来源标 ERuleSource.TEMPLATE
+ *  - 按优先级链合并：rules参数内容>模板结构里的要求>路径加载规则>项目规则>全局规则，冲突时取优先级高的，其余不冲突的照常生效
+ *  - 分区里的要求只对所在分区生效，并入时写明所属分区
+ *  - 原地并入，applyRuleList 让并入后的规则列表对后面的步骤同样持续生效
+ * @param rule_list 规则列表，parseRuleList 的结果
+ * @param template_structure 解析出的模板结构
+ */
+declare function mergeTemplateRuleList(rule_list: IRuleItem[], template_structure: TTemplateStructure): void
 
 /**
  * 模型生成：当内容自带模板和提供的模板文件也解析出骨架时，则以模板信息的标题说明与语义为准，合并两份骨架；合并标准为骨架层级以模板为准，内容骨架向模板骨架合并；
@@ -44,23 +56,21 @@ declare function mergeContentAndTemplateSkeleton(template_skeleton: IParsedTempl
 
 /**
  * 模型判断：按内容骨架、模板结构和规则信息生成文件内容
- *  - 最后按规则列表与模板结构信息里的规则编排分区顺序和内容
+ *  - 按最终骨架编排分区顺序和内容
  *  - 内容不增不减，只改组织形式（排版、归类、顺序、拆合，以及拆分后为通顺所需的衔接措辞），顶级标题不在信息之列；删除没有内容的分区
- *  - 不是所有规则都生效，某条如果判断生效但是会导致增删信息时定义为不生效，逐条落实生效的规则，不生效的规则写进 skipped_rules返回
  * @param content 写入内容
  * @param template_skeleton 最终的内容骨架
- * @param structure 解析后的模板节点，没有时不传
- * @param rule_lists 规则列表数据
+ * @param template_structure 解析后的模板节点，没有时不传
+ * @param rule_lists 规则列表，已并入模板结构里的要求
  * @returns - text: 按内容骨架、模板结构和规则信息生成的内容文本
  *          - filled_leaves: 模板骨架中最末级分区有内容的分区数，没有模板信息时为 0
- *          - skipped_rules: 不生效的要求和原因
  */
 declare function generateWriteContent(
   content: string,
   template_skeleton: string | undefined,
   template_structure: TTemplateStructure | undefined,
-  rule_lists: string[],
-): { text: string; filled_leaves: number; skipped_rules?: string[] }
+  rule_lists: IRuleItem[],
+): { text: string; filled_leaves: number }
 
 /**
  * 模型生成：按项目目录结构定出产物落点目录，只定目录名，目录在写入时创建
@@ -136,8 +146,8 @@ function writeDocument(write_path: string, text: string): EWritePathType {
  * @param content 写入内容，必传；可以是文件路径或者内容列表，给多个时按顺序合并，不传、传入的路径读取出错、读取出的合并结果为空，则返回异常
  * @param output 写入文件地址：目录或文件路径，没给或者不合法时按项目结构由模型生成一个地址
  * @param template 参考模板：模板内容或文件路径，没给时按无参考模板的场景走
- * @param rules 规则：写入内容的规则要求；可以是文件路径或者内容列表
- * @returns 返回是否执行成功；结果数据里有写入状态、写入路径和性质、没落实的要求
+ * @param rules 对写入内容的要求；可以是文件路径或者内容列表；没有传入则只有上下文里已加载的规则和模板结构里的要求参与
+ * @returns 返回是否执行成功；结果数据里有写入状态、写入路径和性质、最终骨架和章节占比
  */
 export default async function writeFile(
   content: string | string[],
@@ -145,18 +155,26 @@ export default async function writeFile(
   template?: string,
   rules?: string | string[],
 ): Promise<ISkillResult<IWriteFileResult>> {
+  // 所有异常信息
+  const all_errors: string[] = []
+  // 规则约定：定出规则列表并让它对后面的整个过程持续生效，读取异常不阻断；写入内容是要写进文件的正文，不从中提取要求
+  const { rule_list, errors: rule_errors } = parseRuleList(rules)
+  if (rule_errors.length > 0) all_errors.push(...rule_errors)
+  applyRuleList(rule_list, all_errors)
+
   // 1、验证写入内容读取，传入的是路径的话，读取的过程发生异常，比如没有读权限，则返回异常数据
   const { content: write_content, errors: content_errors } = resolveFileContent(content)
-  if (content_errors.length > 0) return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, content_errors.join('\n'))
-  if (!write_content) return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, '没有写入内容，无法执行写入')
+  if (content_errors.length > 0) return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, [...content_errors, ...all_errors].join('\n'))
+  if (!write_content) return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, ['没有写入内容，无法执行写入', ...all_errors].join('\n'))
 
   // 2、验证写入文件地址是否合法且可写入，有效路径+无写入权限则返回异常
   let final_output: string | undefined
   if (output && isLegalFilePath(output)) final_output = output
   // 是有效路径，但是没有写入权限
-  if (final_output && !canWrite(final_output)) return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, '写入文件不可写，无法执行写入')
+  if (final_output && !canWrite(final_output))
+    return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, ['写入文件不可写，无法执行写入', ...all_errors].join('\n'))
   // 3、生成模板骨架：
-  //   a、读取模板内容，存在时生成模板骨架和模板结构。
+  //   a、读取模板内容，存在时生成模板骨架和模板结构，模板结构里的要求并入规则列表。
   //   b、读取内容骨架。
   //   c、存在模板骨架和内容骨架时，合并2份骨架为最终骨架：
   //    - 以模板信息的标题说明与语义为准，合并两份骨架；合并标准为骨架层级以模板为准，内容骨架向模板骨架合并；
@@ -167,8 +185,6 @@ export default async function writeFile(
   let template_skeleton: string | undefined
   // 模板章节结构
   let template_structure: TTemplateStructure | undefined
-  // 所有异常信息
-  const all_errors: string[] = []
   // 读取模板内容
   let { content: template_content, errors: template_errors } = resolveFileContent(template)
   if (template_errors.length > 0) all_errors.push(...template_errors)
@@ -181,6 +197,8 @@ export default async function writeFile(
     if (data?.skeleton) template_skeleton = data?.skeleton
     // 有结构则赋值
     if (data?.structure) template_structure = data.structure
+    // 模板结构里的要求并入规则列表
+    if (template_structure) mergeTemplateRuleList(rule_list, template_structure)
   }
 
   // 这里开始解析内容骨架
@@ -196,13 +214,11 @@ export default async function writeFile(
   }
   // 最后发现没有合适的骨架，只能返回异常
   if (!template_skeleton) return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, ['无法解析或找到匹配模板', ...all_errors].join('\n'))
-  // 4、读取解析的规则列表
-  const rule_list = parseRuleList(rules)
 
-  // 5. 按内容骨架、模板结构和规则信息生成文件内容
-  const { text, filled_leaves, skipped_rules } = generateWriteContent(write_content, template_skeleton, template_structure, rule_list)
+  // 4. 按内容骨架、模板结构和规则信息生成文件内容
+  const { text, filled_leaves } = generateWriteContent(write_content, template_skeleton, template_structure, rule_list)
 
-  // 6. 生成写入文件路径：根据final_output判断是文件就用它；是目录或没给时定出目录，再生成目录下的文件名
+  // 5. 生成写入文件路径：根据final_output判断是文件就用它；是目录或没给时定出目录，再生成目录下的文件名
   let write_path_type: EWritePathType | undefined
   if (!final_output || !isFileOutput(final_output)) {
     // 没给产物落点时按项目目录结构定出目录
@@ -218,7 +234,7 @@ export default async function writeFile(
     final_output = join(dir, generateUnDuplicateFileName(dir, file_name))
   }
 
-  // 7. 写入文件
+  // 6. 写入文件
   try {
     const write_type = writeDocument(final_output, text)
     if (!write_path_type) write_path_type = write_type
@@ -230,7 +246,7 @@ export default async function writeFile(
 
   // 组装结果数据
   const res: IWriteFileResult = { status: EWriteFileStatus.WRITTEN, path: final_output, write_path_type }
-  // 8. 判断章节占比，低于50%时表示模板准确度不够，写入异常信息
+  // 7. 判断章节占比，低于50%时表示模板准确度不够，写入异常信息
   if (template_structure) {
     const total_leaf_count = countLeaves(template_structure)
     if (total_leaf_count > 0 && filled_leaves / total_leaf_count < 0.5) {
@@ -238,7 +254,6 @@ export default async function writeFile(
     }
     res.structure_rate = `${filled_leaves}/${total_leaf_count}`
   }
-  if (skipped_rules?.length) res.skipped_rules = skipped_rules
   if (template_skeleton) res.skeleton = template_skeleton
   return generateSkillResult(res, true, all_errors.join('\n') || undefined)
 }

@@ -2,6 +2,8 @@
 
 | 验证时间         | 验证详情                                                  | 验证资产                | 场景数 | 结果概览 |
 | ---------------- | --------------------------------------------------------- | ----------------------- | ------ | -------- |
+| 2026-11-08 20:35 | [看板](https://claude.ai/artifact/VcZ5x1zCGK1Re37AUrpdTy) | coding-flow:flow-commit | 2      | 6/6      |
+| 2026-11-08 20:17 | [看板](https://claude.ai/artifact/UQBCZbKUtQ23JYQAU2JW5Q) | coding-flow:flow-commit | 15     | 45/45    |
 | 2026-11-02 22:01 | [看板](https://claude.ai/artifact/Atphtxo6k3LJBbKmkqEo7d) | coding-flow:flow-commit | 5      | 15/15    |
 | 2026-10-29 18:49 | [看板](https://claude.ai/artifact/CzA5mQogs6Cen5KeJTeNcu) | coding-flow:flow-commit | 3      | 9/9      |
 | 2026-10-29 17:27 | [看板](https://claude.ai/artifact/2tnVB3rDRdxMTmdvFgDxtG) | coding-flow:flow-commit | 13     | 36/39    |

@@ -10,7 +10,8 @@ coding-flow/
 │   ├── marketplace.json        # 市场清单，市场名 coding-flow，只有一个条目，source 为 "./"
 │   └── plugin.json             # 插件清单，version 由 npm run version 从 package.json 同步
 ├── agents/                     # 六个角色 agent，tech-leader 是主 agent
-├── skills/                     # flow-commit、update-file、write-file
+├── settings.json               # 插件设置，agent 键把 tech-leader 提为主线程 agent
+├── skills/                     # flow-commit、flow-switch-branch、implement、update-file、write-file
 ├── code/
 │   ├── index.ts                # 流程入口
 │   ├── agents/                 # 六个角色的逻辑定义
@@ -26,7 +27,8 @@ coding-flow/
 ├── .scripts/                   # 仓库检查与版本同步脚本，不属于插件功能
 ├── .githooks/                  # pre-commit 与 pre-push
 ├── CHANGELOG.md                # changesets 生成，不手改
-├── package.json                # 版本号的来源；私有包，只有 changesets 一个开发依赖
+├── package.json                # 版本号的来源；私有包，开发依赖是 changesets 和类型检查用的 typescript、@types/node
+├── tsconfig.json               # code/ 的类型检查配置
 ├── README.md
 ├── .prettierrc.json
 └── .editorconfig

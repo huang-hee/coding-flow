@@ -1,0 +1,63 @@
+---
+title: "grilling 技能家族"
+config:
+  theme: base
+  fontFamily: "PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif"
+  flowchart:
+    curve: "step"
+    nodeSpacing: 50
+    rankSpacing: 60
+    padding: 12
+    wrappingWidth: 300
+  themeVariables:
+    background: "#FFFFFF"
+    primaryColor: "#FFFFFF"
+    primaryBorderColor: "#3B6FC2"
+    primaryTextColor: "#33384A"
+    nodeTextColor: "#33384A"
+    secondaryColor: "#FBDBD1"
+    tertiaryColor: "#EBF1F9"
+    lineColor: "#3B6FC2"
+    textColor: "#33384A"
+    clusterBkg: "#EBF1F9"
+    clusterBorder: "#3B6FC2"
+    edgeLabelBackground: "#FFFFFF"
+    titleColor: "#33384A"
+    noteBkgColor: "#FFF6CE"
+    noteBorderColor: "#A6A086"
+    noteTextColor: "#33384A"
+---
+flowchart TB
+  subgraph callers[人触发的编排技能]
+    GM["grill-me<br><small>前门 · 无状态，不写文件</small>"]:::iface
+    GWD["grill-with-docs<br><small>前门 · 有状态，写术语表和 ADR</small>"]:::iface
+    WF["wayfinder<br><small>内嵌 · 每张票用 grilling 解</small>"]:::comp
+    TR["triage<br><small>内嵌 · 补 issue 时访谈</small>"]:::comp
+  end
+  subgraph core[模型可调的原语]
+    G["grilling<br><small>设计树、前沿、轮次</small>"]:::lib
+    DM["domain-modeling<br><small>术语表 + ADR</small>"]:::lib
+  end
+  subgraph chain[下游 · 人在同一会话里依次触发]
+    TS["to-spec<br><small>只综合，不再问</small>"]:::comp
+    TT["to-tickets<br><small>切竖切片，发布前问一轮</small>"]:::comp
+    IM["implement<br><small>tdd + code-review</small>"]:::comp
+  end
+  RS["research<br><small>grilling 调用 · 后台子代理查事实</small>"]:::lib
+  PR["prototype<br><small>grilling 调用 · 丢弃式代码回答设计问题</small>"]:::lib
+  GM --> G
+  GWD --> G
+  GWD --> DM
+  WF --> G
+  TR --> G
+  G -- 要事实 --> RS
+  G -- 聊不出来 --> PR
+  G -. 访谈结束，人触发 .-> TS
+  TS -.-> TT -.-> IM
+  class callers,core,chain group
+classDef comp fill:#D2D6F1,stroke:#9396A9,color:#1F2865,rx:8,ry:8
+classDef lib fill:#FBDBD1,stroke:#B09992,color:#712A14,rx:8,ry:8
+classDef iface fill:#F6DEB6,stroke:#AC9B7F,color:#714E14,rx:8,ry:8
+classDef group fill:#EBF1F9,stroke:#3B6FC2,color:#33384A,stroke-dasharray:5 4,rx:8,ry:8
+%% 用法：节点 A:::comp 或 class A,B comp
+linkStyle default stroke-width:1.5px

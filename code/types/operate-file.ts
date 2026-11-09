@@ -1,6 +1,7 @@
 /**
  * @module 文件操作相关类型定义
  */
+import { IRuleItem } from './common'
 
 /** 更新状态枚举 */
 export enum EUpdateFileStatus {
@@ -54,8 +55,8 @@ export enum ELocatedType {
 
 /** 已经定位到并且制定好规则的改动条目 */
 export interface ILocatedChangeItem extends IChangeItem {
-  /** 改动遵循的要求，在执行阶段生成 */
-  rules: string[]
+  /** 改变了这条条目对应内容、动作或插入位置的规则，取自规则列表，在执行阶段生成 */
+  rules: IRuleItem[]
   /**改动在目标文件内容中的位置，[start, end)区间，在执行阶段生成 */
   range: [number, number]
   /** 定位到内容和改动条目的关联类型 */
@@ -106,7 +107,7 @@ export enum EWritePathType {
 
 /** 模板信息里的一个分区 */
 export interface ITemplateSection {
-  /** 分区里的要求 */
+  /** 分区里的要求：对怎么写的约束，不管模板里标的是要求、说明还是文档约定 */
   rules: string[]
   /** 标题或段落说明 */
   description?: string
@@ -139,6 +140,4 @@ export interface IWriteFileResult {
   skeleton?: string
   /** 写入文件的性质：推导目录、覆盖、新建；没写入就不返回 */
   write_path_type?: EWritePathType
-  /** 没生效的要求和原因；没写入或者没有就不返回 */
-  skipped_rules?: string[]
 }

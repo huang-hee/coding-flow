@@ -6,7 +6,7 @@
     {
       "name": "coding-flow",
       "source": "./",
-      "description": "开发流程插件：把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送装进你自己的 AI 编码工具。六个角色、十三份技能、五个卡口，纯流程不含公司规范。",
+      "description": "开发流程插件：把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送装进你自己的 AI 编码工具。六个角色、十四份技能、五个卡口，纯流程不含公司规范。",
       "author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/coding-flow" },
       "category": "Engineering",
       "tags": ["workflow", "develop", "agent", "skills"]

@@ -1,6 +1,6 @@
 # 方案在 Claude Code 插件上的可行性
 
-结论：方案的每个模块在 Claude Code 插件里都有对应机制，可以落地。需要改口径的一处是「前台任务」；`flow.yaml` 的并发写入在同一会话内实测没有丢更新，跨进程写入仍要加锁。Dynamic workflows 不适合承载核心编排，只适合二期的大规模并行场景。依据全部来自官方文档和本机实测，未确认的点单列在最后。
+结论：方案的每个模块在 Claude Code 插件里都有对应机制，可以落地。需要改口径的一处是「前台任务」；`flow.yaml` 的并发写入在同一会话内实测没有丢更新，跨进程写入仍要加锁。Dynamic workflows 不适合承载核心编排，只适合三期的大规模并行场景。依据全部来自官方文档和本机实测，未确认的点单列在最后。
 
 ## 1. 逐项对照
 
@@ -37,7 +37,7 @@
 
 所以方案里的「前台任务」在 Claude Code 上不是一个派发选项，而是 tech-leader 的行为：派出去之后，不做别的，等完工通知到了再往下走。「后台任务」则是派出去之后继续处理下一个任务。这与 `flow.yaml` 里 `background` 字段的语义完全一致，只是实现方式是「等不等通知」而不是「同步还是异步调用」。
 
-默认流程里所有前台任务（聊需求、聊方案、draw-flow、聊 CR 侧重点、总结、commit）都是 tech-leader 自己做，不经过 Agent 工具，天然同步；test-fix 和 review-code-test 两个循环也是它的前台任务，但内部要派 tester、engineer、reviewer，每轮都是派出去等通知。
+默认流程里所有前台任务（聊需求、聊方案、draw-flow、聊 CR 方案、总结、commit）都是 tech-leader 自己做，不经过 Agent 工具，天然同步；test-fix 和 review-code-test 两个循环也是它的前台任务，但内部要派 tester、engineer、reviewer，每轮都是派出去等通知。
 
 并发上限：一个会话同时跑的子代理默认最多 20 个，默认流程的峰值是 6 个，够用。子代理需要授权的工具调用会把提示冒到主会话并标明是哪个子代理在问。
 
@@ -73,7 +73,7 @@ AskUserQuestion 在所有子代理里都被移除，即使写进 `tools` 也不�
 
 **数据边界 hook**。PreToolUse 返回 `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": {...}}}` 即可改写入参后放行，`updatedInput` 替换整个入参对象，没改的字段也要带上。用户配置的 deny 和 ask 规则仍然生效。插件的 `hooks/hooks.json` 对子代理的工具调用同样生效，输入里带 `agent_id` 和 `agent_type`。插件 agent 自己不能带 hooks，所以这道门只能挂在插件级。
 
-**跨会话恢复**。SessionStart hook 在 `startup`、`resume`、`compact` 时都触发，`additionalContext` 注入到对话开头。做法：hook 脚本按当前分支找 `ai-workflow/<需求名>/flow.yaml`，把当前节点和未完成任务摘要注入。插件根的 CLAUDE.md 不会被加载，`.claude/rules` 也没有插件来源，别走这条路。
+**跨会话恢复**。SessionStart hook 在 `startup`、`resume`、`compact` 时都触发，`additionalContext` 注入到对话开头。做法：hook 脚本按当前分支找 `coding-flow/<需求名>/flow.yaml`，把当前节点和未完成任务摘要注入。插件根的 CLAUDE.md 不会被加载，`.claude/rules` 也没有插件来源，别走这条路。
 
 **目录与校验**。`skills/`、`agents/`、`hooks/hooks.json`、`workflows/`、`bin/`、`settings.json` 是被识别的；`scripts/`、`templates/`、`tests/` 只是约定，不被识别也不被拒绝，`validate --strict` 本地通过。注意 `agents/` 下的子目录会递归加载成 agent，模板不要放在那里。
 
@@ -94,7 +94,7 @@ workflow 脚本是纯 JavaScript，能做的是 `agent()`、`parallel()`、`pipe
 官方两个插件的分工就是答案：入口、卡口、落盘在主会话的技能或命令里，workflow 只做只读、并行、结构化返回的大规模扇出。对应到本方案：
 
 - 核心编排、九个节点、五个卡口、test 和 review 两个循环节点，全部留在主会话技能里。
-- 二期可以把两类场景升级成 workflow：大仓库的多模块并行审查（reviewer 多实例加对抗复核），以及用户批准后的大批量同构改造。
+- 三期可以把两类场景升级成 workflow：大仓库的多模块并行审查（reviewer 多实例加对抗复核），以及用户批准后的大批量同构改造。
 - 插件里加 workflow 时要做可用性检查并给回退，Pro 计划要在设置里打开 Dynamic workflows，`-p` 下要有 `Workflow(<插件>:<名>)` 的 allow 规则。
 
 这与路线图里「workflow 只做增强，核心流程不依赖它」的既定方向一致。

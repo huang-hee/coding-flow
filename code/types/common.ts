@@ -16,7 +16,7 @@ export enum EImplementType {
   CHORE = 'chore',
 }
 
-/** 流程文件 ai-workflow/<需求名>/flow.yaml 的结构，字段说明见 docs/flow-schema.md */
+/** 流程文件 coding-flow/<需求名>/flow.yaml 的结构，字段说明见 docs/flow-schema.md */
 export interface IFlowInfo {
   /** 流程文件格式版本号，当前版本未生效 */
   schema: 1
@@ -218,3 +218,27 @@ export type TParamValue = string | number | boolean | TRef | TParamValue[] | { [
  *  - `$ref[节点.任务.技能.字段]`：指定那次技能调用返回数据（data）里的字段，多级字段接着用 `.` 往下取，比如 `$ref[docs.spec-tech.write-file.path]`
  */
 export type TRef = `$ref[${string}]`
+
+/** 规则来源枚举，按优先级从高到低排列，冲突时排在前面的覆盖后面的 */
+export enum ERuleSource {
+  /** 「要求」参数传入的 */
+  PARAM = 'param',
+  /** 参考模板里的要求：对怎么写的约束，不管模板里标的是要求、说明还是文档约定；和 CONTENT 不会在同一个技能里同时出现 */
+  TEMPLATE = 'template',
+  /** 内容里带的：从实现内容、改动内容里提取的对执行方式的约束 */
+  CONTENT = 'content',
+  /** 读写文件时按路径加载进来的规则 */
+  PATH = 'path',
+  /** 项目规则 */
+  PROJECT = 'project',
+  /** 全局规则 */
+  GLOBAL = 'global',
+}
+
+/** 规则项 */
+export interface IRuleItem {
+  /** 规则内容 */
+  content: string
+  /** 规则来源 */
+  source: ERuleSource
+}

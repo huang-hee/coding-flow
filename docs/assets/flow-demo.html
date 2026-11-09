@@ -1,1251 +1,1688 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>默认流程演示</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg: #f4f7f5;
-    --panel: #ffffff;
-    --fg: #1f3a33;
-    --fg2: #4a6b60;
-    --fg3: #7a948b;
-    --line: #b9cbc3;
-    --accent: #1aa37a;
-    --accent-bg: #e3f3ec;
-    --grad-a: #b7e4d3;
-    --sans: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
-    --mono: 'Geist Mono', 'SF Mono', Menlo, Consolas, monospace;
-    --radius: 10px;
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; }
-  body {
-    background: var(--bg);
-    color: var(--fg);
-    font: 14px/1.5 var(--sans);
-    -webkit-font-smoothing: antialiased;
-  }
-  button { font: inherit; color: inherit; }
-  .mono { font-family: var(--mono); }
-
-  .page {
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 14px 16px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  /* ---------- 顶栏 ---------- */
-  .topbar {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    flex-wrap: wrap;
-  }
-  .topbar h1 {
-    font-size: 18px;
-    font-weight: 700;
-    margin: 0;
-    letter-spacing: .02em;
-  }
-  .topbar .step {
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--fg2);
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 2px 10px;
-  }
-  .topbar .step b { color: var(--accent); font-weight: 600; }
-  .topbar .actions {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .btn {
-    border: 1px solid var(--line);
-    background: var(--panel);
-    border-radius: 8px;
-    padding: 6px 14px;
-    cursor: pointer;
-    transition: background .15s, border-color .15s, opacity .15s;
-  }
-  .btn:hover:not(:disabled) { border-color: var(--fg3); }
-  .btn:disabled { opacity: .45; cursor: not-allowed; }
-  .btn.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-    font-weight: 500;
-    padding-inline: 18px;
-  }
-  .btn.primary:hover:not(:disabled) { filter: brightness(1.06); }
-  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .hint { font-size: 12px; color: var(--fg3); }
-
-  /* ---------- 结束卡片 ---------- */
-  .finish {
-    background: var(--accent-bg);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    padding: 10px 16px;
-    display: flex;
-    align-items: baseline;
-    gap: 14px;
-    flex-wrap: wrap;
-    animation: appear .4s ease-out;
-  }
-  .finish[hidden] { display: none; }
-  .finish .k { font-weight: 700; color: var(--accent); }
-  .finish .v { font-family: var(--mono); font-size: 13px; color: var(--fg); }
-
-  /* ---------- 主区域：泳道 + YAML ---------- */
-  .main {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 12px;
-    align-items: stretch;
-  }
-  @media (max-width: 1000px) {
-    .main { grid-template-columns: minmax(0, 1fr); }
-  }
-  .panel {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-  .panel > header {
-    font-size: 12px;
-    color: var(--fg2);
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--line);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .panel > header .mono { color: var(--fg); font-weight: 500; }
-
-  /* 泳道：节点带 + 两条泳道共用一张网格，列对齐 */
-  .board {
-    padding: 12px;
-    display: grid;
-    grid-template-columns: 26px repeat(9, minmax(0, 1fr));
-    gap: 6px;
-    align-content: start;
-  }
-  .board .corner { }
-  .band {
-    border: 1.5px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 6px;
-    min-height: 46px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    transition: background .25s, border-color .25s, color .25s;
-    overflow-wrap: anywhere;
-  }
-  .band .nm { font-family: var(--mono); font-size: 11px; font-weight: 600; line-height: 1.25; }
-  .band .st { font-size: 10px; color: var(--fg3); line-height: 1.2; display: flex; align-items: center; gap: 3px; }
-  .band.pending {
-    border-style: dashed;
-    border-color: var(--line);
-    color: var(--fg3);
-    background: transparent;
-    align-items: center;
-  }
-  .band.pending .nm { display: none; }
-  .band.pending .st { color: var(--fg3); }
-  .band.current {
-    background: var(--accent-bg);
-    border-color: var(--accent);
-  }
-  .band.current .nm { color: var(--accent); }
-  .band.current .st { color: var(--accent); }
-  .band.done { border-color: var(--fg); }
-  .band.done .st { color: var(--fg); }
-  .lane-label {
-    writing-mode: vertical-rl;
-    font-size: 10.5px;
-    color: var(--fg3);
-    letter-spacing: .06em;
-    display: flex;
-    justify-content: center;
-    padding-top: 10px;
-    white-space: nowrap;
-  }
-  .lane-label b { color: var(--fg2); font-weight: 500; }
-  .cell {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-height: 56px;
-    border-top: 1px dashed var(--line);
-    padding-top: 8px;
-  }
-
-  /* 任务卡片 */
-  .card {
-    position: relative;
-    border: 2px solid var(--line);
-    border-radius: 8px;
-    padding: 5px 6px 6px;
-    background: var(--panel);
-    font-size: 10.5px;
-    line-height: 1.35;
-    transition: border-color .25s, background .25s, color .25s, opacity .25s;
-    overflow-wrap: anywhere;
-    animation: appear .35s ease-out;
-  }
-  .card[hidden] { display: none; }
-  .card .t { font-family: var(--mono); font-weight: 600; font-size: 11px; color: var(--fg); }
-  .card .a { font-family: var(--mono); font-size: 10px; color: var(--fg3); }
-  .card .s {
-    margin-top: 4px;
-    font-family: var(--mono);
-    font-size: 10px;
-    color: var(--fg2);
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .card .s .ic { display: none; }
-  .card .w {
-    font-size: 10px;
-    color: var(--fg2);
-    display: none;
-    margin-top: 2px;
-    overflow-wrap: normal;
-    word-break: keep-all;
-  }
-  .card .w svg { vertical-align: -1px; margin-right: 3px; }
-  .card .w .tx { font-family: var(--mono); }
-  .card .n { margin-top: 3px; font-size: 10px; color: var(--fg2); display: none; }
-  .card .n:not(:empty) { display: block; }
-
-  .card.s-todo .t { color: var(--fg3); }
-  .card.s-todo .s { color: var(--fg3); }
-
-  .card.s-waiting {
-    border-style: dashed;
-    border-color: var(--fg3);
-  }
-  .card.s-waiting .w { display: block; }
-
-  .card.s-doing {
-    border-color: transparent;
-    background-image:
-      linear-gradient(var(--panel), var(--panel)),
-      linear-gradient(90deg, var(--grad-a) 0%, var(--accent) 50%, var(--grad-a) 100%);
-    background-origin: border-box;
-    background-clip: padding-box, border-box;
-    background-size: 100% 100%, 300% 100%;
-    background-position: 0 0, 0% 0;
-    animation: appear .35s ease-out, flow 4s linear infinite;
-  }
-  .card.s-doing .s { color: var(--accent); font-weight: 500; }
-
-  .card.s-confirming {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-  }
-  .card.s-confirming .t,
-  .card.s-confirming .a,
-  .card.s-confirming .s,
-  .card.s-confirming .n { color: #fff; }
-  .card.s-confirming .a { opacity: .85; }
-
-  .card.s-done { border-color: var(--fg); }
-  .card.s-done .s { color: var(--fg); }
-  .card.s-done .s .ic, .card.s-failed .s .ic {
-    display: inline-flex;
-    width: 13px;
-    height: 13px;
-    border-radius: 50%;
-    background: var(--fg);
-    color: #fff;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-  }
-  .card.s-failed { border-color: var(--fg2); }
-  .card.s-failed .s { color: var(--fg2); }
-  .card.s-failed .s .ic { background: var(--fg2); }
-
-  @keyframes flow {
-    from { background-position: 0 0, 0% 0; }
-    to   { background-position: 0 0, 150% 0; }
-  }
-  @keyframes appear {
-    from { opacity: 0; transform: translateY(3px); }
-    to   { opacity: 1; transform: none; }
-  }
-  @keyframes flash {
-    0%   { background: var(--accent-bg); color: var(--accent); }
-    60%  { background: var(--accent-bg); color: var(--accent); }
-    100% { background: transparent; }
-  }
-
-  /* YAML 面板 */
-  .yaml { display: flex; flex-direction: column; min-height: 0; }
-  .yaml-body {
-    position: relative;
-    overflow: auto;
-    font: 11px/1.6 var(--mono);
-    padding: 8px 0;
-    max-height: 560px;
-    flex: 1;
-  }
-  @media (max-width: 1000px) { .yaml-body { max-height: 360px; } }
-  .yl {
-    white-space: pre;
-    min-height: 1.6em;
-    padding: 0 12px;
-    color: var(--fg2);
-    border-radius: 3px;
-  }
-  .yl.flash { animation: flash 1.6s ease-out; }
-  .yl.appear { animation: appear .3s ease-out; }
-  .yl .v { font-weight: 600; }
-  .yl .v-todo { color: var(--fg3); }
-  .yl .v-waiting { color: var(--fg2); }
-  .yl .v-doing { color: var(--accent); }
-  .yl .v-confirming { color: var(--accent); background: var(--accent-bg); border-radius: 3px; padding: 0 3px; }
-  .yl .v-done { color: var(--fg); }
-  .yl .v-failed { color: var(--fg2); }
-  .yl .v-active { color: var(--fg); }
-  .yl .v-finished { color: var(--accent); }
-  .yl.c { color: var(--fg3); }
-
-  /* ---------- 日志 ---------- */
-  .log ol {
-    list-style: none;
-    margin: 0;
-    padding: 6px 0;
-    max-height: 170px;
-    overflow: auto;
-  }
-  .log ol:empty::before {
-    content: '点「下一步」开始。';
-    display: block;
-    padding: 4px 12px;
-    color: var(--fg3);
-    font-size: 12.5px;
-  }
-  .log li {
-    display: flex;
-    gap: 10px;
-    padding: 3px 12px;
-    font-size: 12.5px;
-    animation: appear .3s ease-out;
-  }
-  .log li .no { font-family: var(--mono); color: var(--fg3); flex: none; width: 2.2em; }
-  .log li:first-child .no { color: var(--accent); font-weight: 600; }
-  .log li:first-child { color: var(--fg); }
-  .log li:not(:first-child) { color: var(--fg2); }
-
-  /* ---------- 卡口对话框 ---------- */
-  .modal {
-    position: fixed;
-    inset: 0;
-    background: rgba(31, 58, 51, .38);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    z-index: 10;
-  }
-  .modal[hidden] { display: none; }
-  .dialog {
-    width: min(480px, 100%);
-    background: var(--panel);
-    border-radius: 12px;
-    box-shadow: 0 18px 50px rgba(31, 58, 51, .25);
-    padding: 16px 18px 14px;
-    animation: appear .22s ease-out;
-    outline: none;
-  }
-  .dialog .ttl {
-    font-family: var(--mono);
-    font-size: 11.5px;
-    color: var(--accent);
-    font-weight: 600;
-    letter-spacing: .02em;
-  }
-  .dialog .q {
-    font-size: 16px;
-    font-weight: 700;
-    margin: 4px 0 2px;
-  }
-  .dialog .d { font-size: 12.5px; color: var(--fg2); margin-bottom: 12px; }
-  .opts { display: flex; flex-direction: column; gap: 6px; }
-  .opt {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    text-align: left;
-    width: 100%;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 8px 10px;
-    cursor: pointer;
-    transition: border-color .12s, background .12s;
-  }
-  .opt:hover { border-color: var(--fg3); }
-  .opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .opt .r {
-    width: 14px; height: 14px; border-radius: 50%;
-    border: 1.5px solid var(--line);
-    flex: none;
-    position: relative;
-  }
-  .opt .k { font-family: var(--mono); font-size: 11px; color: var(--fg3); flex: none; width: 1.2em; }
-  .opt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-bg); }
-  .opt[aria-checked="true"] .r { border-color: var(--accent); }
-  .opt[aria-checked="true"] .r::after {
-    content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--accent);
-  }
-  .dialog .foot {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-top: 14px;
-  }
-  .dialog .foot .hint { flex: 1; }
-
-  .toast {
-    position: fixed;
-    left: 50%;
-    bottom: 28px;
-    transform: translateX(-50%);
-    background: var(--fg);
-    color: #fff;
-    padding: 8px 14px;
-    border-radius: 8px;
-    font-size: 13px;
-    z-index: 20;
-    box-shadow: 0 8px 24px rgba(31, 58, 51, .25);
-    animation: appear .2s ease-out;
-  }
-  .toast[hidden] { display: none; }
-
-  @media (prefers-reduced-motion: reduce) {
-    .card.s-doing { animation: none; }
-    .card, .yl, .log li, .dialog, .finish, .toast { animation: none; }
-  }
-</style>
-</head>
-<body data-step="0" data-flow-status="active" data-dialog="">
-<div class="page" id="page">
-  <header class="topbar">
-    <h1>默认流程演示</h1>
-    <span class="step">第 <b id="step-no">0</b> / <span id="step-total">21</span> 步<span id="step-tail"></span></span>
-    <div class="actions">
-      <button class="btn primary" id="next" type="button">下一步 →</button>
-      <button class="btn" id="reset" type="button">重置</button>
-      <span class="hint">空格或 → 也能下一步</span>
-    </div>
-  </header>
-
-  <div class="finish" id="finish" hidden>
-    <span class="k">流程结束</span>
-    <span class="v" id="finish-text"></span>
-  </div>
-
-  <div class="main">
-    <section class="panel" aria-label="泳道">
-      <header>节点与泳道 <span class="hint">· 前台按顺序走，后台到节点即启动，<span class="mono">ref</span> 的目标没完成就 waiting</span></header>
-      <div class="board" id="board"></div>
-    </section>
-    <aside class="panel yaml" aria-label="flow.yaml">
-      <header><span class="mono">ai-workflow/&lt;需求名&gt;/flow.yaml</span></header>
-      <div class="yaml-body" id="yaml-body"></div>
-    </aside>
-  </div>
-
-  <footer class="panel log" aria-label="事件日志">
-    <header>事件日志 <span class="hint">· 最新一条在上</span></header>
-    <ol id="log" aria-live="polite"></ol>
-  </footer>
-</div>
-
-<div class="modal" id="modal" hidden>
-  <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title" tabindex="-1">
-    <div class="ttl" id="dlg-title"></div>
-    <div class="q" id="dlg-q"></div>
-    <div class="d" id="dlg-d"></div>
-    <div class="opts" id="dlg-opts" role="radiogroup"></div>
-    <div class="foot">
-      <span class="hint">↑↓ 或数字键选择，Enter 确认</span>
-      <button class="btn primary" id="dlg-ok" type="button" disabled>确认</button>
-    </div>
-  </div>
-</div>
-<div class="toast" id="toast" hidden></div>
-
-<script>
-'use strict';
-
-/* =====================================================================
- * 1. 数据：流程定义（与 docs/flow-schema.md「默认流程」一致：前后端 + 有 UI 稿）
- * ===================================================================== */
-const ref = (path) => ({ ref: path });
-
-const FLOW = {
-  schema: 1,
-  name: '<需求名>',
-  branch: 'feat/<需求名>',
-  status: 'active',
-  projects: ['frontend', 'backend'],
-  nodes: [
-    { node: 'clarify', tasks: [
-      { task: 'discuss', agent: 'tech-leader', confirm: true,
-        skills: [{ skill: 'deep-discuss', params: { scene: 'requirement' } }] },
-    ] },
-    { node: 'specs', tasks: [
-      { task: 'write-prd', agent: 'pd-assistant', background: true,
-        skills: [{ skill: 'write-file', params: { template: 'requirement', content: ref('clarify.discuss') } }] },
-      { task: 'discuss', agent: 'tech-leader', confirm: true,
-        skills: [{ skill: 'deep-discuss', params: { scene: ['tech', 'ui', 'test'], requirement: ref('clarify.discuss') } }] },
-      { task: 'draw-flow', agent: 'tech-leader', confirm: true,
-        skills: [{ skill: 'draw-flow', params: { specs: ref('specs.discuss') } }] },
-    ] },
-    // ---- 以下节点由 specs.draw-flow 生成 ----
-    { node: 'docs', generated: true, tasks: [
-      { task: 'spec-ui', agent: 'ui', background: true,
-        skills: [{ skill: 'write-file', params: { template: 'spec-ui', content: ref('specs.discuss') } }] },
-      { task: 'spec-tech', agent: 'engineer', background: true,
-        skills: [{ skill: 'write-file', params: { template: 'spec-tech', content: ref('specs.discuss') } }] },
-      { task: 'spec-test', agent: 'tester', background: true,
-        skills: [{ skill: 'write-file', params: { template: 'spec-test', content: ref('specs.discuss') } }] },
-      { task: 'design-ui', agent: 'ui', background: true,
-        skills: [{ skill: 'design-ui', params: { spec: ref('specs.discuss') } }] },
-    ] },
-    { node: 'develop', generated: true, tasks: [
-      { task: 'frontend', agent: 'engineer', background: true,
-        skills: [{ skill: 'implement', params: { project: 'frontend', design: ref('specs.discuss'), mockup: ref('docs.design-ui') } }] },
-      { task: 'backend', agent: 'engineer', background: true,
-        skills: [{ skill: 'implement', params: { project: 'backend', design: ref('specs.discuss') } }] },
-    ] },
-    { node: 'integrate', generated: true, tasks: [
-      { task: 'joint', agent: 'engineer', background: true,
-        skills: [{ skill: 'implement', params: { project: 'fullstack', scope: 'integration', spec: ref('docs.spec-tech'), frontend: ref('develop.frontend'), backend: ref('develop.backend') } }] },
-    ] },
-    { node: 'prepare-review', generated: true, tasks: [
-      { task: 'discuss', agent: 'tech-leader', confirm: true,
-        skills: [{ skill: 'deep-discuss', params: { scene: 'review-criteria', spec: ref('docs.spec-tech') } }] },
-    ] },
-    { node: 'test', generated: true, tasks: [
-      // 演示里 max_rounds 取 3，好让第 17 步在第 3 轮触发轮次卡口；流程文档里默认是 5
-      { task: 'test-fix', agent: 'tech-leader',
-        skills: [{ skill: 'test-fix-loop', params: { cases: ref('docs.spec-test'), build: ref('integrate.joint'), max_rounds: 3 } }] },
-    ] },
-    { node: 'review', generated: true, tasks: [
-      { task: 'review-code-test', agent: 'tech-leader',
-        skills: [{ skill: 'review-code-test-loop', params: { criteria: ref('prepare-review.discuss'), spec: ref('docs.spec-tech'), cases: ref('docs.spec-test'), build: ref('test.test-fix'), max_rounds: 5 } }] },
-    ] },
-    { node: 'deliver', generated: true, tasks: [
-      { task: 'summary', agent: 'tech-leader', confirm: true,
-        skills: [{ skill: 'write-file', params: { template: 'summary', content: [ref('clarify.discuss'), ref('specs.discuss'), ref('test.test-fix'), ref('review.review-code-test')] } }] },
-      { task: 'commit', agent: 'tech-leader',
-        skills: [{ skill: 'flow-commit', params: {
-          files: [ref('develop.frontend'), ref('develop.backend'), ref('integrate.joint'), ref('test.test-fix'), ref('review.review-code-test'), ref('specs.write-prd'), ref('docs.spec-ui'), ref('docs.spec-tech'), ref('docs.spec-test'), ref('deliver.summary')],
-          message: '<提交信息>',
-        } }] },
-      { task: 'push', agent: 'tech-leader' },
-    ] },
-  ],
-};
-
-// 从 params 里收集 { ref } —— refs 就是这条任务的等待目标
-function collectRefs(value, out = []) {
-  if (Array.isArray(value)) value.forEach((v) => collectRefs(v, out));
-  else if (value && typeof value === 'object') {
-    if (typeof value.ref === 'string' && Object.keys(value).length === 1) out.push(value.ref);
-    else Object.values(value).forEach((v) => collectRefs(v, out));
-  }
-  return out;
-}
-
-// 展平任务：补 id、refs、template，方便查表
-const TASKS = [];
-for (const node of FLOW.nodes) {
-  for (const task of node.tasks) {
-    task.id = `${node.node}.${task.task}`;
-    task.node = node.node;
-    task.refs = collectRefs(task.skills || []);
-    const tpl = (task.skills || []).find((s) => s.params && s.params.template);
-    task.template = tpl ? tpl.params.template : undefined;
-    TASKS.push(task);
-  }
-}
-const TASK_BY_ID = Object.fromEntries(TASKS.map((t) => [t.id, t]));
-
-/* =====================================================================
- * 2. 分镜：每点一次「下一步」走一步
- *    step = { node?: 当前节点, acts: [...], gate?: 卡口 }
- *    act  = { task, status?, wait?, note?, log? }   改一条任务（wait 是等待目标文字，note 是卡片上的轮次说明）
- *         | { flow: 'finished', log? }               改流程状态
- *         | { action: 'draw-flow' | 'finish', log? } 特殊动作
- *         | { log }                                   只写日志
- *    gate = { kind: 'fixed' | 'round', n?, task, question, desc, options, after: [act...] }
- *           options[0] 是确认；其他选项演示里不实现分支，提示后仍按确认继续
- * ===================================================================== */
-const ACT_DELAY = 260;   // 同一步里相邻状态变化的间隔（毫秒），让人看得到先后
-const LINE_DELAY = 24;   // draw-flow 逐行追加 YAML 的间隔（毫秒）
-
-const REDO_OPTIONS = ['确认', '带反馈重做', '走变更'];
-
-const STORY = [
-  // 1
-  { node: 'clarify', acts: [
-    { task: 'clarify.discuss', status: 'doing', log: 'tech-leader 开始聊需求' },
-  ] },
-  // 2
-  { acts: [
-    { task: 'clarify.discuss', status: 'confirming', log: '需求聊出结论，停在卡口 1 等用户确认' },
-  ], gate: {
-    kind: 'fixed', n: 1, task: 'clarify.discuss',
-    question: '需求结论对吗？',
-    desc: 'tech-leader 把需求结论整理好了，往下走之前要你拍板。',
-    options: REDO_OPTIONS,
-    after: [{ task: 'clarify.discuss', status: 'done', log: '用户确认，clarify 完成' }],
-  } },
-  // 3
-  { node: 'specs', acts: [
-    { task: 'specs.write-prd', status: 'doing', log: '进 specs：派 pd-assistant 到后台写需求文档' },
-    { task: 'specs.discuss', status: 'doing', log: 'tech-leader 不等它，自己开始聊方案' },
-  ] },
-  // 4
-  { acts: [
-    { task: 'specs.discuss', status: 'confirming', log: '技术 / UI / 测试三份方案聊完，停在卡口 2' },
-  ], gate: {
-    kind: 'fixed', n: 2, task: 'specs.discuss',
-    question: '三份方案结论对吗？',
-    desc: '技术方案、UI 方案、测试方案的结论都在这里，确认了才编排。',
-    options: REDO_OPTIONS,
-    after: [{ task: 'specs.discuss', status: 'done', log: '用户确认，方案结论定了' }],
-  } },
-  // 5
-  { acts: [
-    { task: 'specs.draw-flow', status: 'doing', log: 'draw-flow 开始编排，往 flow.yaml 里追加节点' },
-    { action: 'draw-flow', log: 'docs、develop、integrate、prepare-review、test、review、deliver 七个节点写进来了，任务全是 todo' },
-    { task: 'specs.draw-flow', status: 'confirming', log: '编排完成，停在卡口 3' },
-  ], gate: {
-    kind: 'fixed', n: 3, task: 'specs.draw-flow',
-    question: '编排好了，开始执行？',
-    desc: '七个节点、十三条任务已经写进 flow.yaml，确认后就按它跑。',
-    options: REDO_OPTIONS,
-    after: [{ task: 'specs.draw-flow', status: 'done', log: '用户确认，流程开始执行' }],
-  } },
-  // 6
-  { node: 'docs', acts: [
-    { task: 'docs.spec-ui', status: 'doing' },
-    { task: 'docs.spec-tech', status: 'doing' },
-    { task: 'docs.spec-test', status: 'doing' },
-    { task: 'docs.design-ui', status: 'doing', log: '进 docs：四个后台实例并行，分别写 UI / 技术 / 测试方案和出设计稿' },
-    { task: 'specs.write-prd', status: 'done', log: '后台的 write-prd 写完了' },
-  ] },
-  // 7
-  { node: 'develop', acts: [
-    { task: 'develop.frontend', status: 'doing' },
-    { task: 'develop.backend', status: 'doing', log: '进 develop：前后端两个 engineer 实例开始实现' },
-    { task: 'develop.frontend', status: 'waiting', wait: 'docs.design-ui', log: '前端做到视觉部分，设计稿没到，等' },
-  ] },
-  // 8
-  { node: 'integrate', acts: [
-    { task: 'integrate.joint', status: 'waiting', wait: 'develop.frontend、develop.backend', log: '联调派出，在后台等两个实现' },
-  ] },
-  // 9
-  { node: 'prepare-review', acts: [
-    { task: 'prepare-review.discuss', status: 'waiting', wait: 'docs.spec-tech', log: 'tech-leader 要聊 CR 侧重点，引的技术方案还没写完，等' },
-  ] },
-  // 10
-  { acts: [
-    { task: 'docs.spec-tech', status: 'done', log: '技术方案写完了' },
-    { task: 'prepare-review.discuss', status: 'doing', log: '结果送到，tech-leader 开始聊 CR 侧重点' },
-    { task: 'docs.spec-ui', status: 'done' },
-    { task: 'docs.spec-test', status: 'done', log: 'UI 方案、测试方案也写完了' },
-  ] },
-  // 11
-  { acts: [
-    { task: 'docs.design-ui', status: 'done', log: '设计稿到了' },
-    { task: 'develop.frontend', status: 'doing', log: '前端收到设计稿，继续' },
-  ] },
-  // 12
-  { acts: [
-    { task: 'prepare-review.discuss', status: 'confirming', log: 'CR 侧重点聊完，停在卡口 4' },
-  ], gate: {
-    kind: 'fixed', n: 4, task: 'prepare-review.discuss',
-    question: 'CR 侧重点对吗？',
-    desc: '这些侧重点会作为 review 阶段的审查标准。',
-    options: REDO_OPTIONS,
-    after: [{ task: 'prepare-review.discuss', status: 'done', log: '用户确认，CR 侧重点定了' }],
-  } },
-  // 13
-  { acts: [
-    { task: 'develop.backend', status: 'done' },
-    { task: 'develop.frontend', status: 'done', log: '两个实现完成' },
-    { task: 'integrate.joint', status: 'doing', log: '联调收到两个结果，开始' },
-  ] },
-  // 14
-  { node: 'test', acts: [
-    { task: 'test.test-fix', status: 'waiting', wait: 'integrate.joint', log: '进 test：test-fix 引联调结果，还没完，等' },
-  ] },
-  // 15
-  { acts: [
-    { task: 'integrate.joint', status: 'done', log: '联调完成' },
-    { task: 'test.test-fix', status: 'doing', note: '第 1 轮：tester 测 → 3 个问题 → engineer 修', log: 'test-fix 开跑，第 1 轮：tester 测出 3 个问题，engineer 修' },
-  ] },
-  // 16
-  { acts: [
-    { task: 'test.test-fix', note: '第 2 轮：1 个问题 → 修', log: '第 2 轮：还有 1 个问题，再修' },
-  ] },
-  // 17
-  { acts: [
-    { task: 'test.test-fix', status: 'confirming', note: '第 3 轮：1 个问题', log: '第 3 轮：仍有 1 个问题，到 max_rounds: 3，停下问' },
-  ], gate: {
-    kind: 'round', task: 'test.test-fix',
-    question: '测试修复 3 轮仍有问题，怎么办？',
-    desc: 'test-fix-loop 到了 max_rounds，不自己决定，停下来问你。',
-    options: ['再跑 2 轮', '停下标 failed', '走变更'],
-    after: [
-      { task: 'test.test-fix', status: 'doing', note: '第 4 轮：通过', log: '用户选再跑，第 4 轮：通过' },
-      { task: 'test.test-fix', status: 'done', log: 'test-fix 完成' },
-    ],
-  } },
-  // 18
-  { node: 'review', acts: [
-    { task: 'review.review-code-test', status: 'doing', note: '第 1 轮：reviewer 2 条意见 → 修 → 回归', log: '进 review：第 1 轮 reviewer 提 2 条意见，修完回归' },
-  ] },
-  // 19
-  { acts: [
-    { task: 'review.review-code-test', status: 'done', note: '第 2 轮：无意见', log: '第 2 轮：无意见，review 完成' },
-  ] },
-  // 20
-  { node: 'deliver', acts: [
-    { task: 'deliver.summary', status: 'doing', log: '进 deliver：tech-leader 写改动总结' },
-    { task: 'deliver.summary', status: 'confirming', log: '总结写完，停在卡口 5' },
-  ], gate: {
-    kind: 'fixed', n: 5, task: 'deliver.summary',
-    question: '改动总结看过了，提交并推送？',
-    desc: '这一次确认同时覆盖 commit 和 push。',
-    options: REDO_OPTIONS,
-    after: [{ task: 'deliver.summary', status: 'done', log: '用户确认，开始提交' }],
-  } },
-  // 21
-  { node: null, acts: [
-    { task: 'deliver.commit', status: 'doing' },
-    { task: 'deliver.commit', status: 'done', log: 'commit 完成' },
-    { task: 'deliver.push', status: 'doing' },
-    { task: 'deliver.push', status: 'done', log: 'push 完成' },
-    { flow: 'finished', log: 'flow status → finished，流程结束' },
-    { action: 'finish' },
-  ] },
-];
-
-/* =====================================================================
- * 3. 渲染：泳道、YAML 面板、日志、对话框
- * ===================================================================== */
-const els = {
-  page: document.getElementById('page'),
-  board: document.getElementById('board'),
-  yamlBody: document.getElementById('yaml-body'),
-  log: document.getElementById('log'),
-  next: document.getElementById('next'),
-  reset: document.getElementById('reset'),
-  stepNo: document.getElementById('step-no'),
-  stepTotal: document.getElementById('step-total'),
-  stepTail: document.getElementById('step-tail'),
-  finish: document.getElementById('finish'),
-  finishText: document.getElementById('finish-text'),
-  modal: document.getElementById('modal'),
-  dialog: document.getElementById('dialog'),
-  dlgTitle: document.getElementById('dlg-title'),
-  dlgQ: document.getElementById('dlg-q'),
-  dlgD: document.getElementById('dlg-d'),
-  dlgOpts: document.getElementById('dlg-opts'),
-  dlgOk: document.getElementById('dlg-ok'),
-  toast: document.getElementById('toast'),
-};
-
-const ICON = {
-  check: '<svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.5l2.5 2.5 4.5-5"/></svg>',
-  cross: '<svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg>',
-  hourglass: '<svg width="9" height="11" viewBox="0 0 9 11" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M1 1h7M1 10h7M2 1v2l2.5 2.5L2 8v2M7 1v2L4.5 5.5 7 8v2"/></svg>',
-};
-
-const STATUS_TEXT = {
-  todo: 'todo', waiting: 'waiting', doing: 'doing', confirming: 'confirming · 等确认', done: 'done', failed: 'failed',
-};
-
-// 运行态
-let state;
-let runId = 0;              // 重置时 +1，让还在跑的异步步骤退出
-const cardEls = {};         // task.id → 卡片元素
-const bandEls = {};         // node → 节点带元素
-let yamlEls = new Map();    // 行 key → { el, text }
-
-function initState() {
-  state = {
-    step: 0,
-    flowStatus: 'active',
-    current: null,
-    tasks: Object.fromEntries(TASKS.map((t) => [t.id, { status: 'todo', wait: '', note: '' }])),
-    revealed: new Set(FLOW.nodes.filter((n) => !n.generated).map((n) => n.node)),
-    drawnLines: 0,
-    drawn: false,
-    peakBg: 0,
-    busy: false,
-    dialog: null,
-  };
-}
-
-const h = (tag, cls, html) => {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  if (html !== undefined) el.innerHTML = html;
-  return el;
-};
-
-// ---- 泳道：DOM 只建一次，之后按 state 改 class / 文本 ----
-function buildBoard() {
-  els.board.replaceChildren();
-  els.board.append(h('div', 'corner'));
-  for (const node of FLOW.nodes) {
-    const el = h('div', 'band');
-    el.append(h('div', 'nm', node.node), h('div', 'st'));
-    bandEls[node.node] = el;
-    els.board.append(el);
-  }
-  const lanes = [
-    { key: 'fg', label: '前台 · <b>tech-leader</b>', pick: (t) => !t.background },
-    { key: 'bg', label: '后台 · <b>角色实例</b>', pick: (t) => !!t.background },
-  ];
-  for (const lane of lanes) {
-    els.board.append(h('div', 'lane-label', lane.label));
-    for (const node of FLOW.nodes) {
-      const cell = h('div', 'cell');
-      for (const task of node.tasks.filter(lane.pick)) {
-        const card = h('div', 'card s-todo');
-        card.dataset.task = task.id;
-        card.title = task.refs.length ? `refs: ${task.refs.join(', ')}` : '无 ref';
-        card.append(
-          h('div', 't', task.task),
-          h('div', 'a', task.agent),
-          h('div', 's', `<span class="ic"></span><span class="tx"></span>`),
-          h('div', 'w', `${ICON.hourglass}<span class="tx"></span>`),
-          h('div', 'n'),
-        );
-        cardEls[task.id] = card;
-        cell.append(card);
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>默认流程演示</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #f4f7f5;
+        --panel: #ffffff;
+        --fg: #1f3a33;
+        --fg2: #4a6b60;
+        --fg3: #7a948b;
+        --line: #b9cbc3;
+        --accent: #1aa37a;
+        --accent-bg: #e3f3ec;
+        --grad-a: #b7e4d3;
+        --sans: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+        --mono: 'Geist Mono', 'SF Mono', Menlo, Consolas, monospace;
+        --radius: 10px;
       }
-      els.board.append(cell);
-    }
-  }
-}
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 14px/1.5 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      .mono {
+        font-family: var(--mono);
+      }
 
-// 等待目标只在「.」「、」后换行，不把 task 名拆开
-function setWaitText(el, wait) {
-  el.replaceChildren();
-  if (!wait) return;
-  el.append('等 ');
-  wait.split(/(?<=[.、])/).forEach((part, i) => {
-    if (i > 0) el.append(document.createElement('wbr'));
-    el.append(part);
-  });
-}
+      .page {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 14px 16px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
 
-function renderBoard() {
-  for (const node of FLOW.nodes) {
-    const el = bandEls[node.node];
-    const revealed = state.revealed.has(node.node);
-    const done = revealed && node.tasks.every((t) => state.tasks[t.id].status === 'done');
-    el.classList.toggle('pending', !revealed);
-    el.classList.toggle('current', revealed && state.current === node.node);
-    el.classList.toggle('done', done);
-    const st = el.querySelector('.st');
-    const doneCount = node.tasks.filter((t) => state.tasks[t.id].status === 'done').length;
-    if (!revealed) st.textContent = '待生成';
-    else if (done) st.innerHTML = `${ICON.check} 完成`;
-    else if (state.current === node.node) st.textContent = '当前节点';
-    else st.textContent = `${doneCount}/${node.tasks.length} 完成`;
-  }
-  for (const task of TASKS) {
-    const card = cardEls[task.id];
-    const ts = state.tasks[task.id];
-    card.hidden = !state.revealed.has(task.node);
-    card.className = `card s-${ts.status}`;
-    card.querySelector('.s .tx').textContent = STATUS_TEXT[ts.status];
-    card.querySelector('.s .ic').innerHTML = ts.status === 'done' ? ICON.check : ts.status === 'failed' ? ICON.cross : '';
-    setWaitText(card.querySelector('.w .tx'), ts.status === 'waiting' ? ts.wait : '');
-    card.querySelector('.n').textContent = ts.note;
-  }
-}
+      /* ---------- 顶栏 ---------- */
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      .topbar h1 {
+        font-size: 18px;
+        font-weight: 700;
+        margin: 0;
+        letter-spacing: 0.02em;
+      }
+      .topbar .step {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--fg2);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 2px 10px;
+      }
+      .topbar .step b {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .topbar .actions {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .btn {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        border-radius: 8px;
+        padding: 6px 14px;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          border-color 0.15s,
+          opacity 0.15s;
+      }
+      .btn:hover:not(:disabled) {
+        border-color: var(--fg3);
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .btn.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+        font-weight: 500;
+        padding-inline: 18px;
+      }
+      .btn.primary:hover:not(:disabled) {
+        filter: brightness(1.06);
+      }
+      .btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .hint {
+        font-size: 12px;
+        color: var(--fg3);
+      }
 
-// ---- YAML：把 FLOW + state 序列化成行，每行带稳定 key，便于闪烁与逐行追加 ----
-const isPlain = (v) => v === null || typeof v !== 'object';
-const isRef = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v.ref === 'string' && Object.keys(v).length === 1;
-function yamlInline(v) {
-  if (Array.isArray(v)) return `[${v.map(yamlInline).join(', ')}]`;
-  if (v && typeof v === 'object') return `{ ${Object.entries(v).map(([k, x]) => `${k}: ${yamlInline(x)}`).join(', ')} }`;
-  return String(v);
-}
-function canInline(v) {
-  if (Array.isArray(v)) return v.every(isPlain);
-  if (v && typeof v === 'object') return isRef(v) || Object.values(v).every((x) => isPlain(x) || isRef(x));
-  return true;
-}
-function emitParams(params, indent, out) {
-  const pad = ' '.repeat(indent);
-  for (const [k, v] of Object.entries(params)) {
-    if (canInline(v)) out(`${pad}${k}: ${yamlInline(v)}`);
-    else if (Array.isArray(v)) {
-      out(`${pad}${k}:`);
-      v.forEach((item) => out(`${pad}  - ${yamlInline(item)}`));
-    } else {
-      out(`${pad}${k}:`);
-      emitParams(v, indent + 2, out);
-    }
-  }
-}
+      /* ---------- 结束卡片 ---------- */
+      .finish {
+        background: var(--accent-bg);
+        border: 1px solid var(--accent);
+        border-radius: var(--radius);
+        padding: 10px 16px;
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        flex-wrap: wrap;
+        animation: appear 0.4s ease-out;
+      }
+      .finish[hidden] {
+        display: none;
+      }
+      .finish .k {
+        font-weight: 700;
+        color: var(--accent);
+      }
+      .finish .v {
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--fg);
+      }
 
-function yamlLines() {
-  const lines = [];
-  let n = 0;
-  const flowLine = (text, extra) => lines.push({ text, key: `flow:${n++}`, gen: false, ...extra });
-  flowLine(`schema: ${FLOW.schema}   # 当前版本未生效`);
-  flowLine(`name: ${FLOW.name}`);
-  flowLine(`branch: ${FLOW.branch}`);
-  flowLine(`status: ${state.flowStatus}`, { status: state.flowStatus });
-  flowLine(`projects: [${FLOW.projects.join(', ')}]`);
-  flowLine('nodes:');
-  let firstGen = true;
-  FLOW.nodes.forEach((node, ni) => {
-    const gen = !!node.generated;
-    let k = 0;
-    const p = (text, extra) => lines.push({ text, key: `node:${node.node}:${k++}`, gen, node: node.node, ...extra });
-    if (ni > 0) p('');
-    if (gen && firstGen) {
-      p('  # ---- 以下由 specs.draw-flow 生成 ----', { comment: true });
-      p('');
-      firstGen = false;
-    }
-    p(`  - node: ${node.node}`);
-    p('    tasks:');
-    for (const task of node.tasks) {
-      const ts = state.tasks[task.id];
-      p(`      - task: ${task.task}`);
-      p(`        agent: ${task.agent}`);
-      if (task.background) p('        background: true');
-      p(`        status: ${ts.status}`, { status: ts.status, task: task.id });
-      if (task.confirm) p('        confirm: true');
-      if (task.skills && task.skills.length) {
-        p('        skills:');
-        for (const s of task.skills) {
-          p(`          - skill: ${s.skill}`);
-          if (s.params) {
-            p('            params:');
-            emitParams(s.params, 14, (t) => p(t));
+      /* ---------- 主区域：泳道 + YAML ---------- */
+      .main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 320px;
+        gap: 12px;
+        align-items: stretch;
+      }
+      @media (max-width: 1000px) {
+        .main {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+      }
+      .panel > header {
+        font-size: 12px;
+        color: var(--fg2);
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .panel > header .mono {
+        color: var(--fg);
+        font-weight: 500;
+      }
+
+      /* 泳道：节点带 + 两条泳道共用一张网格，列对齐 */
+      .board {
+        padding: 12px;
+        display: grid;
+        grid-template-columns: 26px repeat(9, minmax(0, 1fr));
+        gap: 6px;
+        align-content: start;
+      }
+      .board .corner {
+      }
+      .band {
+        border: 1.5px solid var(--line);
+        border-radius: 8px;
+        padding: 6px 6px;
+        min-height: 46px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        transition:
+          background 0.25s,
+          border-color 0.25s,
+          color 0.25s;
+        overflow-wrap: anywhere;
+      }
+      .band .nm {
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+      .band .st {
+        font-size: 10px;
+        color: var(--fg3);
+        line-height: 1.2;
+        display: flex;
+        align-items: center;
+        gap: 3px;
+      }
+      .band.pending {
+        border-style: dashed;
+        border-color: var(--line);
+        color: var(--fg3);
+        background: transparent;
+        align-items: center;
+      }
+      .band.pending .nm {
+        display: none;
+      }
+      .band.pending .st {
+        color: var(--fg3);
+      }
+      .band.current {
+        background: var(--accent-bg);
+        border-color: var(--accent);
+      }
+      .band.current .nm {
+        color: var(--accent);
+      }
+      .band.current .st {
+        color: var(--accent);
+      }
+      .band.done {
+        border-color: var(--fg);
+      }
+      .band.done .st {
+        color: var(--fg);
+      }
+      .lane-label {
+        writing-mode: vertical-rl;
+        font-size: 10.5px;
+        color: var(--fg3);
+        letter-spacing: 0.06em;
+        display: flex;
+        justify-content: center;
+        padding-top: 10px;
+        white-space: nowrap;
+      }
+      .lane-label b {
+        color: var(--fg2);
+        font-weight: 500;
+      }
+      .cell {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-height: 56px;
+        border-top: 1px dashed var(--line);
+        padding-top: 8px;
+      }
+
+      /* 任务卡片 */
+      .card {
+        position: relative;
+        border: 2px solid var(--line);
+        border-radius: 8px;
+        padding: 5px 6px 6px;
+        background: var(--panel);
+        font-size: 10.5px;
+        line-height: 1.35;
+        transition:
+          border-color 0.25s,
+          background 0.25s,
+          color 0.25s,
+          opacity 0.25s;
+        overflow-wrap: anywhere;
+        animation: appear 0.35s ease-out;
+      }
+      .card[hidden] {
+        display: none;
+      }
+      .card .t {
+        font-family: var(--mono);
+        font-weight: 600;
+        font-size: 11px;
+        color: var(--fg);
+      }
+      .card .a {
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--fg3);
+      }
+      .card .s {
+        margin-top: 4px;
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--fg2);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .card .s .ic {
+        display: none;
+      }
+      .card .w {
+        font-size: 10px;
+        color: var(--fg2);
+        display: none;
+        margin-top: 2px;
+        overflow-wrap: normal;
+        word-break: keep-all;
+      }
+      .card .w svg {
+        vertical-align: -1px;
+        margin-right: 3px;
+      }
+      .card .w .tx {
+        font-family: var(--mono);
+      }
+      .card .n {
+        margin-top: 3px;
+        font-size: 10px;
+        color: var(--fg2);
+        display: none;
+      }
+      .card .n:not(:empty) {
+        display: block;
+      }
+
+      .card.s-todo .t {
+        color: var(--fg3);
+      }
+      .card.s-todo .s {
+        color: var(--fg3);
+      }
+
+      .card.s-waiting {
+        border-style: dashed;
+        border-color: var(--fg3);
+      }
+      .card.s-waiting .w {
+        display: block;
+      }
+
+      .card.s-doing {
+        border-color: transparent;
+        background-image: linear-gradient(var(--panel), var(--panel)), linear-gradient(90deg, var(--grad-a) 0%, var(--accent) 50%, var(--grad-a) 100%);
+        background-origin: border-box;
+        background-clip: padding-box, border-box;
+        background-size:
+          100% 100%,
+          300% 100%;
+        background-position:
+          0 0,
+          0% 0;
+        animation:
+          appear 0.35s ease-out,
+          flow 4s linear infinite;
+      }
+      .card.s-doing .s {
+        color: var(--accent);
+        font-weight: 500;
+      }
+
+      .card.s-confirming {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .card.s-confirming .t,
+      .card.s-confirming .a,
+      .card.s-confirming .s,
+      .card.s-confirming .n {
+        color: #fff;
+      }
+      .card.s-confirming .a {
+        opacity: 0.85;
+      }
+
+      .card.s-done {
+        border-color: var(--fg);
+      }
+      .card.s-done .s {
+        color: var(--fg);
+      }
+      .card.s-done .s .ic,
+      .card.s-failed .s .ic {
+        display: inline-flex;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--fg);
+        color: #fff;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+      }
+      .card.s-failed {
+        border-color: var(--fg2);
+      }
+      .card.s-failed .s {
+        color: var(--fg2);
+      }
+      .card.s-failed .s .ic {
+        background: var(--fg2);
+      }
+
+      @keyframes flow {
+        from {
+          background-position:
+            0 0,
+            0% 0;
+        }
+        to {
+          background-position:
+            0 0,
+            150% 0;
+        }
+      }
+      @keyframes appear {
+        from {
+          opacity: 0;
+          transform: translateY(3px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes flash {
+        0% {
+          background: var(--accent-bg);
+          color: var(--accent);
+        }
+        60% {
+          background: var(--accent-bg);
+          color: var(--accent);
+        }
+        100% {
+          background: transparent;
+        }
+      }
+
+      /* YAML 面板 */
+      .yaml {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .yaml-body {
+        position: relative;
+        overflow: auto;
+        font: 11px/1.6 var(--mono);
+        padding: 8px 0;
+        max-height: 560px;
+        flex: 1;
+      }
+      @media (max-width: 1000px) {
+        .yaml-body {
+          max-height: 360px;
+        }
+      }
+      .yl {
+        white-space: pre;
+        min-height: 1.6em;
+        padding: 0 12px;
+        color: var(--fg2);
+        border-radius: 3px;
+      }
+      .yl.flash {
+        animation: flash 1.6s ease-out;
+      }
+      .yl.appear {
+        animation: appear 0.3s ease-out;
+      }
+      .yl .v {
+        font-weight: 600;
+      }
+      .yl .v-todo {
+        color: var(--fg3);
+      }
+      .yl .v-waiting {
+        color: var(--fg2);
+      }
+      .yl .v-doing {
+        color: var(--accent);
+      }
+      .yl .v-confirming {
+        color: var(--accent);
+        background: var(--accent-bg);
+        border-radius: 3px;
+        padding: 0 3px;
+      }
+      .yl .v-done {
+        color: var(--fg);
+      }
+      .yl .v-failed {
+        color: var(--fg2);
+      }
+      .yl .v-active {
+        color: var(--fg);
+      }
+      .yl .v-finished {
+        color: var(--accent);
+      }
+      .yl.c {
+        color: var(--fg3);
+      }
+
+      /* ---------- 日志 ---------- */
+      .log ol {
+        list-style: none;
+        margin: 0;
+        padding: 6px 0;
+        max-height: 170px;
+        overflow: auto;
+      }
+      .log ol:empty::before {
+        content: '点「下一步」开始。';
+        display: block;
+        padding: 4px 12px;
+        color: var(--fg3);
+        font-size: 12.5px;
+      }
+      .log li {
+        display: flex;
+        gap: 10px;
+        padding: 3px 12px;
+        font-size: 12.5px;
+        animation: appear 0.3s ease-out;
+      }
+      .log li .no {
+        font-family: var(--mono);
+        color: var(--fg3);
+        flex: none;
+        width: 2.2em;
+      }
+      .log li:first-child .no {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .log li:first-child {
+        color: var(--fg);
+      }
+      .log li:not(:first-child) {
+        color: var(--fg2);
+      }
+
+      /* ---------- 卡口对话框 ---------- */
+      .modal {
+        position: fixed;
+        inset: 0;
+        background: rgba(31, 58, 51, 0.38);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        z-index: 10;
+      }
+      .modal[hidden] {
+        display: none;
+      }
+      .dialog {
+        width: min(480px, 100%);
+        background: var(--panel);
+        border-radius: 12px;
+        box-shadow: 0 18px 50px rgba(31, 58, 51, 0.25);
+        padding: 16px 18px 14px;
+        animation: appear 0.22s ease-out;
+        outline: none;
+      }
+      .dialog .ttl {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--accent);
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      .dialog .q {
+        font-size: 16px;
+        font-weight: 700;
+        margin: 4px 0 2px;
+      }
+      .dialog .d {
+        font-size: 12.5px;
+        color: var(--fg2);
+        margin-bottom: 12px;
+      }
+      .opts {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .opt {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-align: left;
+        width: 100%;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 10px;
+        cursor: pointer;
+        transition:
+          border-color 0.12s,
+          background 0.12s;
+      }
+      .opt:hover {
+        border-color: var(--fg3);
+      }
+      .opt:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .opt .r {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 1.5px solid var(--line);
+        flex: none;
+        position: relative;
+      }
+      .opt .k {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg3);
+        flex: none;
+        width: 1.2em;
+      }
+      .opt[aria-checked='true'] {
+        border-color: var(--accent);
+        background: var(--accent-bg);
+      }
+      .opt[aria-checked='true'] .r {
+        border-color: var(--accent);
+      }
+      .opt[aria-checked='true'] .r::after {
+        content: '';
+        position: absolute;
+        inset: 3px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+      .dialog .foot {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 14px;
+      }
+      .dialog .foot .hint {
+        flex: 1;
+      }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 28px;
+        transform: translateX(-50%);
+        background: var(--fg);
+        color: #fff;
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-size: 13px;
+        z-index: 20;
+        box-shadow: 0 8px 24px rgba(31, 58, 51, 0.25);
+        animation: appear 0.2s ease-out;
+      }
+      .toast[hidden] {
+        display: none;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .card.s-doing {
+          animation: none;
+        }
+        .card,
+        .yl,
+        .log li,
+        .dialog,
+        .finish,
+        .toast {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body data-step="0" data-flow-status="active" data-dialog="">
+    <div class="page" id="page">
+      <header class="topbar">
+        <h1>默认流程演示</h1>
+        <span class="step">第 <b id="step-no">0</b> / <span id="step-total">21</span> 步<span id="step-tail"></span></span>
+        <div class="actions">
+          <button class="btn primary" id="next" type="button">下一步 →</button>
+          <button class="btn" id="reset" type="button">重置</button>
+          <span class="hint">空格或 → 也能下一步</span>
+        </div>
+      </header>
+
+      <div class="finish" id="finish" hidden>
+        <span class="k">流程结束</span>
+        <span class="v" id="finish-text"></span>
+      </div>
+
+      <div class="main">
+        <section class="panel" aria-label="泳道">
+          <header>
+            节点与泳道 <span class="hint">· 前台按顺序走，后台到节点即启动，<span class="mono">ref</span> 的目标没完成就 waiting</span>
+          </header>
+          <div class="board" id="board"></div>
+        </section>
+        <aside class="panel yaml" aria-label="flow.yaml">
+          <header><span class="mono">coding-flow/&lt;需求名&gt;/flow.yaml</span></header>
+          <div class="yaml-body" id="yaml-body"></div>
+        </aside>
+      </div>
+
+      <footer class="panel log" aria-label="事件日志">
+        <header>事件日志 <span class="hint">· 最新一条在上</span></header>
+        <ol id="log" aria-live="polite"></ol>
+      </footer>
+    </div>
+
+    <div class="modal" id="modal" hidden>
+      <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title" tabindex="-1">
+        <div class="ttl" id="dlg-title"></div>
+        <div class="q" id="dlg-q"></div>
+        <div class="d" id="dlg-d"></div>
+        <div class="opts" id="dlg-opts" role="radiogroup"></div>
+        <div class="foot">
+          <span class="hint">↑↓ 或数字键选择，Enter 确认</span>
+          <button class="btn primary" id="dlg-ok" type="button" disabled>确认</button>
+        </div>
+      </div>
+    </div>
+    <div class="toast" id="toast" hidden></div>
+
+    <script>
+      'use strict'
+
+      /* =====================================================================
+       * 1. 数据：流程定义（与 docs/flow-schema.md「默认流程」一致：前后端 + 有 UI 稿）
+       * ===================================================================== */
+      const ref = (path) => ({ ref: path })
+
+      const FLOW = {
+        schema: 1,
+        name: '<需求名>',
+        branch: 'feat/<需求名>',
+        status: 'active',
+        projects: ['frontend', 'backend'],
+        nodes: [
+          {
+            node: 'clarify',
+            tasks: [{ task: 'discuss', agent: 'tech-leader', confirm: true, skills: [{ skill: 'deep-discuss', params: { scene: 'requirement' } }] }],
+          },
+          {
+            node: 'specs',
+            tasks: [
+              {
+                task: 'write-prd',
+                agent: 'pd-assistant',
+                background: true,
+                skills: [{ skill: 'write-file', params: { template: 'requirement', content: ref('clarify.discuss') } }],
+              },
+              {
+                task: 'discuss',
+                agent: 'tech-leader',
+                confirm: true,
+                skills: [{ skill: 'deep-discuss', params: { scene: ['tech', 'ui', 'test'], requirement: ref('clarify.discuss') } }],
+              },
+              { task: 'draw-flow', agent: 'tech-leader', confirm: true, skills: [{ skill: 'draw-flow', params: { specs: ref('specs.discuss') } }] },
+            ],
+          },
+          // ---- 以下节点由 specs.draw-flow 生成 ----
+          {
+            node: 'docs',
+            generated: true,
+            tasks: [
+              {
+                task: 'spec-ui',
+                agent: 'ui',
+                background: true,
+                skills: [{ skill: 'write-file', params: { template: 'spec-ui', content: ref('specs.discuss') } }],
+              },
+              {
+                task: 'spec-tech',
+                agent: 'engineer',
+                background: true,
+                skills: [{ skill: 'write-file', params: { template: 'spec-tech', content: ref('specs.discuss') } }],
+              },
+              {
+                task: 'spec-test',
+                agent: 'tester',
+                background: true,
+                skills: [{ skill: 'write-file', params: { template: 'spec-test', content: ref('specs.discuss') } }],
+              },
+              { task: 'design-ui', agent: 'ui', background: true, skills: [{ skill: 'design-ui', params: { spec: ref('specs.discuss') } }] },
+            ],
+          },
+          {
+            node: 'develop',
+            generated: true,
+            tasks: [
+              {
+                task: 'frontend',
+                agent: 'engineer',
+                background: true,
+                skills: [{ skill: 'implement', params: { project: 'frontend', design: ref('specs.discuss'), mockup: ref('docs.design-ui') } }],
+              },
+              {
+                task: 'backend',
+                agent: 'engineer',
+                background: true,
+                skills: [{ skill: 'implement', params: { project: 'backend', design: ref('specs.discuss') } }],
+              },
+            ],
+          },
+          {
+            node: 'integrate',
+            generated: true,
+            tasks: [
+              {
+                task: 'joint',
+                agent: 'engineer',
+                background: true,
+                skills: [
+                  {
+                    skill: 'implement',
+                    params: {
+                      project: 'fullstack',
+                      scope: 'integration',
+                      spec: ref('docs.spec-tech'),
+                      frontend: ref('develop.frontend'),
+                      backend: ref('develop.backend'),
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            node: 'prepare-review',
+            generated: true,
+            tasks: [
+              {
+                task: 'discuss',
+                agent: 'tech-leader',
+                confirm: true,
+                skills: [{ skill: 'deep-discuss', params: { scene: 'review-criteria', spec: ref('docs.spec-tech') } }],
+              },
+            ],
+          },
+          {
+            node: 'test',
+            generated: true,
+            tasks: [
+              // 演示里 max_rounds 取 3，好让第 17 步在第 3 轮触发轮次卡口；流程文档里默认是 5
+              {
+                task: 'test-fix',
+                agent: 'tech-leader',
+                skills: [{ skill: 'test-fix-loop', params: { cases: ref('docs.spec-test'), build: ref('integrate.joint'), max_rounds: 3 } }],
+              },
+            ],
+          },
+          {
+            node: 'review',
+            generated: true,
+            tasks: [
+              {
+                task: 'review-code-test',
+                agent: 'tech-leader',
+                skills: [
+                  {
+                    skill: 'review-code-test-loop',
+                    params: {
+                      criteria: ref('prepare-review.discuss'),
+                      spec: ref('docs.spec-tech'),
+                      cases: ref('docs.spec-test'),
+                      build: ref('test.test-fix'),
+                      max_rounds: 5,
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            node: 'deliver',
+            generated: true,
+            tasks: [
+              {
+                task: 'summary',
+                agent: 'tech-leader',
+                confirm: true,
+                skills: [
+                  {
+                    skill: 'write-file',
+                    params: {
+                      template: 'summary',
+                      content: [ref('clarify.discuss'), ref('specs.discuss'), ref('test.test-fix'), ref('review.review-code-test')],
+                    },
+                  },
+                ],
+              },
+              {
+                task: 'commit',
+                agent: 'tech-leader',
+                skills: [
+                  {
+                    skill: 'flow-commit',
+                    params: {
+                      files: [
+                        ref('develop.frontend'),
+                        ref('develop.backend'),
+                        ref('integrate.joint'),
+                        ref('test.test-fix'),
+                        ref('review.review-code-test'),
+                        ref('specs.write-prd'),
+                        ref('docs.spec-ui'),
+                        ref('docs.spec-tech'),
+                        ref('docs.spec-test'),
+                        ref('deliver.summary'),
+                      ],
+                      message: '<提交信息>',
+                    },
+                  },
+                ],
+              },
+              { task: 'push', agent: 'tech-leader' },
+            ],
+          },
+        ],
+      }
+
+      // 从 params 里收集 { ref } —— refs 就是这条任务的等待目标
+      function collectRefs(value, out = []) {
+        if (Array.isArray(value)) value.forEach((v) => collectRefs(v, out))
+        else if (value && typeof value === 'object') {
+          if (typeof value.ref === 'string' && Object.keys(value).length === 1) out.push(value.ref)
+          else Object.values(value).forEach((v) => collectRefs(v, out))
+        }
+        return out
+      }
+
+      // 展平任务：补 id、refs、template，方便查表
+      const TASKS = []
+      for (const node of FLOW.nodes) {
+        for (const task of node.tasks) {
+          task.id = `${node.node}.${task.task}`
+          task.node = node.node
+          task.refs = collectRefs(task.skills || [])
+          const tpl = (task.skills || []).find((s) => s.params && s.params.template)
+          task.template = tpl ? tpl.params.template : undefined
+          TASKS.push(task)
+        }
+      }
+      const TASK_BY_ID = Object.fromEntries(TASKS.map((t) => [t.id, t]))
+
+      /* =====================================================================
+       * 2. 分镜：每点一次「下一步」走一步
+       *    step = { node?: 当前节点, acts: [...], gate?: 卡口 }
+       *    act  = { task, status?, wait?, note?, log? }   改一条任务（wait 是等待目标文字，note 是卡片上的轮次说明）
+       *         | { flow: 'finished', log? }               改流程状态
+       *         | { action: 'draw-flow' | 'finish', log? } 特殊动作
+       *         | { log }                                   只写日志
+       *    gate = { kind: 'fixed' | 'round', n?, task, question, desc, options, after: [act...] }
+       *           options[0] 是确认；其他选项演示里不实现分支，提示后仍按确认继续
+       * ===================================================================== */
+      const ACT_DELAY = 260 // 同一步里相邻状态变化的间隔（毫秒），让人看得到先后
+      const LINE_DELAY = 24 // draw-flow 逐行追加 YAML 的间隔（毫秒）
+
+      const REDO_OPTIONS = ['确认', '带反馈重做', '走变更']
+
+      const STORY = [
+        // 1
+        { node: 'clarify', acts: [{ task: 'clarify.discuss', status: 'doing', log: 'tech-leader 开始聊需求' }] },
+        // 2
+        {
+          acts: [{ task: 'clarify.discuss', status: 'confirming', log: '需求聊出结论，停在卡口 1 等用户确认' }],
+          gate: {
+            kind: 'fixed',
+            n: 1,
+            task: 'clarify.discuss',
+            question: '需求结论对吗？',
+            desc: 'tech-leader 把需求结论整理好了，往下走之前要你拍板。',
+            options: REDO_OPTIONS,
+            after: [{ task: 'clarify.discuss', status: 'done', log: '用户确认，clarify 完成' }],
+          },
+        },
+        // 3
+        {
+          node: 'specs',
+          acts: [
+            { task: 'specs.write-prd', status: 'doing', log: '进 specs：派 pd-assistant 到后台写需求文档' },
+            { task: 'specs.discuss', status: 'doing', log: 'tech-leader 不等它，自己开始聊方案' },
+          ],
+        },
+        // 4
+        {
+          acts: [{ task: 'specs.discuss', status: 'confirming', log: '技术 / UI / 测试三份方案聊完，停在卡口 2' }],
+          gate: {
+            kind: 'fixed',
+            n: 2,
+            task: 'specs.discuss',
+            question: '三份方案结论对吗？',
+            desc: '技术方案、UI 方案、测试方案的结论都在这里，确认了才编排。',
+            options: REDO_OPTIONS,
+            after: [{ task: 'specs.discuss', status: 'done', log: '用户确认，方案结论定了' }],
+          },
+        },
+        // 5
+        {
+          acts: [
+            { task: 'specs.draw-flow', status: 'doing', log: 'draw-flow 开始编排，往 flow.yaml 里追加节点' },
+            { action: 'draw-flow', log: 'docs、develop、integrate、prepare-review、test、review、deliver 七个节点写进来了，任务全是 todo' },
+            { task: 'specs.draw-flow', status: 'confirming', log: '编排完成，停在卡口 3' },
+          ],
+          gate: {
+            kind: 'fixed',
+            n: 3,
+            task: 'specs.draw-flow',
+            question: '编排好了，开始执行？',
+            desc: '七个节点、十三条任务已经写进 flow.yaml，确认后就按它跑。',
+            options: REDO_OPTIONS,
+            after: [{ task: 'specs.draw-flow', status: 'done', log: '用户确认，流程开始执行' }],
+          },
+        },
+        // 6
+        {
+          node: 'docs',
+          acts: [
+            { task: 'docs.spec-ui', status: 'doing' },
+            { task: 'docs.spec-tech', status: 'doing' },
+            { task: 'docs.spec-test', status: 'doing' },
+            { task: 'docs.design-ui', status: 'doing', log: '进 docs：四个后台实例并行，分别写 UI / 技术 / 测试方案和出设计稿' },
+            { task: 'specs.write-prd', status: 'done', log: '后台的 write-prd 写完了' },
+          ],
+        },
+        // 7
+        {
+          node: 'develop',
+          acts: [
+            { task: 'develop.frontend', status: 'doing' },
+            { task: 'develop.backend', status: 'doing', log: '进 develop：前后端两个 engineer 实例开始实现' },
+            { task: 'develop.frontend', status: 'waiting', wait: 'docs.design-ui', log: '前端做到视觉部分，设计稿没到，等' },
+          ],
+        },
+        // 8
+        {
+          node: 'integrate',
+          acts: [{ task: 'integrate.joint', status: 'waiting', wait: 'develop.frontend、develop.backend', log: '联调派出，在后台等两个实现' }],
+        },
+        // 9
+        {
+          node: 'prepare-review',
+          acts: [{ task: 'prepare-review.discuss', status: 'waiting', wait: 'docs.spec-tech', log: 'tech-leader 要聊 CR 侧重点，引的技术方案还没写完，等' }],
+        },
+        // 10
+        {
+          acts: [
+            { task: 'docs.spec-tech', status: 'done', log: '技术方案写完了' },
+            { task: 'prepare-review.discuss', status: 'doing', log: '结果送到，tech-leader 开始聊 CR 侧重点' },
+            { task: 'docs.spec-ui', status: 'done' },
+            { task: 'docs.spec-test', status: 'done', log: 'UI 方案、测试方案也写完了' },
+          ],
+        },
+        // 11
+        {
+          acts: [
+            { task: 'docs.design-ui', status: 'done', log: '设计稿到了' },
+            { task: 'develop.frontend', status: 'doing', log: '前端收到设计稿，继续' },
+          ],
+        },
+        // 12
+        {
+          acts: [{ task: 'prepare-review.discuss', status: 'confirming', log: 'CR 侧重点聊完，停在卡口 4' }],
+          gate: {
+            kind: 'fixed',
+            n: 4,
+            task: 'prepare-review.discuss',
+            question: 'CR 侧重点对吗？',
+            desc: '这些侧重点会作为 review 阶段的审查标准。',
+            options: REDO_OPTIONS,
+            after: [{ task: 'prepare-review.discuss', status: 'done', log: '用户确认，CR 侧重点定了' }],
+          },
+        },
+        // 13
+        {
+          acts: [
+            { task: 'develop.backend', status: 'done' },
+            { task: 'develop.frontend', status: 'done', log: '两个实现完成' },
+            { task: 'integrate.joint', status: 'doing', log: '联调收到两个结果，开始' },
+          ],
+        },
+        // 14
+        { node: 'test', acts: [{ task: 'test.test-fix', status: 'waiting', wait: 'integrate.joint', log: '进 test：test-fix 引联调结果，还没完，等' }] },
+        // 15
+        {
+          acts: [
+            { task: 'integrate.joint', status: 'done', log: '联调完成' },
+            {
+              task: 'test.test-fix',
+              status: 'doing',
+              note: '第 1 轮：tester 测 → 3 个问题 → engineer 修',
+              log: 'test-fix 开跑，第 1 轮：tester 测出 3 个问题，engineer 修',
+            },
+          ],
+        },
+        // 16
+        { acts: [{ task: 'test.test-fix', note: '第 2 轮：1 个问题 → 修', log: '第 2 轮：还有 1 个问题，再修' }] },
+        // 17
+        {
+          acts: [{ task: 'test.test-fix', status: 'confirming', note: '第 3 轮：1 个问题', log: '第 3 轮：仍有 1 个问题，到 max_rounds: 3，停下问' }],
+          gate: {
+            kind: 'round',
+            task: 'test.test-fix',
+            question: '测试修复 3 轮仍有问题，怎么办？',
+            desc: 'test-fix-loop 到了 max_rounds，不自己决定，停下来问你。',
+            options: ['再跑 2 轮', '停下标 failed', '走变更'],
+            after: [
+              { task: 'test.test-fix', status: 'doing', note: '第 4 轮：通过', log: '用户选再跑，第 4 轮：通过' },
+              { task: 'test.test-fix', status: 'done', log: 'test-fix 完成' },
+            ],
+          },
+        },
+        // 18
+        {
+          node: 'review',
+          acts: [
+            {
+              task: 'review.review-code-test',
+              status: 'doing',
+              note: '第 1 轮：reviewer 2 条意见 → 修 → 回归',
+              log: '进 review：第 1 轮 reviewer 提 2 条意见，修完回归',
+            },
+          ],
+        },
+        // 19
+        { acts: [{ task: 'review.review-code-test', status: 'done', note: '第 2 轮：无意见', log: '第 2 轮：无意见，review 完成' }] },
+        // 20
+        {
+          node: 'deliver',
+          acts: [
+            { task: 'deliver.summary', status: 'doing', log: '进 deliver：tech-leader 写改动总结' },
+            { task: 'deliver.summary', status: 'confirming', log: '总结写完，停在卡口 5' },
+          ],
+          gate: {
+            kind: 'fixed',
+            n: 5,
+            task: 'deliver.summary',
+            question: '改动总结看过了，提交并推送？',
+            desc: '这一次确认同时覆盖 commit 和 push。',
+            options: REDO_OPTIONS,
+            after: [{ task: 'deliver.summary', status: 'done', log: '用户确认，开始提交' }],
+          },
+        },
+        // 21
+        {
+          node: null,
+          acts: [
+            { task: 'deliver.commit', status: 'doing' },
+            { task: 'deliver.commit', status: 'done', log: 'commit 完成' },
+            { task: 'deliver.push', status: 'doing' },
+            { task: 'deliver.push', status: 'done', log: 'push 完成' },
+            { flow: 'finished', log: 'flow status → finished，流程结束' },
+            { action: 'finish' },
+          ],
+        },
+      ]
+
+      /* =====================================================================
+       * 3. 渲染：泳道、YAML 面板、日志、对话框
+       * ===================================================================== */
+      const els = {
+        page: document.getElementById('page'),
+        board: document.getElementById('board'),
+        yamlBody: document.getElementById('yaml-body'),
+        log: document.getElementById('log'),
+        next: document.getElementById('next'),
+        reset: document.getElementById('reset'),
+        stepNo: document.getElementById('step-no'),
+        stepTotal: document.getElementById('step-total'),
+        stepTail: document.getElementById('step-tail'),
+        finish: document.getElementById('finish'),
+        finishText: document.getElementById('finish-text'),
+        modal: document.getElementById('modal'),
+        dialog: document.getElementById('dialog'),
+        dlgTitle: document.getElementById('dlg-title'),
+        dlgQ: document.getElementById('dlg-q'),
+        dlgD: document.getElementById('dlg-d'),
+        dlgOpts: document.getElementById('dlg-opts'),
+        dlgOk: document.getElementById('dlg-ok'),
+        toast: document.getElementById('toast'),
+      }
+
+      const ICON = {
+        check:
+          '<svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.5l2.5 2.5 4.5-5"/></svg>',
+        cross:
+          '<svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg>',
+        hourglass:
+          '<svg width="9" height="11" viewBox="0 0 9 11" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M1 1h7M1 10h7M2 1v2l2.5 2.5L2 8v2M7 1v2L4.5 5.5 7 8v2"/></svg>',
+      }
+
+      const STATUS_TEXT = {
+        todo: 'todo',
+        waiting: 'waiting',
+        doing: 'doing',
+        confirming: 'confirming · 等确认',
+        done: 'done',
+        failed: 'failed',
+      }
+
+      // 运行态
+      let state
+      let runId = 0 // 重置时 +1，让还在跑的异步步骤退出
+      const cardEls = {} // task.id → 卡片元素
+      const bandEls = {} // node → 节点带元素
+      let yamlEls = new Map() // 行 key → { el, text }
+
+      function initState() {
+        state = {
+          step: 0,
+          flowStatus: 'active',
+          current: null,
+          tasks: Object.fromEntries(TASKS.map((t) => [t.id, { status: 'todo', wait: '', note: '' }])),
+          revealed: new Set(FLOW.nodes.filter((n) => !n.generated).map((n) => n.node)),
+          drawnLines: 0,
+          drawn: false,
+          peakBg: 0,
+          busy: false,
+          dialog: null,
+        }
+      }
+
+      const h = (tag, cls, html) => {
+        const el = document.createElement(tag)
+        if (cls) el.className = cls
+        if (html !== undefined) el.innerHTML = html
+        return el
+      }
+
+      // ---- 泳道：DOM 只建一次，之后按 state 改 class / 文本 ----
+      function buildBoard() {
+        els.board.replaceChildren()
+        els.board.append(h('div', 'corner'))
+        for (const node of FLOW.nodes) {
+          const el = h('div', 'band')
+          el.append(h('div', 'nm', node.node), h('div', 'st'))
+          bandEls[node.node] = el
+          els.board.append(el)
+        }
+        const lanes = [
+          { key: 'fg', label: '前台 · <b>tech-leader</b>', pick: (t) => !t.background },
+          { key: 'bg', label: '后台 · <b>角色实例</b>', pick: (t) => !!t.background },
+        ]
+        for (const lane of lanes) {
+          els.board.append(h('div', 'lane-label', lane.label))
+          for (const node of FLOW.nodes) {
+            const cell = h('div', 'cell')
+            for (const task of node.tasks.filter(lane.pick)) {
+              const card = h('div', 'card s-todo')
+              card.dataset.task = task.id
+              card.title = task.refs.length ? `refs: ${task.refs.join(', ')}` : '无 ref'
+              card.append(
+                h('div', 't', task.task),
+                h('div', 'a', task.agent),
+                h('div', 's', `<span class="ic"></span><span class="tx"></span>`),
+                h('div', 'w', `${ICON.hourglass}<span class="tx"></span>`),
+                h('div', 'n'),
+              )
+              cardEls[task.id] = card
+              cell.append(card)
+            }
+            els.board.append(cell)
           }
         }
       }
-    }
-  });
-  return lines;
-}
 
-function setLine(el, line) {
-  el.classList.toggle('c', !!line.comment);
-  if (line.status) {
-    const i = line.text.indexOf('status: ');
-    el.replaceChildren(
-      document.createTextNode(line.text.slice(0, i + 8)),
-      Object.assign(h('span', `v v-${line.status}`), { textContent: line.status }),
-    );
-  } else {
-    el.textContent = line.text;
-  }
-}
-
-function revealLine(el) {
-  const box = els.yamlBody;
-  const top = el.offsetTop;
-  const margin = 28;
-  if (top < box.scrollTop + margin) box.scrollTop = Math.max(0, top - margin);
-  else if (top + el.offsetHeight > box.scrollTop + box.clientHeight - margin) {
-    box.scrollTop = top + el.offsetHeight - box.clientHeight + margin;
-  }
-}
-
-function renderYaml() {
-  const all = yamlLines();
-  const genLines = all.filter((l) => l.gen);
-  const visible = all.filter((l) => !l.gen).concat(state.drawn ? genLines : genLines.slice(0, state.drawnLines));
-  const next = new Map();
-  const order = [];
-  let firstChanged = null;
-  let lastNew = null;
-  for (const line of visible) {
-    let rec = yamlEls.get(line.key);
-    if (rec) {
-      if (rec.text !== line.text) {
-        setLine(rec.el, line);
-        rec.text = line.text;
-        rec.el.classList.remove('flash', 'appear');
-        void rec.el.offsetWidth;   // 触发重排，让闪烁动画重新播放
-        rec.el.classList.add('flash');
-        if (!firstChanged) firstChanged = rec.el;
+      // 等待目标只在「.」「、」后换行，不把 task 名拆开
+      function setWaitText(el, wait) {
+        el.replaceChildren()
+        if (!wait) return
+        el.append('等 ')
+        wait.split(/(?<=[.、])/).forEach((part, i) => {
+          if (i > 0) el.append(document.createElement('wbr'))
+          el.append(part)
+        })
       }
-    } else {
-      const el = h('div', 'yl appear');
-      setLine(el, line);
-      rec = { el, text: line.text };
-      lastNew = el;
-    }
-    next.set(line.key, rec);
-    order.push(rec.el);
-  }
-  yamlEls = next;
-  els.yamlBody.replaceChildren(...order);
-  if (lastNew) revealLine(lastNew);
-  else if (firstChanged) revealLine(firstChanged);
-}
 
-// ---- 顶栏、结束卡片、日志 ----
-function renderTopbar() {
-  const finished = state.step >= STORY.length;
-  els.stepNo.textContent = state.step;
-  els.stepTotal.textContent = STORY.length;
-  els.stepTail.textContent = finished ? ' · 已结束' : '';
-  els.next.disabled = state.busy || !!state.dialog || finished;
-  document.body.dataset.step = String(state.step);
-  document.body.dataset.flowStatus = state.flowStatus;
-}
+      function renderBoard() {
+        for (const node of FLOW.nodes) {
+          const el = bandEls[node.node]
+          const revealed = state.revealed.has(node.node)
+          const done = revealed && node.tasks.every((t) => state.tasks[t.id].status === 'done')
+          el.classList.toggle('pending', !revealed)
+          el.classList.toggle('current', revealed && state.current === node.node)
+          el.classList.toggle('done', done)
+          const st = el.querySelector('.st')
+          const doneCount = node.tasks.filter((t) => state.tasks[t.id].status === 'done').length
+          if (!revealed) st.textContent = '待生成'
+          else if (done) st.innerHTML = `${ICON.check} 完成`
+          else if (state.current === node.node) st.textContent = '当前节点'
+          else st.textContent = `${doneCount}/${node.tasks.length} 完成`
+        }
+        for (const task of TASKS) {
+          const card = cardEls[task.id]
+          const ts = state.tasks[task.id]
+          card.hidden = !state.revealed.has(task.node)
+          card.className = `card s-${ts.status}`
+          card.querySelector('.s .tx').textContent = STATUS_TEXT[ts.status]
+          card.querySelector('.s .ic').innerHTML = ts.status === 'done' ? ICON.check : ts.status === 'failed' ? ICON.cross : ''
+          setWaitText(card.querySelector('.w .tx'), ts.status === 'waiting' ? ts.wait : '')
+          card.querySelector('.n').textContent = ts.note
+        }
+      }
 
-function finishStats() {
-  const fixed = TASKS.filter((t) => t.confirm).length;
-  const round = STORY.filter((s) => s.gate && s.gate.kind === 'round').length;
-  return `${FLOW.nodes.length} 个节点 · ${TASKS.length} 条任务 · ${fixed} 个固定卡口 + ${round} 个轮次卡口 · 后台并行峰值 ${state.peakBg} 个实例`;
-}
+      // ---- YAML：把 FLOW + state 序列化成行，每行带稳定 key，便于闪烁与逐行追加 ----
+      const isPlain = (v) => v === null || typeof v !== 'object'
+      const isRef = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v.ref === 'string' && Object.keys(v).length === 1
+      function yamlInline(v) {
+        if (Array.isArray(v)) return `[${v.map(yamlInline).join(', ')}]`
+        if (v && typeof v === 'object')
+          return `{ ${Object.entries(v)
+            .map(([k, x]) => `${k}: ${yamlInline(x)}`)
+            .join(', ')} }`
+        return String(v)
+      }
+      function canInline(v) {
+        if (Array.isArray(v)) return v.every(isPlain)
+        if (v && typeof v === 'object') return isRef(v) || Object.values(v).every((x) => isPlain(x) || isRef(x))
+        return true
+      }
+      function emitParams(params, indent, out) {
+        const pad = ' '.repeat(indent)
+        for (const [k, v] of Object.entries(params)) {
+          if (canInline(v)) out(`${pad}${k}: ${yamlInline(v)}`)
+          else if (Array.isArray(v)) {
+            out(`${pad}${k}:`)
+            v.forEach((item) => out(`${pad}  - ${yamlInline(item)}`))
+          } else {
+            out(`${pad}${k}:`)
+            emitParams(v, indent + 2, out)
+          }
+        }
+      }
 
-function render() {
-  renderBoard();
-  renderYaml();
-  renderTopbar();
-}
+      function yamlLines() {
+        const lines = []
+        let n = 0
+        const flowLine = (text, extra) => lines.push({ text, key: `flow:${n++}`, gen: false, ...extra })
+        flowLine(`schema: ${FLOW.schema}   # 当前版本未生效`)
+        flowLine(`name: ${FLOW.name}`)
+        flowLine(`branch: ${FLOW.branch}`)
+        flowLine(`status: ${state.flowStatus}`, { status: state.flowStatus })
+        flowLine(`projects: [${FLOW.projects.join(', ')}]`)
+        flowLine('nodes:')
+        let firstGen = true
+        FLOW.nodes.forEach((node, ni) => {
+          const gen = !!node.generated
+          let k = 0
+          const p = (text, extra) => lines.push({ text, key: `node:${node.node}:${k++}`, gen, node: node.node, ...extra })
+          if (ni > 0) p('')
+          if (gen && firstGen) {
+            p('  # ---- 以下由 specs.draw-flow 生成 ----', { comment: true })
+            p('')
+            firstGen = false
+          }
+          p(`  - node: ${node.node}`)
+          p('    tasks:')
+          for (const task of node.tasks) {
+            const ts = state.tasks[task.id]
+            p(`      - task: ${task.task}`)
+            p(`        agent: ${task.agent}`)
+            if (task.background) p('        background: true')
+            p(`        status: ${ts.status}`, { status: ts.status, task: task.id })
+            if (task.confirm) p('        confirm: true')
+            if (task.skills && task.skills.length) {
+              p('        skills:')
+              for (const s of task.skills) {
+                p(`          - skill: ${s.skill}`)
+                if (s.params) {
+                  p('            params:')
+                  emitParams(s.params, 14, (t) => p(t))
+                }
+              }
+            }
+          }
+        })
+        return lines
+      }
 
-function addLog(stepNo, text) {
-  const li = h('li');
-  li.append(Object.assign(h('span', 'no'), { textContent: String(stepNo).padStart(2, '0') }), Object.assign(h('span'), { textContent: text }));
-  els.log.prepend(li);
-  els.log.scrollTop = 0;
-}
+      function setLine(el, line) {
+        el.classList.toggle('c', !!line.comment)
+        if (line.status) {
+          const i = line.text.indexOf('status: ')
+          el.replaceChildren(document.createTextNode(line.text.slice(0, i + 8)), Object.assign(h('span', `v v-${line.status}`), { textContent: line.status }))
+        } else {
+          el.textContent = line.text
+        }
+      }
 
-let toastTimer = 0;
-function showToast(text) {
-  els.toast.textContent = text;
-  els.toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { els.toast.hidden = true; }, 1800);
-}
+      function revealLine(el) {
+        const box = els.yamlBody
+        const top = el.offsetTop
+        const margin = 28
+        if (top < box.scrollTop + margin) box.scrollTop = Math.max(0, top - margin)
+        else if (top + el.offsetHeight > box.scrollTop + box.clientHeight - margin) {
+          box.scrollTop = top + el.offsetHeight - box.clientHeight + margin
+        }
+      }
 
-// ---- 卡口对话框：挡住一切推进，用户选了才关 ----
-function openDialog(gate) {
-  return new Promise((resolve) => {
-    state.dialog = { gate, resolve, selected: -1 };
-    els.dlgTitle.textContent = gate.kind === 'round' ? `轮次卡口 · ${gate.task}` : `卡口 ${gate.n} · ${gate.task}`;
-    els.dlgQ.textContent = gate.question;
-    els.dlgD.textContent = gate.desc;
-    els.dlgOpts.replaceChildren(...gate.options.map((text, i) => {
-      const b = h('button', 'opt');
-      b.type = 'button';
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', 'false');
-      b.dataset.index = String(i);
-      b.append(h('span', 'r'), Object.assign(h('span', 'k'), { textContent: String(i + 1) }), Object.assign(h('span'), { textContent: text }));
-      b.addEventListener('click', () => selectOption(i));
-      return b;
-    }));
-    els.dlgOk.disabled = true;
-    els.modal.hidden = false;
-    els.page.inert = true;
-    document.body.dataset.dialog = 'open';
-    renderTopbar();
-    els.dialog.focus();
-  });
-}
+      function renderYaml() {
+        const all = yamlLines()
+        const genLines = all.filter((l) => l.gen)
+        const visible = all.filter((l) => !l.gen).concat(state.drawn ? genLines : genLines.slice(0, state.drawnLines))
+        const next = new Map()
+        const order = []
+        let firstChanged = null
+        let lastNew = null
+        for (const line of visible) {
+          let rec = yamlEls.get(line.key)
+          if (rec) {
+            if (rec.text !== line.text) {
+              setLine(rec.el, line)
+              rec.text = line.text
+              rec.el.classList.remove('flash', 'appear')
+              void rec.el.offsetWidth // 触发重排，让闪烁动画重新播放
+              rec.el.classList.add('flash')
+              if (!firstChanged) firstChanged = rec.el
+            }
+          } else {
+            const el = h('div', 'yl appear')
+            setLine(el, line)
+            rec = { el, text: line.text }
+            lastNew = el
+          }
+          next.set(line.key, rec)
+          order.push(rec.el)
+        }
+        yamlEls = next
+        els.yamlBody.replaceChildren(...order)
+        if (lastNew) revealLine(lastNew)
+        else if (firstChanged) revealLine(firstChanged)
+      }
 
-function selectOption(i) {
-  const d = state.dialog;
-  if (!d) return;
-  d.selected = i;
-  els.dlgOpts.querySelectorAll('.opt').forEach((b, j) => b.setAttribute('aria-checked', String(j === i)));
-  els.dlgOk.disabled = false;
-}
+      // ---- 顶栏、结束卡片、日志 ----
+      function renderTopbar() {
+        const finished = state.step >= STORY.length
+        els.stepNo.textContent = state.step
+        els.stepTotal.textContent = STORY.length
+        els.stepTail.textContent = finished ? ' · 已结束' : ''
+        els.next.disabled = state.busy || !!state.dialog || finished
+        document.body.dataset.step = String(state.step)
+        document.body.dataset.flowStatus = state.flowStatus
+      }
 
-function closeDialog(choice) {
-  const d = state.dialog;
-  if (!d) return;
-  state.dialog = null;
-  els.modal.hidden = true;
-  els.page.inert = false;
-  document.body.dataset.dialog = '';
-  renderTopbar();
-  d.resolve(choice);
-}
+      function finishStats() {
+        const fixed = TASKS.filter((t) => t.confirm).length
+        const round = STORY.filter((s) => s.gate && s.gate.kind === 'round').length
+        return `${FLOW.nodes.length} 个节点 · ${TASKS.length} 条任务 · ${fixed} 个固定卡口 + ${round} 个轮次卡口 · 后台并行峰值 ${state.peakBg} 个实例`
+      }
 
-function confirmDialog() {
-  const d = state.dialog;
-  if (!d || d.selected < 0) return;
-  closeDialog(d.gate.options[d.selected]);
-}
+      function render() {
+        renderBoard()
+        renderYaml()
+        renderTopbar()
+      }
 
-function dialogKeydown(e) {
-  const d = state.dialog;
-  const count = d.gate.options.length;
-  const inDialog = els.dialog.contains(e.target);
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault();
-    const i = d.selected < 0 ? (e.key === 'ArrowDown' ? 0 : count - 1) : (d.selected + (e.key === 'ArrowDown' ? 1 : -1) + count) % count;
-    selectOption(i);
-    els.dlgOpts.children[i].focus();
-  } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= count) {
-    e.preventDefault();
-    selectOption(Number(e.key) - 1);
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    const opt = inDialog && e.target.closest('.opt');
-    if (opt) selectOption(Number(opt.dataset.index));
-    confirmDialog();
-  } else if (e.key === 'Tab') {
-    const items = [...els.dlgOpts.children, els.dlgOk];
-    const i = items.indexOf(document.activeElement);
-    const nextI = i < 0 ? 0 : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
-    e.preventDefault();
-    items[nextI].focus();
-  } else if (e.key === 'Escape' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-    e.preventDefault();
-  } else if (e.key === ' ' && !(inDialog && e.target.tagName === 'BUTTON')) {
-    e.preventDefault();   // 空格只在焦点落在对话框按钮上时起作用（原生点击），其他地方不推进也不滚动
-  }
-}
+      function addLog(stepNo, text) {
+        const li = h('li')
+        li.append(Object.assign(h('span', 'no'), { textContent: String(stepNo).padStart(2, '0') }), Object.assign(h('span'), { textContent: text }))
+        els.log.prepend(li)
+        els.log.scrollTop = 0
+      }
 
-/* =====================================================================
- * 4. 控制：推进、重置、键盘
- * ===================================================================== */
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      let toastTimer = 0
+      function showToast(text) {
+        els.toast.textContent = text
+        els.toast.hidden = false
+        clearTimeout(toastTimer)
+        toastTimer = setTimeout(() => {
+          els.toast.hidden = true
+        }, 1800)
+      }
 
-function countBgDoing() {
-  return TASKS.filter((t) => t.background && state.tasks[t.id].status === 'doing').length;
-}
+      // ---- 卡口对话框：挡住一切推进，用户选了才关 ----
+      function openDialog(gate) {
+        return new Promise((resolve) => {
+          state.dialog = { gate, resolve, selected: -1 }
+          els.dlgTitle.textContent = gate.kind === 'round' ? `轮次卡口 · ${gate.task}` : `卡口 ${gate.n} · ${gate.task}`
+          els.dlgQ.textContent = gate.question
+          els.dlgD.textContent = gate.desc
+          els.dlgOpts.replaceChildren(
+            ...gate.options.map((text, i) => {
+              const b = h('button', 'opt')
+              b.type = 'button'
+              b.setAttribute('role', 'radio')
+              b.setAttribute('aria-checked', 'false')
+              b.dataset.index = String(i)
+              b.append(h('span', 'r'), Object.assign(h('span', 'k'), { textContent: String(i + 1) }), Object.assign(h('span'), { textContent: text }))
+              b.addEventListener('click', () => selectOption(i))
+              return b
+            }),
+          )
+          els.dlgOk.disabled = true
+          els.modal.hidden = false
+          els.page.inert = true
+          document.body.dataset.dialog = 'open'
+          renderTopbar()
+          els.dialog.focus()
+        })
+      }
 
-async function applyAct(act, stepNo, run) {
-  if (act.task) {
-    const ts = state.tasks[act.task];
-    if (!TASK_BY_ID[act.task]) throw new Error(`分镜引用了不存在的任务 ${act.task}`);
-    if (act.status) ts.status = act.status;
-    ts.wait = act.status === 'waiting' ? (act.wait || '') : (act.status ? '' : ts.wait);
-    if (act.note !== undefined) ts.note = act.note;
-    state.peakBg = Math.max(state.peakBg, countBgDoing());
-    render();
-  } else if (act.flow) {
-    state.flowStatus = act.flow;
-    render();
-  } else if (act.action === 'draw-flow') {
-    const genLines = yamlLines().filter((l) => l.gen);
-    for (let i = 1; i <= genLines.length; i++) {
-      state.drawnLines = i;
-      state.revealed.add(genLines[i - 1].node);
-      render();
-      await sleep(LINE_DELAY);
-      if (run !== runId) return;
-    }
-    state.drawn = true;
-    render();
-  } else if (act.action === 'finish') {
-    els.finishText.textContent = finishStats();
-    els.finish.hidden = false;
-  }
-  if (act.log) addLog(stepNo, act.log);
-}
+      function selectOption(i) {
+        const d = state.dialog
+        if (!d) return
+        d.selected = i
+        els.dlgOpts.querySelectorAll('.opt').forEach((b, j) => b.setAttribute('aria-checked', String(j === i)))
+        els.dlgOk.disabled = false
+      }
 
-async function runActs(acts, stepNo, run) {
-  for (let i = 0; i < acts.length; i++) {
-    await applyAct(acts[i], stepNo, run);
-    if (run !== runId) return false;
-    if (i < acts.length - 1) {
-      await sleep(ACT_DELAY);
-      if (run !== runId) return false;
-    }
-  }
-  return true;
-}
+      function closeDialog(choice) {
+        const d = state.dialog
+        if (!d) return
+        state.dialog = null
+        els.modal.hidden = true
+        els.page.inert = false
+        document.body.dataset.dialog = ''
+        renderTopbar()
+        d.resolve(choice)
+      }
 
-async function next() {
-  if (state.busy || state.dialog || state.step >= STORY.length) return;
-  const run = runId;
-  const stepNo = state.step + 1;
-  const step = STORY[state.step];
-  state.busy = true;
-  renderTopbar();
-  if (step.node !== undefined) state.current = step.node;
-  if (!(await runActs(step.acts, stepNo, run))) return;
-  if (step.gate) {
-    const choice = await openDialog(step.gate);
-    if (run !== runId) return;
-    if (choice !== step.gate.options[0]) {
-      showToast('演示里只走确认这条线');
-      addLog(stepNo, `选了「${choice}」，演示里只走确认这条线，按确认继续`);
-    }
-    if (!(await runActs(step.gate.after, stepNo, run))) return;
-  }
-  state.step = stepNo;
-  state.busy = false;
-  render();
-  els.next.focus();
-}
+      function confirmDialog() {
+        const d = state.dialog
+        if (!d || d.selected < 0) return
+        closeDialog(d.gate.options[d.selected])
+      }
 
-function reset() {
-  runId += 1;
-  if (state && state.dialog) closeDialog(null);
-  initState();
-  yamlEls = new Map();
-  els.yamlBody.replaceChildren();
-  els.log.replaceChildren();
-  els.finish.hidden = true;
-  els.toast.hidden = true;
-  buildBoard();
-  render();
-}
+      function dialogKeydown(e) {
+        const d = state.dialog
+        const count = d.gate.options.length
+        const inDialog = els.dialog.contains(e.target)
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault()
+          const i = d.selected < 0 ? (e.key === 'ArrowDown' ? 0 : count - 1) : (d.selected + (e.key === 'ArrowDown' ? 1 : -1) + count) % count
+          selectOption(i)
+          els.dlgOpts.children[i].focus()
+        } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= count) {
+          e.preventDefault()
+          selectOption(Number(e.key) - 1)
+        } else if (e.key === 'Enter') {
+          e.preventDefault()
+          const opt = inDialog && e.target.closest('.opt')
+          if (opt) selectOption(Number(opt.dataset.index))
+          confirmDialog()
+        } else if (e.key === 'Tab') {
+          const items = [...els.dlgOpts.children, els.dlgOk]
+          const i = items.indexOf(document.activeElement)
+          const nextI = i < 0 ? 0 : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length
+          e.preventDefault()
+          items[nextI].focus()
+        } else if (e.key === 'Escape' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault()
+        } else if (e.key === ' ' && !(inDialog && e.target.tagName === 'BUTTON')) {
+          e.preventDefault() // 空格只在焦点落在对话框按钮上时起作用（原生点击），其他地方不推进也不滚动
+        }
+      }
 
-els.next.addEventListener('click', next);
-els.reset.addEventListener('click', reset);
-els.dlgOk.addEventListener('click', confirmDialog);
+      /* =====================================================================
+       * 4. 控制：推进、重置、键盘
+       * ===================================================================== */
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-document.addEventListener('keydown', (e) => {
-  if (state.dialog) { dialogKeydown(e); return; }
-  if (e.key !== ' ' && e.key !== 'ArrowRight') return;
-  const t = e.target;
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  if (e.key === ' ' && t && t.tagName === 'BUTTON') return;   // 焦点在按钮上时，空格交给按钮自己的点击
-  e.preventDefault();
-  next();
-});
+      function countBgDoing() {
+        return TASKS.filter((t) => t.background && state.tasks[t.id].status === 'doing').length
+      }
 
-reset();
-</script>
-</body>
+      async function applyAct(act, stepNo, run) {
+        if (act.task) {
+          const ts = state.tasks[act.task]
+          if (!TASK_BY_ID[act.task]) throw new Error(`分镜引用了不存在的任务 ${act.task}`)
+          if (act.status) ts.status = act.status
+          ts.wait = act.status === 'waiting' ? act.wait || '' : act.status ? '' : ts.wait
+          if (act.note !== undefined) ts.note = act.note
+          state.peakBg = Math.max(state.peakBg, countBgDoing())
+          render()
+        } else if (act.flow) {
+          state.flowStatus = act.flow
+          render()
+        } else if (act.action === 'draw-flow') {
+          const genLines = yamlLines().filter((l) => l.gen)
+          for (let i = 1; i <= genLines.length; i++) {
+            state.drawnLines = i
+            state.revealed.add(genLines[i - 1].node)
+            render()
+            await sleep(LINE_DELAY)
+            if (run !== runId) return
+          }
+          state.drawn = true
+          render()
+        } else if (act.action === 'finish') {
+          els.finishText.textContent = finishStats()
+          els.finish.hidden = false
+        }
+        if (act.log) addLog(stepNo, act.log)
+      }
+
+      async function runActs(acts, stepNo, run) {
+        for (let i = 0; i < acts.length; i++) {
+          await applyAct(acts[i], stepNo, run)
+          if (run !== runId) return false
+          if (i < acts.length - 1) {
+            await sleep(ACT_DELAY)
+            if (run !== runId) return false
+          }
+        }
+        return true
+      }
+
+      async function next() {
+        if (state.busy || state.dialog || state.step >= STORY.length) return
+        const run = runId
+        const stepNo = state.step + 1
+        const step = STORY[state.step]
+        state.busy = true
+        renderTopbar()
+        if (step.node !== undefined) state.current = step.node
+        if (!(await runActs(step.acts, stepNo, run))) return
+        if (step.gate) {
+          const choice = await openDialog(step.gate)
+          if (run !== runId) return
+          if (choice !== step.gate.options[0]) {
+            showToast('演示里只走确认这条线')
+            addLog(stepNo, `选了「${choice}」，演示里只走确认这条线，按确认继续`)
+          }
+          if (!(await runActs(step.gate.after, stepNo, run))) return
+        }
+        state.step = stepNo
+        state.busy = false
+        render()
+        els.next.focus()
+      }
+
+      function reset() {
+        runId += 1
+        if (state && state.dialog) closeDialog(null)
+        initState()
+        yamlEls = new Map()
+        els.yamlBody.replaceChildren()
+        els.log.replaceChildren()
+        els.finish.hidden = true
+        els.toast.hidden = true
+        buildBoard()
+        render()
+      }
+
+      els.next.addEventListener('click', next)
+      els.reset.addEventListener('click', reset)
+      els.dlgOk.addEventListener('click', confirmDialog)
+
+      document.addEventListener('keydown', (e) => {
+        if (state.dialog) {
+          dialogKeydown(e)
+          return
+        }
+        if (e.key !== ' ' && e.key !== 'ArrowRight') return
+        const t = e.target
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+        if (e.key === ' ' && t && t.tagName === 'BUTTON') return // 焦点在按钮上时，空格交给按钮自己的点击
+        e.preventDefault()
+        next()
+      })
+
+      reset()
+    </script>
+  </body>
 </html>

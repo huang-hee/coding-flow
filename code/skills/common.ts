@@ -4,6 +4,7 @@
 
 import { dirname } from 'node:path'
 import { accessSync, existsSync, PathLike, readFileSync, writeFileSync, constants } from 'node:fs'
+import { IRuleItem } from '../types/common'
 import { ISkillResult } from '../types/skill'
 import { IBranchStateInfo } from '../types/operate-git'
 
@@ -114,14 +115,34 @@ export declare function isInterrupted(err: unknown): boolean
 export declare function getModelInfo(): string
 
 /**
- * 模型解析：将规则参数解析为规则列表：
- *     - 先调用resolveFileContent读取到规则内容：content
- *     - 解析规则内容得到要求列表，解析过程不能因为产生异常就把已经解析的规则丢失
- *     - 没有内容或者文件路径不对则当作规则列表为空
+ * 模型解析：得到本次要遵循的规则列表，每条标上来源；
+ * 由上下文里已加载的规则文件（全局、项目、路径加载）、传入的rules参数里的内容、content里带的要求中和这次执行相关的部分合并得到；和这次执行无关的不并入也不记录，不算无法判断；
+ * 存在冲突时按以下优先级覆盖，只返回生效的：rules参数内容>content里带的要求>路径加载规则>项目规则>全局规则
+ *     - 规则文件已在上下文里，不用再读取；路径规则在读写匹配的文件时才加载进来
+ *     - 传了规则时，先调用resolveFileContent读取到规则内容，再解析得到要求列表，解析过程不能因为产生异常就把已经解析的规则丢失
+ *     - 传了content时，从中提取它带的要求：只提取对执行事项的约束和要求，比如格式、风格、命名、字段顺序、改动范围、遵循规范、验证|测试要求这类怎么做的限制；执行事项本身不作为要求
+ *       - 执行事项：内容中提到的要执行的事情本身
+ *       - 内容里明确不做、或者可以不做的部分（比如：可以[不做|省略|不写|不展示|不改|不验证|不CR|不测试]），也作为要求提取
+ *     - 没传、没有内容或者读取文件内容失败时只用已加载规则文件里的相关要求，不阻断执行；读取传入规则时的异常记进 errors
  * @param rules 规则文件路径或文件内容参数，可传递单个，也可传递列表
- * @returns 解析好的规则列表
+ * @param content 已读取的内容，从中提取它带的要求；内容本身就是要写进文件的正文时不传
+ * @returns - rule_list: 生效的规则列表，每条带上来源
+ *          - errors: 读取传入规则时产生的异常信息
  */
-export declare function parseRuleList(rules?: string | string[]): string[]
+export declare function parseRuleList(rules?: string | string[], content?: string): { rule_list: IRuleItem[]; errors: string[] }
+
+/**
+ * 模型行为：让规则列表在当前技能的整个执行生命过程中持续生效，从解析完成到执行结束每一步都按这份列表来，执行完后失效；执行中新加载进上下文的规则（比如读写文件时按路径加载的）按同一条优先级链并入。
+ * 技能里写的做法都是没有任何规则和要求时的默认做法，规则可以覆盖：
+ *  - 与默认做法一致 → 照常执行，不做处理
+ *  - 与默认做法不一致 → 以规则为准，并往 errors 记一条：以下规则与默认做法不一致，已按规则执行：<冲突的规则>
+ *  - 无法判断是否一致、是否适用、适用范围模糊、描述不清晰 → 按默认做法执行，并往 errors 记一条：以下规则无法确定是否适用，已按默认做法执行：<无法判断的规则>
+ *  - 只在规则明确要求时才改变做法，规则没有明确说到的照默认做法执行；哪些做法不能被顺带改掉，由各技能写明
+ *  - 上面两类记录记在哪可以由各技能写明，没写明的往 errors 记
+ * @param rule_list 规则列表，parseRuleList 的结果
+ * @param errors 异常列表，技能没写明记在哪的记录往里写
+ */
+export declare function applyRuleList(rule_list: IRuleItem[], errors: string[]): void
 
 /**
  * 生成技能调用执行后的额外数据

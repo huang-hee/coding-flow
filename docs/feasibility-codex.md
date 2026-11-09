@@ -6,24 +6,24 @@
 
 ## 1. 逐项对照
 
-| 方案要点 | Codex 机制 | 可行性 | 说明 |
-| --- | --- | --- | --- |
-| tech-leader 是主会话身份 | `developer_instructions`、AGENTS.md、SessionStart hook 注入 | 有条件可行 | 根线程没有 agent 角色概念，人设只能靠指令注入，插件带不了这项配置 |
-| 五种后台角色 | `.codex/agents/*.toml` 或 `~/.codex/agents/*.toml` 自定义 agent | 有条件可行 | 插件清单没有 `agents` 字段，agent 定义要另行分发 |
-| 前台任务：派出后等完工 | `spawn_agent` + `wait_agent` | 可行 | 默认工具集 |
-| 后台任务：派出不等，完成后通知 | 子代理异步跑，完成消息排队投递给父线程 | 有条件可行 | 只在主会话同一回合内收得到；回合交还用户后，要等下一次用户输入才读到 |
-| `ref` 等待：结果转给等待中的实例 | `send_input`、`resume_agent` | 可行 | 已完成但未关闭的 agent 仍能收 |
-| 多实例并发 | 每会话并发线程默认 6，嵌套深度默认 1 | 可行 | 完成但未 `close_agent` 的实例占配额 |
-| 执行者各写自己的 `status` | 子代理继承父会话沙箱和 cwd，可写工作区 | 可行 | 没有子代理级 worktree 隔离，跨进程写入靠加锁脚本 |
-| 五个卡口向用户提问 | `request_user_input` 只在 Plan 模式可用，`codex exec` 直接拒绝 | 有条件可行 | 第一版降级为纯文本列选项并结束回合 |
-| 两个循环由主会话派 tester / engineer / reviewer | SKILL.md + `spawn_agent` | 可行 | 技能正文要明确写「派 N 个 agent」 |
-| 数据边界 hook 改写入参 | PreToolUse 返回 `permissionDecision: allow` + `updatedInput` | 可行 | Bash 类工具的 `updatedInput` 必须含 `command`；hook 要用户在 `/hooks` 审核信任 |
-| 写产物前、提交前扫描 | PreToolUse 匹配 `apply_patch` / `Edit` / `Write` 和 `Bash`，或 PostToolUse | 可行 | 托管工具不经过 hook |
-| 13 份 SKILL.md | `.agents/skills/` 等目录，插件 `skills/` | 可行 | 没有 `$ARGUMENTS` 和 `${CLAUDE_SKILL_DIR}`，和方案约束天然一致 |
-| 跨会话靠 `flow.yaml` 恢复 | `codex resume`、`codex fork`，SessionStart hook 的 `source` 区分 startup / resume / fork | 可行 | |
-| 读 Claude Code 的 `.claude-plugin/marketplace.json` | 清单发现顺序：根 `plugin.json` → `.codex-plugin/` → `.claude-plugin/` → `.cursor-plugin/` | 可行 | 本机已装两个纯 Claude 格式插件，skills、MCP、hooks 可用 |
-| 另出 Codex 清单指向同一 `skills/` | `.agents/plugins/marketplace.json` | 可行 | 可选，不是必须 |
-| 企业集中分发 | 管理后台导入 GitHub 市场，每日同步 | 有条件可行 | 直接认 `.claude-plugin/marketplace.json`；含 MCP 的插件只限桌面；hook 脚本不随网页安装分发 |
+| 方案要点                                            | Codex 机制                                                                                | 可行性     | 说明                                                                                       |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| tech-leader 是主会话身份                            | `developer_instructions`、AGENTS.md、SessionStart hook 注入                               | 有条件可行 | 根线程没有 agent 角色概念，人设只能靠指令注入，插件带不了这项配置                          |
+| 五种后台角色                                        | `.codex/agents/*.toml` 或 `~/.codex/agents/*.toml` 自定义 agent                           | 有条件可行 | 插件清单没有 `agents` 字段，agent 定义要另行分发                                           |
+| 前台任务：派出后等完工                              | `spawn_agent` + `wait_agent`                                                              | 可行       | 默认工具集                                                                                 |
+| 后台任务：派出不等，完成后通知                      | 子代理异步跑，完成消息排队投递给父线程                                                    | 有条件可行 | 只在主会话同一回合内收得到；回合交还用户后，要等下一次用户输入才读到                       |
+| `ref` 等待：结果转给等待中的实例                    | `send_input`、`resume_agent`                                                              | 可行       | 已完成但未关闭的 agent 仍能收                                                              |
+| 多实例并发                                          | 每会话并发线程默认 6，嵌套深度默认 1                                                      | 可行       | 完成但未 `close_agent` 的实例占配额                                                        |
+| 执行者各写自己的 `status`                           | 子代理继承父会话沙箱和 cwd，可写工作区                                                    | 可行       | 没有子代理级 worktree 隔离，跨进程写入靠加锁脚本                                           |
+| 五个卡口向用户提问                                  | `request_user_input` 只在 Plan 模式可用，`codex exec` 直接拒绝                            | 有条件可行 | 第一版降级为纯文本列选项并结束回合                                                         |
+| 两个循环由主会话派 tester / engineer / reviewer     | SKILL.md + `spawn_agent`                                                                  | 可行       | 技能正文要明确写「派 N 个 agent」                                                          |
+| 数据边界 hook 改写入参                              | PreToolUse 返回 `permissionDecision: allow` + `updatedInput`                              | 可行       | Bash 类工具的 `updatedInput` 必须含 `command`；hook 要用户在 `/hooks` 审核信任             |
+| 写产物前、提交前扫描                                | PreToolUse 匹配 `apply_patch` / `Edit` / `Write` 和 `Bash`，或 PostToolUse                | 可行       | 托管工具不经过 hook                                                                        |
+| 14 份 SKILL.md                                      | `.agents/skills/` 等目录，插件 `skills/`                                                  | 可行       | 没有 `$ARGUMENTS` 和 `${CLAUDE_SKILL_DIR}`，和方案约束天然一致                             |
+| 跨会话靠 `flow.yaml` 恢复                           | `codex resume`、`codex fork`，SessionStart hook 的 `source` 区分 startup / resume / fork  | 可行       |                                                                                            |
+| 读 Claude Code 的 `.claude-plugin/marketplace.json` | 清单发现顺序：根 `plugin.json` → `.codex-plugin/` → `.claude-plugin/` → `.cursor-plugin/` | 可行       | 本机已装两个纯 Claude 格式插件，skills、MCP、hooks 可用                                    |
+| 另出 Codex 清单指向同一 `skills/`                   | `.agents/plugins/marketplace.json`                                                        | 可行       | 可选，不是必须                                                                             |
+| 企业集中分发                                        | 管理后台导入 GitHub 市场，每日同步                                                        | 有条件可行 | 直接认 `.claude-plugin/marketplace.json`；含 MCP 的插件只限桌面；hook 脚本不随网页安装分发 |
 
 ## 2. 插件与市场
 
@@ -51,7 +51,7 @@ Codex 的插件清单发现顺序是根 `plugin.json`（Agent Plugins 格式）�
 
 三条硬约束：
 
-1. **完成通知不唤醒空闲的主会话**。子代理完成时把消息排队给父线程，父线程在当前回合的下一次模型请求里能看到；但主会话一旦把话交还给用户，就要等用户下一次输入才读到。方案里「tech-leader 聊 CR 侧重点期间收到后台完工通知」在 Codex 上只能在一个长回合里成立，用户在这期间只能用 steer 插话。
+1. **完成通知不唤醒空闲的主会话**。子代理完成时把消息排队给父线程，父线程在当前回合的下一次模型请求里能看到；但主会话一旦把话交还给用户，就要等用户下一次输入才读到。方案里「tech-leader 聊 CR 方案期间收到后台完工通知」在 Codex 上只能在一个长回合里成立，用户在这期间只能用 steer 插话。
 2. **嵌套深度默认 1**。子代理不能再派子代理，循环技能必须由主会话自己派 tester、engineer、reviewer。方案本来就这么定，正好。要开嵌套得改 `agents.max_depth`。
 3. **并发默认 6 个线程**，完成但没关闭的实例占配额。默认流程峰值 6 个，刚好够，技能里要记得 `close_agent`。
 
@@ -71,7 +71,7 @@ Codex 的插件清单发现顺序是根 `plugin.json`（Agent Plugins 格式）�
 
 子代理继承父会话的沙箱、审批策略和 cwd，`workspace-write` 下可写工作区，没有子代理级 worktree 隔离。会话级 worktree 有（`codex --worktree`、`/worktree`），但 `spawn_agent` 没有这个参数。`flow.yaml` 方案成立，跨进程写入靠加锁脚本。
 
-恢复：`codex resume`、`codex exec resume --last`、`codex fork`；SessionStart hook 在 resume 时可以把 `ai-workflow/<需求名>/flow.yaml` 摘要注入上下文。
+恢复：`codex resume`、`codex exec resume --last`、`codex fork`；SessionStart hook 在 resume 时可以把 `coding-flow/<需求名>/flow.yaml` 摘要注入上下文。
 
 记忆：Codex 有跨会话记忆（`~/.codex/memories/`），是后台流水线从会话里抽取合并的生成物，官方明确不要当主控制面，也跳过子代理会话。不能拿它当流程状态，`flow.yaml` 仍是唯一恢复源。
 

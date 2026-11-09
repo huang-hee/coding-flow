@@ -1,13 +1,13 @@
 # 流程文件结构
 
-流程文件是一个需求在业务仓库里的唯一运行态记录，路径 `ai-workflow/<需求名>/flow.yaml`，一个需求一份，和代码同分支提交。本文按层级定义它的字段：顶级 → 节点 → 任务 → 技能调用 → 参数，再定义卡口，最后给出默认流程。对应的 TypeScript 类型在 `code/types/common.ts`。
+流程文件是一个需求在业务仓库里的唯一运行态记录，路径 `coding-flow/<需求名>/flow.yaml`，一个需求一份，和代码同分支提交。本文按层级定义它的字段：顶级 → 节点 → 任务 → 技能调用 → 参数，再定义卡口，最后给出默认流程。对应的 TypeScript 类型在 `code/types/common.ts`。
 
 ## 顶级字段
 
 | 字段       | 值                                                      | 说明                                                                                    | 作用                                                 |
 | ---------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | `schema`   | `1`                                                     | 流程文件格式的版本号。**当前版本未生效**，字段先占位，draw-flow 和 task-dispatch 不读它 | 字段变更后能识别旧文件                               |
-| `name`     | 需求名                                                  | 和目录名 `ai-workflow/<name>/` 一致                                                     | 定位这份流程和它的文档                               |
+| `name`     | 需求名                                                  | 和目录名 `coding-flow/<name>/` 一致                                                     | 定位这份流程和它的文档                               |
 | `branch`   | 工作分支名                                              | 开流程时建的分支                                                                        | 新会话从当前分支反推到这份文件，实现恢复             |
 | `status`   | `active` / `finished` / `abandoned`                     | 整条流程的状态。`deliver.commit` 完成翻 `finished`；用户明确放弃翻 `abandoned`          | 新会话一眼知道这条流程还要不要跑                     |
 | `projects` | 项目属性数组，取值 `frontend` / `backend` / `fullstack` | 这个需求涉及的项目属性，`specs.discuss` 聊出来、`specs.draw-flow` 写入                  | engineer 起几个实例、有没有 `integrate` 节点，都看它 |
@@ -151,7 +151,7 @@ nodes:
 | 1    | `clarify.discuss`        | 需求结论                               |
 | 2    | `specs.discuss`          | 技术 / UI / 测试方案结论               |
 | 3    | `specs.draw-flow`        | 编排结果，是否开始执行                 |
-| 4    | `prepare-review.discuss` | CR 侧重点                              |
+| 4    | `prepare-review.discuss` | CR 方案                                |
 | 5    | `deliver.summary`        | 改动总结，是否提交；一次覆盖提交和推送 |
 
 规则：

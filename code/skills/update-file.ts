@@ -10,17 +10,20 @@ import {
   ILocatedChangeItem,
   IUpdateFileResult,
 } from '../types/operate-file'
-import { generateSkillResult, isLegalFilePath, isInterrupted, parseRuleList, resolveFileContent, writeFileContent, canWrite } from './common'
+import { applyRuleList, generateSkillResult, isLegalFilePath, isInterrupted, parseRuleList, resolveFileContent, writeFileContent, canWrite } from './common'
+import { IRuleItem } from '../types/common'
 
 /**
  * 从改动文本中识别获取下一批改动项文本列表，找到文本末尾都没有则返回空，依赖大模型文本识别理解能力
+ *  - 已经由 parseRuleList 提取成要求、并入规则列表的部分不算改动项，跳过
  * @param change_content 改动内容文本
+ * @param rule_list 规则列表，用来跳过已经提取成要求的部分
  * @param start_at 从哪个位置开始往下找，默认0表示从头开始
  * @returns 返回改动项结果数据：
  *          - contents: 当前位置后文本中的一批需要改动项的内容
  *          - position：读取到的位置，下次从这个位置开始读
  */
-declare function getNextChangeItems(change_content: string, start_at?: number): { contents: string[]; position: number }
+declare function getNextChangeItems(change_content: string, rule_list: IRuleItem[], start_at?: number): { contents: string[]; position: number }
 
 /**
  * 依赖大模型文本识别解析能力，解析改动内容，分解出：改动对象(locator)、改动类型(action)、改动目标(content)和目标相对对象的位置(position)；
@@ -34,15 +37,16 @@ declare function parseChangeContent(item_content: string): IChangeItem | undefin
  * 解析改动内容生成改动条目：
  *  - 类似链表next往下查直到识别不出需要改动的内容，代码上要识别+循环等等操作（其实用人的视角看就明白了：看一遍文字总结出然后继续往下看）
  *  - 处理改动项文本获取信息；根据内容分解出；改动对象、改动类型、改动目标和目标相对对象的位置
- *  - 缺改动对象或缺动作的部分不构成条目，原样放进 rejected
+ *  - 缺改动对象或缺动作的部分不构成条目，原样放进 rejected；已经提取成要求、并入规则列表的部分不构成条目，也不放进 rejected
  *  - 动作具备优先级和条目唯一性， 替换 > 新增 > 删除,出现判定多个动作时，用最高优先级
  * @param change_content 改动内容
+ * @param rule_list 规则列表
  * @returns - items:结构化的改动条目，存改动对象，改动类型，改动目标和添加内容是前置还是后置等信息
  *          - rejected: 缺改动对象或缺动作、构不成条目的原文
  */
-function resolveChangeContent(change_content: string): { items: IChangeItem[]; rejected: string[] } {
+function resolveChangeContent(change_content: string, rule_list: IRuleItem[]): { items: IChangeItem[]; rejected: string[] } {
   // 从文本开头获取改动项文本
-  let { contents, position } = getNextChangeItems(change_content)
+  let { contents, position } = getNextChangeItems(change_content, rule_list)
   const items: IChangeItem[] = []
   const rejected: string[] = []
   while (contents.length > 0) {
@@ -53,21 +57,22 @@ function resolveChangeContent(change_content: string): { items: IChangeItem[]; r
       else rejected.push(content)
     }
     // 获取下一轮改动
-    ;({ contents, position } = getNextChangeItems(change_content, position))
+    ;({ contents, position } = getNextChangeItems(change_content, rule_list, position))
   }
   return { items, rejected }
 }
 
 /**
- * 模型判断：从要求列表里找出适用于这条定位条目的要求规则
- *          - 先去要求列表找到匹配的要求列表matched_rules
+ * 模型判断：从规则列表里找出改变这条定位条目的规则
+ *          - 先去规则列表找到改变这条条目对应内容、动作或插入位置的规则matched_rules，改动内容里带的要求已经由 parseRuleList 提取进规则列表
  *          - 把matched_rules写入定位条目的rules上
- *          - 根据matched_rules重写content字段的内容
+ *          - 根据matched_rules重写条目：content按规则改写；规则改变动作或插入位置时，一并改action、position，content按新动作写
+ *          - 和默认做法不一致、对这条条目生效的规则记在条目的rules上，不再往异常列表记；其余的仍按 applyRuleList 记进异常列表
  * @param item 已经定位好range的条目
  * @param rule_list 规则列表
  * @returns 携带更改规则的条目
  */
-declare function injectMatchRules(item: ILocatedChangeItem, rule_list: string[]): ILocatedChangeItem
+declare function injectMatchRules(item: ILocatedChangeItem, rule_list: IRuleItem[]): ILocatedChangeItem
 
 /**
  * 模型判断：在改动前的目标文件内容上，定位改动条目涉及的各处内容生成新的定位条目，无关的不返回；
@@ -94,7 +99,7 @@ declare function locateChange(text: string, item: IChangeItem): ILocatedChangeIt
 function locateChangeItems(
   text: string,
   items: IChangeItem[],
-  rule_list: string[],
+  rule_list: IRuleItem[],
 ): { located_items: ILocatedChangeItem[]; unsure_items: ILocatedChangeItem[]; unlocated_items: IChangeItem[] } {
   // 定位到要改的条目
   const located_items: ILocatedChangeItem[] = []
@@ -125,7 +130,7 @@ function locateChangeItems(
  * 模型判断：对同一处改动存在多个条目时，只能采纳合适的条目，按照以下规则获取：
  *  - 按照优先级最高最高的关联类型related_type处理：hit > related
  *  - 关联类型一样时，按优先级最高的动作action处理：替换 > 新增 > 删除
- *  - 动作和关系都相同时按理解取最符合改动内容和要求的条目
+ *  - 动作和关系都相同时按理解取最符合改动内容和规则的条目
  * @param located_items 定位到的各处改动，区间都在改动前的目标文件内容上
  * @returns 处理后的改动：采纳的的标已改，change:true，不采纳的标未改并写原因reason；最后将改动条目列表按照改动范围倒序排序返回
  *          - 倒序排序处理条目的时候从后往前处理，不影响位置
@@ -170,7 +175,7 @@ function writeChanges(target: string, text: string, resolved_items: IHandledChan
  * @mark 这里说明一下，代码逻辑是体现一个事件的的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，文档中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param target 需要操作的文件路径，必传，不是有效路径时不更新
  * @param changes 改动内容，必传；可以是文件路径或者内容列表
- * @param rules 规则列表：对改动的要求；可以是文件路径或者内容列表
+ * @param rules 对改动的要求；可以是文件路径或者内容列表；没有传入则只有上下文里已加载的规则和改动内容里带的要求参与
  * @returns 返回是否执行成功；结果数据里有更新状态、各处改动的处理结果和没能构成条目的原文
  */
 export default async function updateFile(target: string, changes: string | string[], rules?: string | string[]): Promise<ISkillResult<IUpdateFileResult>> {
@@ -190,46 +195,45 @@ export default async function updateFile(target: string, changes: string | strin
   }
   // 是否成功标记，写入失败时才会标记为false，匹配不带改动内容或者没有改动内容都不影响结果
   let success = true
-  // 失败理由数据
-  let reasons: string | undefined
   // 如果文件拆解出来没有值，那么就是可以理解成匹配需要插入的条目
   if (target_file_content === undefined || target_file_content === null) target_file_content = ''
+  // 不阻塞的异常：读取改动内容和规则的异常，以及执行中记下的规则异常，最后一起写进原因
+  const all_errors: string[] = []
   // 获取改动内容
   const { content: change_content = '', errors: change_errors } = resolveFileContent(changes)
+  if (change_errors.length > 0) all_errors.push(...change_errors)
+  // 获取规则列表，并让它对后面的整个过程持续生效；对改动条目生效的不一致规则记在条目上，其余规则异常记进 all_errors
+  const { rule_list, errors: rule_errors } = parseRuleList(rules, change_content)
+  if (rule_errors.length > 0) all_errors.push(...rule_errors)
+  applyRuleList(rule_list, all_errors)
   // 解析改动内容
-  const { items: change_items, rejected: un_change_list } = resolveChangeContent(change_content)
-  // 改动内容读不到时，把读取异常一起写进原因
-  if (!change_items.length) reasons = ['没有需要改动的内容', ...change_errors].join('\n')
+  const { items: change_items, rejected: un_change_list } = resolveChangeContent(change_content, rule_list)
+  // 先把全部条目定位完再处理；解析不出条目时定位结果都是空的
+  const { located_items, unlocated_items, unsure_items } = locateChangeItems(target_file_content, change_items, rule_list)
+  // 改动列表为空（解析不出条目、都定位不到或者都判不准）：没有需要改动的内容，不更新，不算执行失败
+  if (!located_items.length) all_errors.unshift('没有需要改动的内容')
   else {
-    // 获取规则列表
-    const rule_list = parseRuleList(rules)
-    // 先把全部条目定位完再处理
-    const { located_items, unlocated_items, unsure_items } = locateChangeItems(target_file_content, change_items, rule_list)
     // 有对同一处内容的多个条目按照规则只获取符合的条目
     const resolved_items = resolveConflicts(located_items)
-    if (resolved_items.length > 0) {
-      // 需要更新则处理
-      try {
-        // 开始写文件
-        writeChanges(target, target_file_content, resolved_items)
-        // 更新状态
-        res.status = EUpdateFileStatus.UPDATED
-        // 标记成功
-        success = true
-      } catch (err) {
-        if (isInterrupted(err)) res.status = EUpdateFileStatus.INTERRUPTED
-        reasons = (err as Error).message
-        // 标记失败
-        success = false
-      }
+    try {
+      // 开始写文件
+      writeChanges(target, target_file_content, resolved_items)
+      // 更新状态
+      res.status = EUpdateFileStatus.UPDATED
+      // 标记成功
+      success = true
+    } catch (err) {
+      if (isInterrupted(err)) res.status = EUpdateFileStatus.INTERRUPTED
+      all_errors.unshift((err as Error).message)
+      // 标记失败
+      success = false
     }
-    // 组装结果数据
     res.resolved_items = resolved_items // 需要写入的条目
-    res.unlocated_items = unlocated_items // 没有找到匹配内容的条目
-    res.unsure_items = unsure_items // 不确定是否有关联的条目
-    if (un_change_list.length) {
-      res.un_change_list = un_change_list // 不触发改动的内容
-    }
   }
-  return generateSkillResult(res, success, reasons || undefined)
+  // 组装结果数据，空的不返回
+  if (unlocated_items.length) res.unlocated_items = unlocated_items // 没有找到匹配内容的条目
+  if (unsure_items.length) res.unsure_items = unsure_items // 不确定是否有关联的条目
+  if (un_change_list.length) res.un_change_list = un_change_list // 不触发改动的内容
+  // 原因在最后拼，定位、处理冲突、写入过程中记下的规则异常也一起带上
+  return generateSkillResult(res, success, all_errors.join('\n') || undefined)
 }
