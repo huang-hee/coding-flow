@@ -1,915 +1,419 @@
-/** 实现技能，按场景编码到自测通过，内部用 while 循环修复自测问题 */
+/** 实现技能 */
 
-import { rmSync } from 'node:fs'
 import { ISkillResult } from '../types/skill'
+import { ERuleSource, IRuleItem } from '../types/common'
 import {
-  EImplementItemType,
   EImplementScene,
   EImplementStatus,
-  IDoneItem,
+  EImplementTaskDisposition,
+  IImplementRecords,
   IImplementResult,
-  IResolvableBlockerItem,
-  ITaskItem,
-  IUndoneItem,
+  IImplementResultTaskItem,
+  IImplementTaskItem,
+  IProjectInfo,
 } from '../types/implement'
-import { generateSkillResult, getBranchState, getCurrentBranch, listChanged, listUntracked, parseRuleList, resolveFileContent } from './common'
+import {
+  applyRuleList,
+  generateSkillResult,
+  getBranchState,
+  getCurrentBranch,
+  isGitRepo,
+  listChanged,
+  listUntracked,
+  parseRuleList,
+  resolveFileContent,
+} from './common'
 import flowSwitchBranch from './flow-switch-branch'
 
-/**
- * 取流程定的工作分支：上下文里有流程文件 coding-flow/<需求名>/flow.yaml 时取它的 branch
- * @returns 工作分支；单独调用、没有流程时返回 undefined
- */
-declare function getWorkBranch(): string | undefined
+/** 技能默认规则：优先级在「要求」之下、「内容」里的要求和路径、项目、全局规则之上，只有「要求」能覆盖它 */
+const DEFAULT_RULE_LIST: IRuleItem[] = [
+  {
+    source: ERuleSource.SKILL,
+    content:
+      '改动范围：只做任务要求的改动和不做就无法执行的配套改动，配套改动补成任务进任务列表，调整原因写明是在哪一步补的和为什么补。发现的任务以外的问题，原本就有、不是这次改动带出来的，不处理，记进原有问题；这次改动带出来的照常处理',
+  },
+  {
+    source: ERuleSource.SKILL,
+    content:
+      '基线：改动前对要改的文件做基线检查和验证，同一个文件只做一次，前面的任务做过的不重做；项目没定义检查、验证命令时不做基线，基线条件按通过算。每次改动后和改动前的基线比完：这次改动带出的问题处理掉，原有问题里还在的不管，顺带解决掉的从原有问题里去掉',
+  },
+  {
+    source: ERuleSource.SKILL,
+    content:
+      '对接问题：任务涉及和本项目以外的服务或项目对接时，自测不通过、验证不通过或问题复现出来后，先核对本项目这一侧的改动或者执行过程是否符合任务内容。本项目这一侧不一致 → 是本项目的问题，照常处理；一致、对方的实际表现不符合任务内容 → 不改本项目的代码去迁就对方，不算不通过，原因写清对方哪里和任务内容不一致，验证类任务（联调、BUG修复、CR项处理、其他验证）处置记没做，自测任务结果记没做；对方没就绪（比如：服务没部署、接口不通、服务异常等）也按对接问题处理，原因写明对方没就绪，不按卡点处理',
+  },
+  {
+    source: ERuleSource.SKILL,
+    content:
+      '切分支：当前分支不是工作分支需要切换时，切换前从规则列表中挑出分支操作相关的规则，以及提取出内容、要求里的文件路径值；调用 flow-switch-branch 时传入分支操作相关的规则，并要求把内容文件和要求文件中有变化或新增的文件列出来并返回；切换成功后，内容文件和要求文件在工作分支上有变化的重新读取，按规则约定重新合成规则列表并生效，没有变化就不处理；读内容、要求时留下的异常，重新读取后还在的：要求的存入异常列表，内容的中断执行：返回失败，原因：读取实现内容异常',
+  },
+  { source: ERuleSource.SKILL, content: '卡点：同一个卡点最多试 2 次；之前的任务里处理过的先确认还有效，失效的按原办法再处理一次' },
+  { source: ERuleSource.SKILL, content: '自测修复最多到最大自测轮次，到了上限剩下的保持不通过，原因写明到了最大自测轮次' },
+  { source: ERuleSource.SKILL, content: '明确不做的、不归本项目的不悄悄丢掉，也不顺手做，处置或结果记成不做、非本项目，反馈给调用者' },
+]
 
 /**
- * 模型解析：从内容中提取本项目相关的「改动内容条目」和「需求自测点」，再按要求把不做的剔出来；「改动内容条目」按内容里的先后顺序拆，每条能单独完成
- *  - 需求实现：方案里要实现的点
- *  - 联调：要对接的点，带上对方的接口、字段、调用方式
- *  - 测试问题修复：一条条缺陷记录
- *  - CR 项处理：一条条改动项，带改动理由和是不是必改项
- *  - 先只留本项目相关的：不归本项目做的直接丢掉，不记「没做」
- *  - 再在本项目的条目和需求自测点里按要求剔：
- *    - 要求里点名不改的条目：类型是改动类，原因写按要求不改，带上那条要求，标记可接受
- *    - 要求里点名不测的需求自测点：类型是自测类，原因写按要求不测，带上那条要求，标记可接受，标明是自测点
- *    - 和要求冲突的条目：类型是改动类，原因写明和哪条要求冲突，带上那条要求；CR 非必改项标记可接受，CR 必改项和其他场景的冲突不标，由调用者定
- * @param content 要实现的内容
- * @param scene 场景
+ * 模型行为：把技能默认规则并入规则列表
+ *  - 优先级链：「要求」参数 > 技能默认规则 > 「内容」里带的要求 > 路径规则 > 项目规则 > 全局规则；冲突时取优先级高的，其余不冲突的照常生效
+ *  - 只有「要求」参数能覆盖技能默认规则；「内容」里带的要求和路径、项目、全局规则和它冲突时按技能默认规则
+ *  - 技能默认规则不记进 matched_rules 和 errors，它是对默认做法的管束
+ *  - 原地并入，之后 applyRuleList 让并入后的列表对整个执行过程持续生效
+ * @param rule_list 规则列表，parseRuleList 的结果
+ * @param default_rule_list 技能默认规则
+ */
+declare function mergeSkillDefaultRuleList(rule_list: IRuleItem[], default_rule_list: IRuleItem[]): void
+
+/**
+ * 模型判断：从已生效的规则列表里挑出和分支操作相关的（比如从哪个分支切、有未提交改动时怎么处理、能不能新建分支），切分支时传给 flow-switch-branch
  * @param rule_list 规则列表
- * @returns - changes: 「改动内容条目」，不含剔出来的；没有时为空数组
- *          - self_test_points: 「需求自测点」，不含剔出来的；没有时为空数组
- *          - excluded_items: 从本项目的条目和需求自测点里按要求剔出来的，记进「没做」；没有时为空数组
+ * @returns 分支操作相关的规则内容，没有时为空数组
  */
-declare function parseImplementContent(
-  content: string,
-  scene: EImplementScene,
-  rule_list: string[],
-): { changes: string[]; self_test_points: string[]; excluded_items: IUndoneItem[] }
+declare function pickBranchRules(rule_list: IRuleItem[]): string[]
 
 /**
- * 模型解析：从规则列表中提取「实现要求」和「自测要求」
- * @param rule_list 规则列表
- * @returns - implement_rules: 「实现要求」
- *          - self_test_rules: 「自测要求」
- *          - remove_scripts_rule: 「自测要求」里要求测完删掉自测脚本的那条；没要求时不返回
+ * 从内容或要求参数里提取出文件路径形式的值，内容本身的跳过
+ * @param values 内容或要求参数，文件路径或内容，可以是列表
+ * @returns 文件路径列表，没有时为空数组
  */
-declare function splitImplementRules(rule_list: string[]): { implement_rules: string[]; self_test_rules: string[]; remove_scripts_rule?: string }
+declare function pickFilePaths(values?: string | string[]): string[]
 
 /**
- * 模型判断：CR 给出的一条改动项改不改；和要求冲突的在提取时已经剔出去了
- *  - 必改项：没有特殊理由都要改，不改时写清特殊理由
- *  - 非必改项：按改动成本和测试成本判定改不改，不改时给出合理理由
- * @param item 一条改动项，带改动理由和是不是必改项
- * @returns - required: 是不是必改项
- *          - change: 改不改
- *          - reason: 不改的理由；改时不返回
+ * 分支检查和切换
+ * - 不是git仓库就跳过
+ * - 在工作分支上就继续执行
+ * - 需求实现：不在工作分支上，调 flow-switch-branch 切过去或新建；切换失败按环境问题中断返回
+ * - 其他类型：
+ *  - 不在工作分支上并且有未提交改动不自己切回去，中断返回，原因写清当前分支和工作区里没提交的文件，由调用者问用户
+ *   （没提交的改动跟着工作目录走，自动切回会把用户在别的分支上没提交的改动一起带过来）
+ *  - 不在工作分支上但没有未提交改动：
+ *    - 本地或远端有工作分支 → 调 flow-switch-branch 切过去，切换失败按环境问题中断返回；
+ *    - 本地和远端都没有（包括远端连不上）→ 中断返回，原因写清是分支不存在还是远端连不上，不新建
+ * - 切分支时传入分支操作相关的规则，并要求 flow-switch-branch 把内容文件和要求文件里有变化或新增的列出来返回，它们落在返回结果的补充（extra）里
+ * @param type 场景类型：需求实现、联调、问题修复、CR 项处理
+ * @param work_branch 工作分支：如果当前分支不是工作分支，按场景不同处理，必传
+ * @param content 实现内容参数，用来提取内容文件路径
+ * @param rules 要求参数，用来提取要求文件路径
+ * @param rule_list 已生效的规则列表，切分支时把其中分支操作相关的传给 flow-switch-branch
+ * @returns 返回是否执行成功；
+ *          - success: true → 执行成功，false → 执行失败，按环境问题中断
+ *          - errors: 执行失败的原因列表,执行成功时可能有一些不阻塞的异常信息，返回给调用者参考
+ *          - uncommitted_files: 执行切换分支（不论是否成功）时原分支中未提交的文件
+ *          - changed_contents: 切换分支后有变化或新增的实现内容文件路径；没有时不返回
+ *          - changed_rules: 切换分支后有变化或新增的要求文件路径；没有时不返回
  */
-declare function judgeReviewItem(item: string): { required: boolean; change: boolean; reason?: string }
-
-/**
- * 模型判断：一次检测完这次实现、复现和自测要用到的环境：服务、配置、权限、依赖，不等做到哪一步才一个个发现；检测时只记不解决
- *  - 自己能解决的，比如本地服务没起、用项目里的脚本就能启动：带上解决方式记进「可解决卡点」，等第一次用到时再解决
- *  - 自己解决不了的记进「卡点列表」
- * @param scene 场景
- * @param changes 「改动内容条目」
- * @param self_test_points 「需求自测点」
- * @returns - blockers: 「卡点列表」；没有时为空数组
- *          - resolvable_blockers: 「可解决卡点」；没有时为空数组
- */
-declare function checkEnvironment(
-  scene: EImplementScene,
-  changes: string[],
-  self_test_points: string[],
-): { blockers: string[]; resolvable_blockers: IResolvableBlockerItem[] }
-
-/**
- * 模型判断：两条描述说的是不是同一件事：同一个问题、同一个任务或者同一个自测点；每一轮的修复改法都不同，不算同一件事
- * @param a 一条描述
- * @param b 另一条描述
- * @returns 是同一件事返回 true
- */
-declare function isSame(a: string, b: string): boolean
-
-/**
- * 按「可解决卡点」里记的解决方式解决问题，解决后确认问题已经没了才算解决了
- * @param solution 解决方式
- * @returns 解决了返回 true
- */
-declare function applySolution(solution: string): boolean
-
-/**
- * 模型判断：问题不在「卡点列表」和「可解决卡点」里时，看项目提供了、能找到的能力能不能自己解决，比如用项目里的脚本起本地服务；能解决就解决，解决后确认问题已经没了才算解决了
- *  - 联调时的对接问题（对方的实际表现和联调内容对不上）不改本项目的代码去迁就对方，算解决不了
- * @param problem 碰到的问题
- * @returns 解决了返回解决方式；解决不了返回 undefined
- */
-declare function trySolveProblem(problem: string): string | undefined
-
-/**
- * 处理卡点：复现缺陷和【执行任务】时碰到执行不下去的问题，按卡点处理
- *  - 在「卡点列表」里 → 不再尝试解决
- *  - 同一个任务里解决过、又碰到同一个问题 → 解决了也没用，转进「卡点列表」
- *  - 在「可解决卡点」里 → 按解决方式解决，标记解决过：没解决过的是第一次用到；解决过的是别的任务里解决过、这里又失效了，按没解决过再解决一次；解决不了的转进「卡点列表」
- *  - 都不在 → 自己能解决的，解决后带上解决方式记进「可解决卡点」；解决不了的记进「卡点列表」
- * @param problem 碰到的问题
- * @param blockers 「卡点列表」，转进来的、新记的直接加在里面
- * @param resolvable_blockers 「可解决卡点」，标记解决过的、转走的、新记的直接改在里面
- * @param solved_problems 这个任务里已经解决过的问题，解决了的直接加在里面
- * @returns 解决不了时返回挡住执行的卡点，写进「没做」的原因；解决了返回 undefined，接着执行
- */
-function handleProblem(problem: string, blockers: string[], resolvable_blockers: IResolvableBlockerItem[], solved_problems: string[]): string | undefined {
-  // 在「卡点列表」里 → 不再尝试解决
-  for (const blocker of blockers) if (isSame(problem, blocker)) return blocker
-  // 同一个任务里解决过、又碰到 → 解决了也没用，从「可解决卡点」转进「卡点列表」
-  for (const solved of solved_problems) {
-    if (!isSame(problem, solved)) continue
-    for (let i = resolvable_blockers.length - 1; i >= 0; i--) if (isSame(problem, resolvable_blockers[i].blocker)) resolvable_blockers.splice(i, 1)
-    blockers.push(problem)
-    return problem
-  }
-  // 在「可解决卡点」里 → 按解决方式解决
-  for (let i = 0; i < resolvable_blockers.length; i++) {
-    const item = resolvable_blockers[i]
-    if (!isSame(problem, item.blocker)) continue
-    if (applySolution(item.solution)) {
-      item.resolved = true
-      solved_problems.push(problem)
-      return undefined
-    }
-    // 解决不了的转进「卡点列表」
-    resolvable_blockers.splice(i, 1)
-    blockers.push(item.blocker)
-    return item.blocker
-  }
-  // 都不在 → 自己能解决的，解决后带上解决方式记进「可解决卡点」；解决不了的记进「卡点列表」
-  const solution = trySolveProblem(problem)
-  if (solution) {
-    resolvable_blockers.push({ blocker: problem, solution, resolved: true })
-    solved_problems.push(problem)
-    return undefined
-  }
-  blockers.push(problem)
-  return problem
-}
-
-/**
- * 模型判断：根据要验证的内容、项目环境提供的能力（如果有）和「自测要求」选择合适的测试方法，自测和复现缺陷都用它
- *  - 不是所有「自测要求」都生效，和要验证的内容无关的不采用
- * @param target 要验证的内容：自测任务的内容，或者一条缺陷记录
- * @param self_test_rules 「自测要求」
- * @returns - method: 选定的测试方法；找不到合适的方法时不返回
- *          - problem: 找不到合适的方法时写清缺什么；选定了方法时不返回
- *          - adopted_rules: 选方法时采用了的要求；没有时为空数组
- */
-declare function chooseTestMethod(target: string, self_test_rules: string[]): { method?: string; problem?: string; adopted_rules: string[] }
-
-/**
- * 确定测试方法：找不到合适的方法时按碰到问题处理，解决了再选一次
- * @param target 要验证的内容：自测任务的内容，或者一条缺陷记录
- * @param self_test_rules 「自测要求」
- * @param blockers 「卡点列表」
- * @param resolvable_blockers 「可解决卡点」
- * @param solved_problems 这个任务里已经解决过的问题
- * @returns - method: 选定的测试方法；找不到又解决不了时不返回
- *          - adopted_rules: 选方法时采用了的要求
- *          - blocker: 找不到方法又解决不了时，挡住它的卡点；选定了方法时不返回
- */
-function decideTestMethod(
-  target: string,
-  self_test_rules: string[],
-  blockers: string[],
-  resolvable_blockers: IResolvableBlockerItem[],
-  solved_problems: string[],
-): { method?: string; adopted_rules: string[]; blocker?: string } {
-  while (true) {
-    const { method, problem, adopted_rules } = chooseTestMethod(target, self_test_rules)
-    if (method) return { method, adopted_rules }
-    const blocker = handleProblem(problem ?? `找不到合适的测试方法：${target}`, blockers, resolvable_blockers, solved_problems)
-    if (blocker) return { adopted_rules, blocker }
-  }
-}
-
-/**
- * 按复现方法复现一条缺陷：照记录里的步骤、数据和环境操作，看会不会出现记录里的表现
- * @param bug 一条缺陷记录
- * @param method 复现方法
- * @returns - reproduced: 复现出来为 true
- *          - process: 复现过程：用了什么方法、做了哪些操作、看到了什么
- *          - problem: 碰到执行不下去的问题；没碰到时不返回
- */
-declare function runReproduce(bug: string, method: string): { reproduced: boolean; process: string; problem?: string }
-
-/**
- * 复现一条缺陷：先按缺陷记录和项目环境确定复现方法，再按方法复现；复现中碰到执行不下去的问题按卡点处理，解决了接着复现，解决不了就算复现不了
- * @param bug 一条缺陷记录
- * @param self_test_rules 「自测要求」
- * @param blockers 「卡点列表」
- * @param resolvable_blockers 「可解决卡点」
- * @returns - reproduced: 复现出来为 true
- *          - process: 复现过程，复现不了时写清卡在哪一步
- */
-function reproduceBug(
-  bug: string,
-  self_test_rules: string[],
-  blockers: string[],
-  resolvable_blockers: IResolvableBlockerItem[],
-): { reproduced: boolean; process: string } {
-  // 这条缺陷复现时已经解决过的问题，又碰到时说明解决了也没用
-  const solved_problems: string[] = []
-  const { method, blocker: method_blocker } = decideTestMethod(bug, self_test_rules, blockers, resolvable_blockers, solved_problems)
-  if (!method) return { reproduced: false, process: `找不到合适的复现方法，卡在：${method_blocker}` }
-  while (true) {
-    const { reproduced, process: reproduce_process, problem } = runReproduce(bug, method)
-    if (!problem) return { reproduced, process: reproduce_process }
-    const blocker = handleProblem(problem, blockers, resolvable_blockers, solved_problems)
-    if (blocker) return { reproduced: false, process: `${reproduce_process}；卡在：${blocker}` }
-  }
-}
-
-/**
- * 模型生成：按改动任务的内容把改动做进项目里，落实相关的「实现要求」；和这个任务无关的要求不采用
- * @param task 改动任务：第 0 轮是「改动内容条目」，之后是修复任务
- * @param task_list 本轮的「任务列表」
- * @param implement_rules 「实现要求」
- * @returns - content: 改了哪些代码、配置、文档；没做完时不返回
- *          - changed_files: 改动的文件，相对仓库根目录；没改时为空数组
- *          - affected_points: 按改动推出来、受这次改动影响的自测点，包括这条改动本身要验证的点，缺陷修复就是按复现步骤复测这条缺陷；只返回不在「任务列表」里的，没有时为空数组
- *          - adopted_rules: 采用了的要求；没有时为空数组
- *          - failed_reason: 卡点以外的原因做不了时写清原因；做完时不返回
- *          - problem: 碰到执行不下去的问题；没碰到时不返回
- */
-declare function completeChange(
-  task: ITaskItem,
-  task_list: ITaskItem[],
-  implement_rules: string[],
-): { content?: string; changed_files: string[]; affected_points: string[]; adopted_rules: string[]; failed_reason?: string; problem?: string }
-
-/**
- * 按测试方法执行自测任务，结果按点记
- *  - 只有改本项目的代码能修好的才算代码逻辑问题；环境问题、联调时对方的实际表现和联调内容对不上（对接问题），都是执行不下去的问题
- *  - 要写自测脚本时落实相关的「自测要求」，写进项目里：可以新建文件，也可以按项目惯例往已有的测试文件里加用例；要求测完删脚本时，只往已经提交、没有未提交改动的测试文件里加，不然新建文件，免得清理时把别的改动一起撤掉
- * @param task 自测任务
- * @param method 测试方法
- * @param self_test_rules 「自测要求」
- * @param skip_points 这个任务里已经测过或者被卡住的点，不再测；碰到问题后接着测时才有
- * @returns - results: 测到的每个点的结果：point 是自测点，passed 通过为 true、有代码逻辑问题为 false，result 写清结果或者问题
- *          - untested_points: 碰到问题停下时还没测的点，包括碰到问题的那个点；测完时为空数组
- *          - problem_point: 碰到问题时正在测的点；没碰到问题、问题不出在某个点上时不返回
- *          - new_scripts: 新建的自测脚本，相对仓库根目录；没有时为空数组
- *          - edited_test_files: 加了自测用例的已有测试文件，相对仓库根目录；没有时为空数组
- *          - adopted_rules: 写脚本时采用了的要求；没有时为空数组
- *          - problem: 碰到执行不下去的问题；没碰到时不返回
- */
-declare function runSelfTest(
-  task: ITaskItem,
-  method: string,
-  self_test_rules: string[],
-  skip_points: string[],
-): {
-  results: { point: string; passed: boolean; result: string }[]
-  untested_points: string[]
-  problem_point?: string
-  new_scripts: string[]
-  edited_test_files: string[]
-  adopted_rules: string[]
-  problem?: string
-}
-
-/**
- * 模型判断：一个自测点会不会被这个卡点挡住：测这个点要经过卡点挡住的地方，比如测发短信要用到没开通的短信网关
- * @param point 自测点
- * @param blocker 卡点
- * @returns 会被挡住返回 true
- */
-declare function isBlockedBy(point: string, blocker: string): boolean
-
-/**
- * 执行任务：所有任务按同一种方式执行，带自测标记的就是自测任务
- *  - 改动任务，落实相关的「实现要求」：做完 → 记进「做了」，改动影响到的自测点不在「任务列表」里的，作为自测任务放进「下轮事项」；卡点以外的原因做不了 → 记进「没做」（类型：改动类）
- *  - 自测任务，先确定测试方法，再按方法执行，结果按点记：通过 → 记进「做了」；有代码逻辑问题 → 修复和复测两个任务放进「下轮事项」
- *  - 执行中碰到执行不下去的问题按卡点处理：解决了接着执行；解决不了的，改动任务记进「没做」（类型：卡点类），自测任务里碰到问题的点和同样被这个卡点挡住的点记进「没做」（类型：卡点类），其余的点接着测
- *  - 没做成的改动，做到一半改过的文件挂在那条「没做」上，不算进改动的文件
- *  - 「做了」的项上带上采用了的要求
- * @param task 要执行的任务
- * @param task_list 本轮的「任务列表」
- * @param implement_rules 「实现要求」
- * @param self_test_rules 「自测要求」
- * @param blockers 「卡点列表」
- * @param resolvable_blockers 「可解决卡点」
- * @returns - done_items: 这个任务的「做了」
- *          - undone_items: 这个任务的「没做」
- *          - next_items: 这个任务的「下轮事项」
- *          - issue_points: 有代码逻辑问题的自测点；没有时为空数组
- *          - changed_files: 做完的改动改过的文件；没做成时为空数组
- *          - new_scripts: 新建的自测脚本
- *          - edited_test_files: 加了自测用例的已有测试文件
- */
-function executeTask(
-  task: ITaskItem,
-  task_list: ITaskItem[],
-  implement_rules: string[],
-  self_test_rules: string[],
-  blockers: string[],
-  resolvable_blockers: IResolvableBlockerItem[],
-): {
-  done_items: IDoneItem[]
-  undone_items: IUndoneItem[]
-  next_items: ITaskItem[]
-  issue_points: string[]
-  changed_files: string[]
-  new_scripts: string[]
-  edited_test_files: string[]
-} {
-  const done_items: IDoneItem[] = []
-  const undone_items: IUndoneItem[] = []
-  const next_items: ITaskItem[] = []
-  const issue_points: string[] = []
-  const changed_files: string[] = []
-  const new_scripts: string[] = []
-  const edited_test_files: string[] = []
-  // 这个任务里已经解决过的问题，又碰到时说明解决了也没用
-  const solved_problems: string[] = []
-
-  // 改动任务：碰到执行不下去的问题，解决了接着改，解决不了记进「没做」（类型：卡点类）
-  if (!task.self_test) {
-    // 这个任务改过的文件：做完时算进改动的文件；没做成时是做到一半的改动，挂在那条「没做」上
-    const task_files = new Set<string>()
-    while (true) {
-      const change = completeChange(task, task_list, implement_rules)
-      for (const file of change.changed_files) task_files.add(file)
-      let undone_item: IUndoneItem | undefined
-      if (change.problem) {
-        const blocker = handleProblem(change.problem, blockers, resolvable_blockers, solved_problems)
-        if (!blocker) continue
-        undone_item = { type: EImplementItemType.BLOCKER, content: task.content, reason: blocker }
-      } else if (change.failed_reason) {
-        // 卡点以外的原因做不了 → 记进「没做」（类型：改动类）
-        undone_item = { type: EImplementItemType.CHANGE, content: task.content, reason: change.failed_reason }
+async function checkAndSwitchBranch(
+  type: EImplementScene,
+  work_branch: string,
+  content: string | string[],
+  rules: string | string[] | undefined,
+  rule_list: IRuleItem[],
+): Promise<{ success: boolean; errors?: string[]; uncommitted_files?: string[]; changed_contents?: string[]; changed_rules?: string[] }> {
+  // 不是git仓库就跳过
+  if (!isGitRepo()) return { success: true }
+  // 获取当前分支
+  const current_branch = getCurrentBranch()
+  if (current_branch === work_branch) return { success: true }
+  // 当前分支不是工作分支
+  if (type !== EImplementScene.REQ) {
+    // 非需求实现类型：不在工作分支上并且有未提交改动不自己切回去，中断返回，原因写清当前分支和工作区里没提交的文件，返回给调用者
+    const uncommitted_files = [...new Set([...listChanged(), ...listUntracked()])]
+    if (uncommitted_files.length) {
+      return {
+        success: false,
+        errors: [
+          '工作区里存在尚未提交的文件',
+          `当前分支${current_branch || '（detached HEAD）'}不是工作分支${work_branch}，没有自动切回，请确认后切到工作分支再继续`,
+        ],
+        uncommitted_files,
       }
-      if (undone_item) {
-        if (task_files.size) undone_item.changed_files = [...task_files]
-        undone_items.push(undone_item)
-        return { done_items, undone_items, next_items, issue_points, changed_files, new_scripts, edited_test_files }
+    }
+    // 查找本地和远端分支状态：都没有（包括远端连不上）→ 执行失败，返回异常写清是分支不存在还是远端连不上
+    const { local, remote, unreachable } = getBranchState(work_branch)
+    if (!local && !remote) {
+      return {
+        success: false,
+        errors: [unreachable ? `远端连不上，无法确认工作分支${work_branch}是否存在` : `无法切换到工作分支：本地和远端都没有工作分支${work_branch}`],
       }
-      // 做完 → 记进「做了」，带上采用了的要求；改动影响到的自测点不在「任务列表」里的，作为自测任务放进「下轮事项」
-      const item: IDoneItem = { type: EImplementItemType.CHANGE, content: change.content ?? task.content }
-      if (change.affected_points.length) item.affected_points = change.affected_points
-      if (change.adopted_rules.length) item.adopted_rules = change.adopted_rules
-      done_items.push(item)
-      changed_files.push(...task_files)
-      for (const point of change.affected_points) next_items.push({ content: point, self_test: true })
-      return { done_items, undone_items, next_items, issue_points, changed_files, new_scripts, edited_test_files }
     }
   }
-
-  // 自测任务：先确定测试方法，找不到又解决不了的，整个任务记进「没做」（类型：卡点类）
-  const {
-    method,
-    adopted_rules: method_rules,
-    blocker: method_blocker,
-  } = decideTestMethod(task.content, self_test_rules, blockers, resolvable_blockers, solved_problems)
-  if (!method) {
-    undone_items.push({
-      type: EImplementItemType.BLOCKER,
-      content: task.content,
-      reason: method_blocker ?? `找不到合适的测试方法：${task.content}`,
-      self_test: true,
-    })
-    return { done_items, undone_items, next_items, issue_points, changed_files, new_scripts, edited_test_files }
+  // 需求实现，或者本地或远端有工作分支 → 调 flow-switch-branch 切过去：传入分支操作相关的规则，并要求返回内容文件和要求文件里有变化或新增的
+  const content_paths = pickFilePaths(content)
+  const rule_paths = pickFilePaths(rules)
+  const switch_rules = [...pickBranchRules(rule_list)]
+  if (content_paths.length || rule_paths.length) {
+    switch_rules.push(
+      `切换成功后，把这些文件里和切换之前比有变化的、以及切换之前没有切换之后有的，以列表形式放进补充里返回：实现内容文件 ${content_paths.join('、')} 对应字段 changed_contents，要求文件 ${rule_paths.join('、')} 对应字段 changed_rules`,
+    )
   }
-  // 按方法执行，结果按点记；已经测过或者被卡住的点，接着测时跳过
-  const skip_points: string[] = []
-  while (true) {
-    const result = runSelfTest(task, method, self_test_rules, skip_points)
-    new_scripts.push(...result.new_scripts)
-    edited_test_files.push(...result.edited_test_files)
-    for (const { point, passed, result: point_result } of result.results) {
-      skip_points.push(point)
-      if (!passed) {
-        // 有代码逻辑问题 → 修复和复测两个任务放进「下轮事项」，两个都带上同一个问题，靠它认出是一对
-        next_items.push(
-          { content: `修复「${point}」的代码逻辑问题：${point_result}`, issue: point_result },
-          { content: point, self_test: true, issue: point_result },
-        )
-        issue_points.push(point)
-        continue
-      }
-      // 通过 → 记进「做了」，带上测试方法和采用了的要求
-      const item: IDoneItem = { type: EImplementItemType.SELF_TEST, content: point, method, result: point_result }
-      const adopted_rules = [...new Set([...method_rules, ...result.adopted_rules])]
-      if (adopted_rules.length) item.adopted_rules = adopted_rules
-      done_items.push(item)
-    }
-    if (!result.problem) break
-    // 碰到执行不下去的问题：解决了接着测剩下的点
-    const blocker = handleProblem(result.problem, blockers, resolvable_blockers, solved_problems)
-    if (!blocker) continue
-    // 解决不了：碰到问题的点，和剩下没测的点里同样被这个卡点挡住的，记进「没做」（类型：卡点类）；其余的点和这个卡点无关，接着测
-    const rest_points: string[] = []
-    for (const point of result.untested_points) {
-      if (point !== result.problem_point && !isBlockedBy(point, blocker)) {
-        rest_points.push(point)
-        continue
-      }
-      undone_items.push({ type: EImplementItemType.BLOCKER, content: point, reason: blocker, self_test: true })
-      skip_points.push(point)
-    }
-    // 一个点都没挡住，说明问题不出在具体的点上，剩下的点都测不了
-    if (rest_points.length === result.untested_points.length) {
-      for (const point of rest_points) undone_items.push({ type: EImplementItemType.BLOCKER, content: point, reason: blocker, self_test: true })
-      break
-    }
-    if (!rest_points.length) break
-  }
-  return { done_items, undone_items, next_items, issue_points, changed_files, new_scripts, edited_test_files }
-}
-
-/**
- * 模型判断：任务依不依赖某个点或者某项改动：被依赖的没做成或者有代码逻辑问题时，这个任务也做不了或者测不出真实结果
- * @param task 一个任务
- * @param depended 被依赖的点或者改动
- * @returns 依赖返回 true
- */
-declare function isDependentOn(task: ITaskItem, depended: string): boolean
-
-/**
- * 从本轮剩下的任务里取出依赖它的任务，间接依赖它的也一起取出
- *  - 修复和复测是一对：复测带着和修复同一个问题，修复没做成时直接取出，不用再判断依不依赖
- * @param depended 被依赖的：没做成的改动任务，或者没做成、有代码逻辑问题的点
- * @param remaining_tasks 本轮还没执行的任务，取出的直接从里面去掉
- * @returns 依赖它的任务；没有时为空数组
- */
-function pickDependentTasks(depended: { content: string; issue?: string }, remaining_tasks: ITaskItem[]): ITaskItem[] {
-  const picked: ITaskItem[] = []
-  // 被依赖的：先是它自己，取出来的任务接着当被依赖的往下找，间接依赖的也就取出来了
-  const depended_list = [depended]
-  for (let i = 0; i < depended_list.length; i++) {
-    const { content, issue } = depended_list[i]
-    // 倒着遍历，取出来的直接去掉，不影响还没看的任务
-    for (let j = remaining_tasks.length - 1; j >= 0; j--) {
-      const candidate = remaining_tasks[j]
-      // 修复和配对的复测带着同一个问题，修复没做成，复测直接跟着
-      const paired = issue !== undefined && candidate.self_test === true && candidate.issue === issue
-      if (!paired && !isDependentOn(candidate, content)) continue
-      remaining_tasks.splice(j, 1)
-      picked.push(candidate)
-      depended_list.push(candidate)
-    }
-  }
-  return picked
-}
-
-/**
- * 模型判断：自测点和改动相不相关：改动会不会影响到这个点
- * @param point 自测点
- * @param change 改动：做了的改动内容，或者没做的改动
- * @returns 相关返回 true
- */
-declare function isRelated(point: string, change: string): boolean
-
-/**
- * 从「需求自测点」里取出和本轮「做了」的改动相关、和「没做」的改动都不相关的
- *  - 和「没做」的改动相关的点不测，留在「需求自测点」里，收尾时跟着那项改动记
- * @param done_items 本轮的「做了」
- * @param undone_items 「没做」
- * @param self_test_points 「需求自测点」，取出的直接从里面去掉
- * @returns 取出的需求自测点；没有时为空数组
- */
-function pickRelatedSelfTestPoints(done_items: IDoneItem[], undone_items: IUndoneItem[], self_test_points: string[]): string[] {
-  const picked: string[] = []
-  // 倒着遍历，取出的直接去掉，不影响还没看的点
-  for (let i = self_test_points.length - 1; i >= 0; i--) {
-    const point = self_test_points[i]
-    // 和「没做」的改动相关的不测；只看没做的改动，自测点不看
-    let undone_related = false
-    for (const { content, self_test } of undone_items) {
-      if (self_test || !isRelated(point, content)) continue
-      undone_related = true
-      break
-    }
-    if (undone_related) continue
-    // 和本轮「做了」的改动相关的取出来；只看改动，需求自测点要在和它相关的改动做完后测
-    for (const { type, content } of done_items) {
-      if (type !== EImplementItemType.CHANGE || !isRelated(point, content)) continue
-      picked.unshift(...self_test_points.splice(i, 1))
-      break
-    }
-  }
-  return picked
-}
-
-/**
- * 模型判断：要求里有没有点名这一项不做：不改或者不测
- * @param content 一项改动或者一个自测点
- * @param rules 要求
- * @returns 点名不做时返回那条要求；没有时返回 undefined
- */
-declare function findSkipRule(content: string, rules: string[]): string | undefined
-
-/**
- * 任务列表里有没有和这条描述说的是同一件事的任务
- * @param tasks 任务列表
- * @param content 一条描述
- * @returns 有返回 true
- */
-function hasSameTask(tasks: ITaskItem[], content: string): boolean {
-  for (const task of tasks) if (isSame(task.content, content)) return true
-  return false
-}
-
-/**
- * 本轮执行完，按顺序整理「下轮任务」：需求自测点在提取时已经按要求筛过，执行中产生的要测的点（改动影响到的点、依赖项）都会进「下轮任务」，在这里拦
- *  1. 去重
- *  2. 在「没做」里、有可接受标记或者是卡点类的点，从「下轮任务」里删掉
- *  3. 「自测要求」里点名不测的点，从「下轮任务」里删掉，记进「没做」：类型是自测类，原因写按要求不测，带上那条要求，标记可接受
- *  4. 「做了」里在「下轮任务」里的，从「做了」里删掉
- *  5. 「没做」里在「下轮任务」里的，从「没做」里删掉
- * @param next_tasks 「下轮任务」
- * @param done_items 「做了」，要删的直接从里面删掉
- * @param undone_items 「没做」，要删的直接从里面删掉，点名不测的直接记在里面
- * @param self_test_rules 「自测要求」
- * @returns 整理后的「下轮任务」
- */
-function tidyNextTasks(next_tasks: ITaskItem[], done_items: IDoneItem[], undone_items: IUndoneItem[], self_test_rules: string[]): ITaskItem[] {
-  // 1、去重
-  const unique_tasks: ITaskItem[] = []
-  for (const task of next_tasks) if (!hasSameTask(unique_tasks, task.content)) unique_tasks.push(task)
-  // 2、在「没做」里、有可接受标记或者是卡点类的点，从「下轮任务」里删掉
-  const kept_tasks: ITaskItem[] = []
-  for (const task of unique_tasks) {
-    let skipped = false
-    for (const { type, content, acceptable } of undone_items) {
-      if (!acceptable && type !== EImplementItemType.BLOCKER) continue
-      if (!isSame(task.content, content)) continue
-      skipped = true
-      break
-    }
-    if (!skipped) kept_tasks.push(task)
-  }
-  // 3、「自测要求」里点名不测的点，从「下轮任务」里删掉，记进「没做」；放在第 2 步后面，已经记过没做的点不重复记
-  const tasks: ITaskItem[] = []
-  for (const task of kept_tasks) {
-    const skip_rule = task.self_test ? findSkipRule(task.content, self_test_rules) : undefined
-    if (!skip_rule) {
-      tasks.push(task)
-      continue
-    }
-    undone_items.push({
-      type: EImplementItemType.SELF_TEST,
-      content: task.content,
-      reason: '按要求不测',
-      adopted_rules: [skip_rule],
-      acceptable: true,
-      self_test: true,
-    })
-  }
-  // 4、「做了」里在「下轮任务」里的，从「做了」里删掉；倒着遍历，删了不影响还没看的项
-  for (let i = done_items.length - 1; i >= 0; i--) if (hasSameTask(tasks, done_items[i].content)) done_items.splice(i, 1)
-  // 5、「没做」里在「下轮任务」里的，从「没做」里删掉
-  for (let i = undone_items.length - 1; i >= 0; i--) if (hasSameTask(tasks, undone_items[i].content)) undone_items.splice(i, 1)
-  return tasks
-}
-
-/**
- * 模型判断：排自测任务的先后，能一次测完的几个点合成一个自测任务
- *  - 复测和被依赖的排前，依赖它们的排后，其余按相关性排先后顺序
- * @param self_test_tasks 自测任务
- * @returns 排好、合好的自测任务
- */
-declare function arrangeSelfTests(self_test_tasks: ITaskItem[]): ITaskItem[]
-
-/**
- * 把整理后的「下轮任务」排成下一轮的「任务列表」：先改完所有代码再执行自测，修复任务排前面，自测任务排后面
- * @param next_tasks 整理后的「下轮任务」
- * @returns 下一轮的「任务列表」
- */
-function sortNextTasks(next_tasks: ITaskItem[]): ITaskItem[] {
-  const fix_tasks: ITaskItem[] = []
-  const self_test_tasks: ITaskItem[] = []
-  for (const task of next_tasks) {
-    if (task.self_test) self_test_tasks.push(task)
-    else fix_tasks.push(task)
-  }
-  return [...fix_tasks, ...arrangeSelfTests(self_test_tasks)]
-}
-
-/**
- * 把一个已有的测试文件恢复到 HEAD，撤掉自测时加的用例：git restore --source=HEAD --staged --worktree -- <文件>
- *  - 路径里只要有一个没被 git 跟踪的文件，整条命令就报错、一个都不恢复，所以一次只恢复一个文件；新建的自测脚本不用它，直接删
- * @param file 文件，相对仓库根目录
- * @returns - success: 恢复成功为 true
- *          - error: 恢复失败时的异常；成功时不返回
- */
-declare function restoreFile(file: string): { success: boolean; error?: string }
-
-/**
- * 清理自测脚本：新建的自测脚本删掉，加了自测用例的已有测试文件恢复到 HEAD；逐个处理，清理不掉的记下异常，不影响其他文件
- *  - 往已有测试文件里加用例前，这个文件没有未提交的改动（见 runSelfTest），恢复到 HEAD 只撤掉自测加的用例
- * @param new_scripts 新建的自测脚本，相对仓库根目录
- * @param edited_test_files 加了自测用例的已有测试文件，相对仓库根目录
- * @returns - cleaned: 清理掉的文件
- *          - errors: 清理过程产生的异常信息
- */
-function cleanSelfTestFiles(new_scripts: string[], edited_test_files: string[]): { cleaned: string[]; errors: string[] } {
-  const cleaned: string[] = []
+  const { success, data, reason, extra } = await flowSwitchBranch(work_branch, undefined, switch_rules)
   const errors: string[] = []
-  // 这里在for里try catch 是为了把所有文件都处理完，来获取完整的异常信息
-  for (const file of new_scripts) {
-    try {
-      rmSync(file)
-      cleaned.push(file)
-    } catch (err) {
-      errors.push(`${file}：${(err as unknown as { message: string }).message}`)
-    }
+  if (reason) errors.push(reason)
+  if (!success && !reason) errors.push('切到工作分支失败，按环境问题中断')
+  if (data?.uncommitted_files?.length) errors.push('切到工作分支时工作区里存在尚未提交的文件')
+  // 有变化的文件从补充里取；切换失败时没有
+  const changed = (success ? (extra as { changed_contents?: string[]; changed_rules?: string[] } | undefined) : undefined) || {}
+  return {
+    success,
+    errors: errors.length ? errors : undefined,
+    uncommitted_files: data?.uncommitted_files,
+    changed_contents: changed.changed_contents?.length ? changed.changed_contents : undefined,
+    changed_rules: changed.changed_rules?.length ? changed.changed_rules : undefined,
   }
-  for (const file of edited_test_files) {
-    const { success, error } = restoreFile(file)
-    if (success) cleaned.push(file)
-    else errors.push(`${file}：${error}`)
-  }
-  return { cleaned, errors }
 }
 
 /**
- * 模型生成：汇总改动内容简介和自测结果简介
- * @param done_items 「做了」
- * @param undone_items 「没做」
- * @returns - summary: 改动内容简介；没有改动时不返回
- *          - self_test_summary: 自测结果简介；没自测时不返回
+ * 模型处理：切换分支后，按有变化的实现内容文件和要求文件重新编排实现内容和规则列表
+ *  - 实现内容有变化：重新读 changed_contents 里的文件，去掉这些文件原来的读取异常，替换或补充原内容里对应的部分；读取时新的异常存入 new_content_errors
+ *    - 新内容里带的要求按「规则约定」的优先级并入：和原规则冲突的替换，不冲突的追加，原来来自这些文件、新内容里已经没有的去掉；规则异常存入 new_rule_errors
+ *  - 要求有变化：重新读 changed_rules 里的文件，去掉这些文件原来的读取异常，替换原规则里对应的条目；读取时新的异常存入 new_rule_errors
+ *  - 某一项没有变化时，直接沿用原来的内容、规则和异常，不重构
+ * @param content 原实现内容（切换分支前读到的）；切换前没读到时不传
+ * @param rule_list 原规则列表（切换分支前的）
+ * @param changed_contents 切换分支后有变化或新增的实现内容文件路径；没有变化时不传
+ * @param changed_rules 切换分支后有变化或新增的要求文件路径；没有变化时不传
+ * @param content_errors 重构前已有的实现内容读取异常
+ * @param rule_errors 重构前已有的要求读取异常
+ * @returns - new_content: 重构后的实现内容；还是读不到时为 undefined
+ *          - new_rule_list: 重构后的规则列表
+ *          - new_content_errors: 重构后还在的实现内容读取异常；没有时为空数组
+ *          - new_rule_errors: 重构后还在的要求读取异常；没有时为空数组
  */
-declare function summarizeResult(done_items: IDoneItem[], undone_items: IUndoneItem[]): { summary?: string; self_test_summary?: string }
+declare function rebuildImplementContentAndRuleList(
+  content: string | undefined,
+  rule_list: IRuleItem[],
+  changed_contents: string[] | undefined,
+  changed_rules: string[] | undefined,
+  content_errors: string[],
+  rule_errors: string[],
+): { new_content?: string; new_rule_list: IRuleItem[]; new_content_errors: string[]; new_rule_errors: string[] }
 
 /**
- * 实现函数：不管什么场景，实现完都要自测；自测没问题就完成，代码有问题就修完再测，循环到没问题或者达到最大轮次
- * - 自测由实现者依据本次改动内容来做，改动内容根据场景会有所不同，分为：需求实现内容、联调内容、测试问题修复内容、CR 项处理内容，这里统称为改动内容。
- * - 执行结果只分「做了」和「没做」，只记结局，改动和自测点分开记；
- * - 「做了」的分2类，写明白做的内容，项上带上采用的要求：
- *   - 改动类：改了哪些代码、配置、文档，改动影响到的自测点。
- *   - 自测类：自测的功能点、测试方法和结果。
- * - 「没做」的分三类，都要写清原因：
- *   - 卡点类：被「卡点列表」里的问题挡住、做不了的改动和自测点
- *   - 自测类：所有轮次都执行完后仍有代码逻辑问题、来不及测，或者按要求不测的自测点
- *   - 改动类：按要求不改、和要求冲突的改动，判定不改的 CR 改动项，以及卡点以外的原因做不了的改动
- *   - 每项标明是改动还是自测点；没做成的改动带上做到一半改过的文件，这些文件不算进改动的文件列表
- * - 「没做」里调用者认可或者自己要求的标记可接受，定状态时剔除，比如按要求不改、不测的，理由合理不改的 CR 非必改项
- * - 卡点是执行不下去的问题，前置发现和执行中发现的都算，分两处存，碰到时按 handleProblem 处理：
- *   - 「卡点列表」：自己解决不了的问题，碰到时不再尝试解决：解决不了的环境问题、复现不了的缺陷、联调时的对接问题（对方的实际表现和联调内容对不上，不改本项目的代码去迁就对方）
- *   - 「可解决卡点」：自己能解决的问题，比如本地服务没起、用项目里的脚本就能启动；存卡点信息、解决方式和是否解决过，第一次碰到时解决，之后复用
- * - 开工前检查当前分支是不是流程定的工作分支，拿不到工作分支（单独调用、没有流程）时跳过
- *   - 在工作分支上就继续执行
- *   - 需求实现：不在工作分支上，调 flow-switch-branch 切过去或新建；切换失败按环境问题中断返回
- *   - 其他场景：
- *    - 不在工作分支上并且有未提交改动不自己切回去，中断返回，原因写清当前分支和工作区里没提交的文件，由调用者问用户
- *     （没提交的改动跟着工作目录走，自动切回会把用户在别的分支上没提交的改动一起带过来）
- *    - 不在工作分支上但没有未提交改动：
- *      - 本地或远端有工作分支 → 调 flow-switch-branch 切过去，切换失败按环境问题中断返回；
- *      - 本地和远端都没有（包括远端连不上）→ 中断返回，原因写清是分支不存在还是远端连不上，不新建
- * - 读取要实现的内容，读取过程中有任何异常则中断返回结果
- * - 传了要求时读取要求内容，读取失败按默认规则执行，不阻断执行；从要求内容中提取「实现要求」和「自测要求」
- * - 从内容中提取本项目相关的「改动内容条目」和「需求自测点」，再在本项目的条目和需求自测点里按要求把点名不改、点名不测的和与要求冲突的剔出来记进「没做」（parseImplementContent）；什么改动内容都提取不到时中断返回
- * - 前置发现，开工前一次做完：
- *   - 检测实现、复现和自测要用到的环境（checkEnvironment）
- *   - 测试问题修复：每条缺陷先复现（reproduceBug）；复现不了的记进「卡点列表」，带上复现过程，这条缺陷记进「没做」（类型：卡点类）
- *   - CR 项处理：逐条判定改不改（judgeReviewItem），不改的记进「没做」（类型：改动类），非必改项标记可接受
- * - 「改动内容条目」作为第 0 轮的改动任务放进「任务列表」；需求实现按方案内容实现，联调按内容把本项目这一侧对接上，测试问题修复时去掉复现不了的缺陷，CR 项处理时去掉判定不改的改动项，剩下的按内容改完
- * - while 循环「任务列表」，轮次从 0 开始，第 0 轮是场景改动的实现，第 r 轮是第 r 次自测，最多到第 max_rounds 轮：
- *   - 按先后顺序逐个调用【执行任务】（executeTask），返回的「做了」「没做」推进对应的地方，「下轮事项」存进本轮的「下轮任务」
- *   - 任务里有没做成的改动或者点、有代码逻辑问题的点时，按这些改动和点从本轮剩下的任务里取出依赖它的任务（pickDependentTasks）；修复和复测是一对，修复没做成，复测直接跟着：
- *     - 依赖没做成的 → 记进「没做」，类型和原因跟着被依赖的那项
- *     - 依赖有代码逻辑问题的点的 → 存进「下轮任务」，记下依赖的点，等修复后和复测一起测
- *   - 本轮执行完：从「需求自测点」里取出和本轮「做了」的改动相关、和「没做」的改动都不相关的，作为自测任务存进「下轮任务」（pickRelatedSelfTestPoints）；再按顺序整理「下轮任务」（tidyNextTasks）
- *   - 不是最后一轮，「下轮任务」排成下一轮的「任务列表」（sortNextTasks）
- *   - 最后一轮，「下轮任务」不再排成「任务列表」，全部记进「没做」（类型：自测类）：修复和复测那一对按一个自测点记，原因是仍有代码逻辑问题；因为依赖被挪过来的，原因是依赖的点仍有代码逻辑问题、来不及测；其余的原因是来不及测
- *   - 「任务列表」为空 → 结束循环；第 0 轮一个都没做成时没有要测的点，第 1 轮的「任务列表」就是空的
- * - 循环结束后：
- *   - 「需求自测点」里剩下的记进「没做」，类型和可接受标记跟着相关的改动走，找不到相关的改动时按来不及测记
- *   - 要求删自测脚本时一次清理：新建的删掉，加了自测用例的已有测试文件恢复到 HEAD；清理掉的记进「做了」（类型：改动类，附上采用的要求），清理不掉的记进「没做」（类型：改动类），带上原因；没要求删时默认保留
- * - 定状态只看「做了」和「没做」，不看场景；「没做」的先剔除有可接受标记的：
- *   - 「做了」为空：
- *     - 剔除后的「没做」也为空 → 完成；
- *     - 否则 → 中断
- *   - 「做了」不为空：
- *     - 剔除后的「没做」为空 → 完成；
- *     - 只有自测类 → 没通过；
- *     - 有卡点类或改动类 → 部分完成
- * - 过程中汇总记录：「做了」的改动和「自测点」（带采用的要求）、「没做」的改动和「自测点」（带类型、原因和依据的要求）、做完的改动改过的文件列表、自测脚本列表、执行轮次、改动内容简介、自测结果简介、异常信息
- * @mark 这里说明一下，代码逻辑是体现一个事件的的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，文档中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
- * @param scene 场景：需求实现、联调、测试问题修复、CR 项处理；自测问题修复是循环里第 1 轮起固定做的事
+ * 模型执行：从实现内容里提取任务，非自测的进任务列表，自测点进自测任务列表；类型分别为改动、联调、BUG修复、CR项处理、自测、其他验证，定义见 EImplementTaskType，不同类型的处理在处理任务函数里写明
+ *  - 每条任务带编号、类型、内容、可跳过标记和匹配规则（对这条任务生效、和默认做法不一致的规则，没有时为空数组）
+ *  - 内容或者要求里明确不做的，进对应的列表，处置或结果记不做，原因是依据的那句，供调用者确认
+ *  - 不归本项目、超出项目边界的，进对应的列表，处置或结果记非本项目，供调用者确认；一条只记一种，先看明确不做，再看归不归本项目、最后看是否可跳过
+ *  - 自测这一步只取内容里写明的自测点，改动后的影响点在执行时作为自测任务加入；只做提取和记录，不执行自测
+ *  - 可跳过标记：可以跳过或者本次可以不执行的标记为可跳过，其余标记为必须做
+ * @param implement_content 要实现的内容
+ * @param rule_list 规则列表，已经包含实现内容里带的要求和技能默认规则
+ * @returns - task_items: 按内容里的先后顺序提取出的非自测任务，没有时为空数组；此时每一项的 depend_ids 和 test_ids 为空数组，等执行时再处理
+ *          - self_test_items: 内容里写明的自测任务，没有时为空数组
+ */
+declare function parseTaskList(implement_content: string, rule_list: IRuleItem[]): { task_items: IImplementTaskItem[]; self_test_items: IImplementTaskItem[] }
+
+/**
+ * 模型根据任务列表提取项目信息，调整任务列表并排出初始顺序；这些信息在上下文记忆中有则提取，没有则在项目中提取：
+ * - 基本信息：技术栈、环境依赖、目录结构、框架、架构、工程化、检查测试验证工具等；
+ * - 并根据任务列表的定位在项目中的相关模块分布；
+ * - 根据获取到的信息和任务列表数据，判断是否需要做调整；
+ *   - 内容里没提到、不做就无法执行的配套改动，作为改动任务加进列表，
+ *     - 可跳过标记跟着依赖它的原任务（原任务必须做则必须做，原任务可跳过则可跳过）；
+ *     - 多个任务依赖它时，有一个必须做就它必须做，只有全部原任务都可跳过时才标记为可跳过；
+ *     - 补充任务只做保证原任务能执行的最小配套改动，不顺带扩大改动范围；
+ *   - 根据信息识别是否存在需要拆分或合并的任务（如一个任务横跨多个模块、或多个任务落在同一处），按项目的模块分布拆分或合并任务，并写明调整原因：
+ *     - 拆分出来的任务继承原任务的类型和可跳过标记；
+ *     - 只合并类型相同的任务，避免验证、自测和改动的处理方式混淆；合并后的任务只要其中任一原任务是必须做的，就标记为必须做，并记录提升原因；
+ * - 排出任务列表的初始顺序：
+ *   - 先按内容里的先后和只看模块分布就能确定的先后调整（比如加字段的改动排在用到这个字段的任务之前）；
+ *   - 补充的任务排在依赖它的原任务之前，拆分出来的放原任务的位置，合并的放第一个被合并的任务位置，同一模块的任务尽量相邻；
+ * - 这一步不构建依赖列表、测试列表，也不做可跳过标记的提升，这些在每条任务动手前读完代码后再做；
+ * - 过程产生的异常不阻塞执行，存入异常列表最后返回；
+ * - 这一步不执行任务命令和改任何文件
+ * @param task_items 第6步提取得到的非自测任务
+ * @returns project_info 项目信息，包含技术栈、环境依赖、目录结构、框架、架构、工程化、检查测试验证工具和命令、任务对应的模块分布；
+ *          task_list 按项目实际情况调整、排好初始顺序的任务列表，补充、拆分、合并的任务写明调整原因，没有调整时与传入的任务列表一致；依赖列表和测试列表为空数组
+ *          errors 过程中产生的不阻塞执行的异常信息，没有时不返回
+ */
+declare function parseProjectDataByTasks(task_items: IImplementTaskItem[]): { project_info?: IProjectInfo; task_list: IImplementTaskItem[]; errors?: string[] }
+
+/**
+ * 模型执行：处理一条处置为空的非自测任务，改动后的自测不在这里做，所有任务处理完后统一做，见 runSelfTests：
+ * 1、读代码：读这条任务涉及的模块和代码，任务列表里同一模块还没做的任务一起看，读到的结果记在对应任务的 read_notes 上。读完发现这条任务不归本项目 → 处置记非本项目，不再处理；只有一部分不归本项目 → 那部分另记一条处置为非本项目的任务，本任务只留本项目的部分接着处理，调整原因写明去掉了哪部分
+ * 2、可跳过评估：标了可跳过的，按项目信息、读到的代码和要先做的前置评估执行成本，评估下来不做 → 处置记跳过，不再处理
+ * 3、前置依赖：看这条任务要先做完哪些改动才能做，只算改动性的，环境、本地服务、依赖安装、验证脚本这类看第4步。有前置时先不做当前任务：
+ *    - 前置在任务列表里 → 先做它；不在 → 在当前任务之前补一条前置任务并先做，可跳过标记和当前任务一致，调整原因写明是执行时补充的
+ *    - 依赖的是处置为不做的 → 不补任务，当前任务处置记没做，原因写清依赖的是哪一项
+ *    - 依赖的是处置为非本项目的 → 不补任务，本项目这一侧能按内容里的约定写的照常做，写不下去的处置记没做
+ *    - 依赖的任务编号记进当前任务的 depend_ids
+ *    - 依赖链上最后一个必须做的任务，它前面的任务都保持必须做：有可跳过的去掉可跳过标记、记下提升原因，已跳过的清掉处置，放到当前任务之前重做
+ *    - 先做的前置最后记了跳过或者没做 → 当前任务处置记没做，原因写清依赖的是哪一项
+ * 4、卡点（挡住任务执行的环境问题；要先做的改动按第3步，对接问题不算卡点）：动手前看有没有挡住这条任务的，从项目信息和读到的代码里找处理办法（起本地服务、跑前置脚本、装依赖、开 debug 等）。找不到办法 → 处置记没做，不再处理；有办法的处理，处理失败 → 没做。要用哪些工具按这条任务的类型看
+ * 5、按任务类型处理：
+ *    - 改动任务：读到的代码已经实现了这条任务的 → 不改，记下依据，处置按处置规则定；否则改动前根据第1步读到的结果，对要改的文件做基线检查和验证，原本就存在的问题记进原有问题，不修，后续验证自测时留作参考
+ *    - 联调任务：核对任务内容和相关模块、代码的状态，已经被其他任务实现或者无需改动的，按处置规则记处置，否则按改动任务处理；不通过的先判断是不是对接问题
+ *    - BUG修复任务：根据第1步读到的信息，尝试按照提供的工具复现问题，要用的工具按第4步处理
+ *      - 复现出来了，复现过程没问题、问题确实在 → 按改动任务处理
+ *      - 无法复现（有工具，工具执行没问题）：先看记录里的问题是不是已经解决了。已经解决的，看是不是被某次任务处理了，是就记下依据，不是就记：已解决，依据未知；处置按处置规则定。没解决、但对照记录（报错信息、复现步骤、表现描述）读代码，能直接确定记录里的问题出在本项目代码的哪里的 → 按改动任务处理，只改记录里的问题。都不是的处置记没做
+ *    - CR项处理任务：根据任务信息，找到意见对应位置的代码，判断提出的改动意见是否符合
+ *      - 意见指的问题被这次执行里的其他任务改好了 → 不改，处置记已完成，原因写清依据
+ *      - 符合 → 按改动任务处理
+ *      - 不符合（意见指的问题原本（这次执行之前）就没有、CR 误判）→ 处置记没做，原因写清依据
+ *      - 要用的工具按第4步处理；工具跑了但验证不出意见指的问题的，参考 BUG修复任务的无法复现
+ *    - 其他验证任务：按内容验证，通过的按处置规则记处置，不通过的按改动任务处理
+ * 6、按任务内容执行；改过的文件记进 changed_files
+ * 7、改了文件之后：和改动前的基线比。到自测任务列表里找和这次改动相关的，编号记进这条任务的 test_ids；没覆盖完这次改动的影响范围 → 新建自测任务进自测任务列表，编号记进 test_ids
+ * 处置的取值见 EImplementTaskDisposition
+ * @param task 当前任务
+ * @param project_info 项目信息
+ * @param records 执行中维护的记录，原地改
+ * @returns 这次处理过的任务编号：当前任务，以及第3步里先做掉的前置任务
+ */
+declare function processTask(task: IImplementTaskItem, project_info: IProjectInfo | undefined, records: IImplementRecords): string[]
+
+/**
+ * 模型执行：所有非自测任务处理完后统一自测，再按轮次修复，返回执行到第几轮
+ * 8、执行自测任务：自测任务列表里结果为空的逐条执行
+ *    - 要测的内容不归本项目的，结果记非本项目，只有一部分是本项目的同 processTask 第1步
+ *    - 要测的改动全都没做或被跳过的，不执行，结果记没做
+ *    - 标了可跳过的按 processTask 第2步评估，评估下来不做的结果记跳过
+ *    - 有没做或被跳过的，只测和已做改动有关的部分，其余部分不测并在原因里写明
+ *    - 要用的工具和环境按 processTask 第4步处理，处理不了的结果记没做
+ *    - 按任务内容和读到的信息做，做法见下面的自测定义；结果记通过或不通过，不通过的带上 failed_points；不通过的先判断是不是对接问题，是对接问题的结果记没做
+ * 9、自测轮次：第8步算第一轮，从第二轮起处理自测任务列表里结果为不通过的，最多到 max_self_test_rounds。每轮：把要处理的自测任务的结果清掉 → 修改 → 定影响范围、补自测任务、更新 test_ids 的引用 → 重测这些自测任务和影响范围里的 → 记结果。没有不通过的就提前结束
+ * 自测定义：开发对这次改动做的自我验证，目的是确认改动按预期跑通、没弄坏改动碰到的地方，达到能交给测试的质量；不按需求和验收标准设计和执行用例，不给是否通过的结论
+ *  - 测什么：内容里写明的自测点（比如方案里的自测项、缺陷记录的复现步骤），以及改动本身的逻辑验证和改动对应的调用方验证
+ *  - 怎么测：给改动写或补单测并跑到通过；把改动跑起来验证（调接口、跑脚本、建MOCK数据、写SQL查结果、模拟请求、打开浏览器操作等）；联调按约定和对方接口跑通；BUG修复按缺陷记录的复现步骤确认问题不再出现
+ *  - 环境：能拿到的就用（本地、开发环境、沙箱等），拿不到的结果记没做并写清原因；测的范围不因为环境能用就扩大
+ *  - 不测什么：系统的边界、异常、兼容、性能测试，跨模块的端到端场景，这些写了没测到的，交给测试
+ *  - 结果：自测任务记通过或不通过，不通过的带上不通过的点和原因，没做、跳过、非本项目、不做的见 ESelfTestResult；不通过的按第9步的轮次修完再测；最后交代改了什么（脚本、MOCK数据、SQL文件等自测过程对项目文件的改写）、自测了什么、结果怎样、哪些没测到，写进 self_test_summary；自测了什么、结果怎样就是 self_test_list 按返回表精简后的 list（每条的编号、内容、结果、不通过的点、原因）
+ * @param project_info 项目信息
+ * @param records 执行中维护的记录，原地改
+ * @param max_self_test_rounds 最大自测轮次
+ * @returns rounds 执行到第几轮；self_test_summary 自测总结
+ */
+declare function runSelfTests(
+  project_info: IProjectInfo | undefined,
+  records: IImplementRecords,
+  max_self_test_rounds: number,
+): { rounds: number; self_test_summary: IImplementResult['self_test_summary'] }
+
+/**
+ * 工具执行：按返回表把任务列表精简成返回的任务列表：每条留编号、内容、处置、原因、调整原因、提升原因；处置不是已完成的，把 test_ids 里结果不是通过的自测任务编号记进 affected_by；类型、可跳过标记、匹配规则、依赖列表、测试列表是执行用的，不返回
+ * @param records 执行中维护的记录
+ * @returns 返回用的任务列表
+ */
+declare function toResultTaskList(records: IImplementRecords): IImplementResultTaskItem[]
+
+/**
+ * 模型执行：10、对这次改过的全部文件再跑一次基线检查和验证，和改动前的基线比
+ * @param project_info 项目信息
+ * @param records 执行中维护的记录，原地改
+ */
+declare function verifyBaselineForChangedFiles(project_info: IProjectInfo | undefined, records: IImplementRecords): void
+
+/**
+ * 模型执行：11、按处置规则，根据关联自测的结果记任务列表里每条任务的处置；处置的定义见 EImplementTaskDisposition
+ * @param records 执行中维护的记录，原地改
+ */
+declare function updateTaskDisposition(records: IImplementRecords): void
+
+/**
+ * 多场景（需求实现、联调、问题修复、CR 项处理）实现函数：
+ * 1、验证参数，不符合则中断返回
+ * 2、读取要实现的内容和要求：文件可能要切到工作分支才读得到，读取异常先记下，第5步之后还读不到才中断返回
+ * 3、获取规则列表（包含实现内容里带的要求），并入技能默认规则，让它对后面的整个过程持续生效，切分支也在内
+ * 4、检测分支信息和切换分支，不成功则中断返回
+ * 5、切换分支后实现内容文件或要求文件有变化的，按切换后的内容重新编排实现内容和规则列表并重新生效；内容还有读取异常或者为空则中断返回
+ * 6、从实现内容里提取任务，非自测的进任务列表，自测点进自测任务列表，并打上可跳过标记；任务列表和自测任务列表都为空则中断返回
+ * 7、获取项目信息和相关命令，必要时调整任务列表并排出初始顺序，这一步不执行任务和命令；依赖和关联在每条任务动手前读完代码再构建
+ * 8、按初始顺序逐条处理任务列表里处置为空的任务，见 processTask；处理过程里补进来的前置任务跟着处理
+ * 9、所有任务处理完后统一自测，再按轮次修复，见 runSelfTests
+ * 10、对改过的全部文件再跑一次基线检查和验证
+ * 11、按处置规则记各任务的处置，组装结果：任务列表里必须做的任务（处置不是不做、非本项目、跳过的）都是已完成为完成，否则部分完成
+ * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，文档中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
+ * @param type 场景类型：需求实现、联调、问题修复、CR 项处理；只决定分支策略，任务怎么处理跟内容走
  * @param content 场景下需要完成的实现内容：方案、缺陷记录、联调内容或 CR 结果，可以是文件路径或内容本身
- * @param rules 对实现内容的要求；可以是文件路径或者内容列表；默认取上下文里已加载的规则文件（全局或项目）中的相关要求，传入的要求和它冲突时，以传入的为准
- * @param max_rounds 最大自测轮数，默认5轮；第 0 轮的实现不算
- * @returns 返回是否执行成功，完成时成功，部分完成、没通过和中断时失败；结果数据里的状态区分四种结局，并带上汇总记录
- *          - 完成：剔除有可接受标记项后没有「没做」的，反馈给调用者
- *          - 部分完成：有「做了」的，「没做」的里有卡点类或改动类；能做的做完了，带原因，剩下的由调用者反馈
- *          - 没通过：有「做了」的，「没做」的只有自测类：到最后一轮仍有代码逻辑问题、或者来不及测的自测点；带原因，反馈给调用者
- *          - 中断：不在工作分支上、切换分支失败、读取内容异常、内容为空、什么改动内容都提取不到、「做了」为空且「没做」剔除可接受标记项后不为空，带原因，反馈给调用者
+ * @param work_branch 工作分支：如果当前分支不是工作分支，按场景不同处理，git 仓库里必传，非 git 仓库里可不传
+ * @param rules 对实现内容的要求；可以是文件路径或者内容列表；没有传入则只有技能默认规则、上下文里已加载的规则和实现内容里带的要求参与
+ * @param max_self_test_rounds 最大自测轮次：第一轮为首次自测，之后每轮处理结果为不通过的自测任务；不大于 0 或者没传都按 3
+ * @returns 返回是否执行成功；状态为完成时成功，部分完成、中断时失败，带原因反馈给调用者
  */
 export default async function implement(
-  scene: EImplementScene,
+  type: EImplementScene,
   content: string | string[],
+  work_branch?: string,
   rules?: string | string[],
-  max_rounds: number = 5,
+  max_self_test_rounds = 3,
 ): Promise<ISkillResult<IImplementResult>> {
   const res: IImplementResult = { status: EImplementStatus.INTERRUPTED }
+  const is_git_repo = isGitRepo()
+  // 1、前置参数检测，没有就中断返回，原因写清楚
+  if (!type) return generateSkillResult(res, false, '请提供场景类型')
+  if (!content || (Array.isArray(content) && content.length === 0)) return generateSkillResult(res, false, '请提供实现内容')
+  if (is_git_repo && !work_branch) return generateSkillResult(res, false, '请提供工作分支')
+  const rounds_limit = max_self_test_rounds > 0 ? max_self_test_rounds : 3
+
   // 所有不阻塞的异常信息
   const all_errors: string[] = []
 
-  // 1、开工前检查当前分支是不是流程定的工作分支，拿不到工作分支（单独调用、没有流程）时跳过
-  const work_branch = getWorkBranch()
-  const current_branch = work_branch && getCurrentBranch()
-  if (work_branch && current_branch !== work_branch) {
-    if (scene !== EImplementScene.REQ) {
-      const uncommitted_files = [...new Set([...listChanged(), ...listUntracked()])]
-      if (uncommitted_files.length) {
-        // 存在未提交改动不自己切回去，中断返回，原因写清当前分支不是工作分支和工作区里存在没提交的文件
-        all_errors.push(`工作区里没提交的文件：${uncommitted_files.join('、')}`)
-        const reasons = [`当前分支${current_branch || '（detached HEAD）'}不是工作分支${work_branch}，没有自动切回，请确认后切到工作分支再继续`, ...all_errors]
-        return generateSkillResult(res, false, reasons.join('\n'))
-      } else {
-        // 本地和远端都没有（包括远端连不上）→ 中断返回，原因写清是分支不存在还是远端连不上，不新建
-        const { local, remote, unreachable } = getBranchState(work_branch)
-        if (!local && !remote) {
-          const reason = unreachable ? `远端连不上，无法确认工作分支${work_branch}是否存在` : `本地和远端都没有工作分支${work_branch}`
-          return generateSkillResult(res, false, [reason, ...all_errors].join('\n'))
-        }
-      }
-    }
-    // 本地或远端有工作分支 → 调 flow-switch-branch 切过去，切换失败按环境问题中断返回；
-    const { success, data, reason } = await flowSwitchBranch(work_branch)
-    if (!success) return generateSkillResult(res, false, [`切到工作分支${work_branch}失败，按环境问题中断`, reason].filter(Boolean).join('\n'))
-    if (reason) all_errors.push(reason)
-    if (data.uncommitted_files?.length) all_errors.push(`切到工作分支时带过来的没提交的文件：${data.uncommitted_files.join('、')}`)
+  // 2、读取要实现的内容：文件可能要切到工作分支才读得到，读取异常先记下，这里不中断
+  let { content: implement_content, errors: content_errors } = resolveFileContent(content)
+  // 3、拿到规则列表，实现内容里带的要求一起提取，并入技能默认规则，让它对后面的整个过程持续生效，切分支也在内；要求的读取异常先记下，补读后再定
+  let { rule_list, errors: rule_errors } = parseRuleList(rules, implement_content)
+  mergeSkillDefaultRuleList(rule_list, DEFAULT_RULE_LIST)
+  applyRuleList(rule_list, all_errors)
+
+  // 4、检测分支信息和切换分支，不成功则中断返回
+  const {
+    success: branch_check_success,
+    errors: branch_check_errors,
+    uncommitted_files,
+    changed_contents,
+    changed_rules,
+  } = await checkAndSwitchBranch(type, work_branch!, content, rules, rule_list)
+  if (uncommitted_files?.length) res.uncommitted_files = uncommitted_files
+  if (!branch_check_success) return generateSkillResult(res, false, [...(branch_check_errors || []), ...all_errors].join('\n'))
+  if (branch_check_errors?.length) all_errors.push(...branch_check_errors)
+
+  // 5、切换后实现内容文件或要求文件有变化的，按切换后的内容重新编排，规则列表重新生效
+  if (changed_contents || changed_rules) {
+    const rebuilt = rebuildImplementContentAndRuleList(implement_content, rule_list, changed_contents, changed_rules, content_errors, rule_errors)
+    implement_content = rebuilt.new_content
+    rule_list = rebuilt.new_rule_list
+    content_errors = rebuilt.new_content_errors
+    rule_errors = rebuilt.new_rule_errors
+    mergeSkillDefaultRuleList(rule_list, DEFAULT_RULE_LIST)
+    applyRuleList(rule_list, all_errors)
   }
-
-  // 2、读取要实现的内容，读取过程中有任何异常则中断返回结果
-  const { content: implement_content, errors: content_errors } = resolveFileContent(content)
-  if (content_errors.length > 0) return generateSkillResult(res, false, [...content_errors, ...all_errors].join('\n'))
+  // 内容还有读取异常（没切分支的、切了分支重新读后还在的）→ 中断；一个值都没有 → 中断；要求读不到不阻断
+  if (content_errors.length > 0) return generateSkillResult(res, false, ['读取实现内容异常', ...content_errors, ...all_errors].join('\n'))
   if (!implement_content) return generateSkillResult(res, false, ['没有要实现的内容', ...all_errors].join('\n'))
-
-  // 3、传了要求时读取要求内容，读取失败按默认规则执行，不阻断执行
-  const { rule_list, errors: rule_errors } = parseRuleList(rules)
   if (rule_errors.length > 0) all_errors.push(...rule_errors)
 
-  // 4、提取本项目相关的「改动内容条目」和「需求自测点」，按要求把点名不改、点名不测的和与要求冲突的剔出来记进「没做」；什么改动内容都提取不到时中断返回
-  const { changes, self_test_points, excluded_items } = parseImplementContent(implement_content, scene, rule_list)
-  // 剔出来的里有改动，也算提取到了改动内容；只剔出了自测点不算
-  let has_excluded_change = false
-  for (const { self_test } of excluded_items) {
-    if (self_test) continue
-    has_excluded_change = true
-    break
-  }
-  if (!changes.length && !has_excluded_change) return generateSkillResult(res, false, ['内容里没有要改动的内容', ...all_errors].join('\n'))
-  const { implement_rules, self_test_rules, remove_scripts_rule } = splitImplementRules(rule_list)
-  const done_items: IDoneItem[] = []
-  const undone_items: IUndoneItem[] = [...excluded_items]
-
-  // 5、前置发现，开工前一次做完；「改动内容条目」作为第 0 轮的改动任务放进「任务列表」
-  const { blockers, resolvable_blockers } = checkEnvironment(scene, changes, self_test_points)
-  let task_list: ITaskItem[] = []
-  for (const item of changes) {
-    if (scene === EImplementScene.TEST_BUG_FIX) {
-      // 测试问题修复：复现不了的记进「卡点列表」，这条缺陷记进「没做」（类型：卡点类），不放进「任务列表」
-      const { reproduced, process: reproduce_process } = reproduceBug(item, self_test_rules, blockers, resolvable_blockers)
-      if (!reproduced) {
-        const blocker = `复现不了的缺陷：${item}；复现过程：${reproduce_process}`
-        blockers.push(blocker)
-        undone_items.push({ type: EImplementItemType.BLOCKER, content: item, reason: blocker })
-        continue
-      }
-    } else if (scene === EImplementScene.REVIEW_ITEMS_HANDLE) {
-      // CR 项处理：判定不改的记进「没做」（类型：改动类），非必改项标记可接受，不放进「任务列表」
-      const { required, change, reason = '' } = judgeReviewItem(item)
-      if (!change) {
-        const undone_item: IUndoneItem = { type: EImplementItemType.CHANGE, content: item, reason }
-        if (!required) undone_item.acceptable = true
-        undone_items.push(undone_item)
-        continue
-      }
-    }
-    task_list.push({ content: item })
+  // 6、从实现内容里提取任务，非自测的进任务列表，自测点进自测任务列表，并打上可跳过标记
+  const { task_items, self_test_items } = parseTaskList(implement_content, rule_list)
+  if (task_items.length === 0 && self_test_items.length === 0) {
+    // 没有解析出任何任务项，说明实现内容无法转化为可执行任务，中断返回
+    return generateSkillResult(res, false, ['没有解析出可执行的任务项', ...all_errors].join('\n'))
   }
 
-  // 6、while 循环「任务列表」，轮次从 0 开始，第 0 轮是场景改动的实现，第 r 轮是第 r 次自测，最多到第 max_rounds 轮；「任务列表」为空时结束
-  const changed_files = new Set<string>()
-  // 新建的自测脚本和加了自测用例的已有测试文件，要求删脚本时分开清理
-  const new_scripts = new Set<string>()
-  const edited_test_files = new Set<string>()
-  let round = 0
-  while (task_list.length) {
-    res.rounds = round
-    // 「下轮任务」：本轮每个任务返回的「下轮事项」都存进来
-    const next_tasks: ITaskItem[] = []
-    // 本轮的「做了」，本轮执行完取相关的需求自测点时用
-    const round_done_items: IDoneItem[] = []
-    // 按先后顺序逐个调用【执行任务】；本轮剩下的任务里，依赖没做或者有代码逻辑问题的任务会被取走
-    const remaining_tasks = [...task_list]
-    let task = remaining_tasks.shift()
-    while (task) {
-      const result = executeTask(task, task_list, implement_rules, self_test_rules, blockers, resolvable_blockers)
-      done_items.push(...result.done_items)
-      round_done_items.push(...result.done_items)
-      undone_items.push(...result.undone_items)
-      next_tasks.push(...result.next_items)
-      for (const file of result.changed_files) changed_files.add(file)
-      for (const script of result.new_scripts) new_scripts.add(script)
-      for (const file of result.edited_test_files) edited_test_files.add(file)
-      // 依赖没做成的 → 记进「没做」，类型和原因跟着被依赖的那项；改动任务没做成时被依赖的是任务本身，带着问题，修复能配上它的复测
-      for (const undone of result.undone_items) {
-        const depended = task.self_test ? { content: undone.content } : task
-        for (const dependent of pickDependentTasks(depended, remaining_tasks)) {
-          const dependent_item: IUndoneItem = { type: undone.type, content: dependent.content, reason: `依赖的「${undone.content}」没做：${undone.reason}` }
-          if (dependent.self_test) dependent_item.self_test = true
-          undone_items.push(dependent_item)
-        }
-      }
-      // 依赖有代码逻辑问题的点的 → 存进「下轮任务」，记下依赖的点，等修复后和复测一起测
-      for (const point of result.issue_points)
-        for (const dependent of pickDependentTasks({ content: point }, remaining_tasks)) next_tasks.push({ ...dependent, deferred_by: point })
-      task = remaining_tasks.shift()
-    }
-    // 本轮执行完：从「需求自测点」里取出和本轮「做了」相关的，作为自测任务存进「下轮任务」，并从「需求自测点」里去掉
-    for (const point of pickRelatedSelfTestPoints(round_done_items, undone_items, self_test_points)) next_tasks.push({ content: point, self_test: true })
-    // 按顺序整理「下轮任务」
-    const tidied_tasks = tidyNextTasks(next_tasks, done_items, undone_items, self_test_rules)
-    // 最后一轮，「下轮任务」不再排成「任务列表」，全部记进「没做」（类型：自测类）
-    if (round === max_rounds) {
-      for (const { content, self_test, issue, deferred_by } of tidied_tasks) {
-        // 修复和复测那一对按一个自测点记：跳过修复任务，复测任务的原因是仍有代码逻辑问题；因为依赖被挪过来的，原因是依赖的点仍有代码逻辑问题、来不及测；其余的原因是来不及测
-        if (!self_test) continue
-        let reason = '来不及测'
-        if (deferred_by) reason = `来不及测：依赖的「${deferred_by}」仍有代码逻辑问题`
-        else if (issue) reason = `仍有代码逻辑问题：${issue}`
-        undone_items.push({ type: EImplementItemType.SELF_TEST, content, reason, self_test: true })
-      }
-      break
-    }
-    // 不是最后一轮，「下轮任务」排成下一轮的「任务列表」
-    task_list = sortNextTasks(tidied_tasks)
-    round++
+  // 7、根据任务识别项目信息，必要时补充、拆分、合并任务并排出初始顺序
+  const { task_list, project_info, errors: project_errors } = parseProjectDataByTasks(task_items)
+  if (project_errors?.length) all_errors.push(...project_errors)
+  const records: IImplementRecords = { task_list, self_test_list: self_test_items, existing_issues: [], changed_files: [] }
+
+  // 8、按初始顺序逐条处理任务列表里处置为空、还没处理过的任务；前置任务在处理当前任务时先做掉，补进来的排在当前任务之前，所以处理完按当前任务的新位置接着往下
+  const handled_ids = new Set<string>()
+  for (let index = 0; index < records.task_list.length; index++) {
+    const task = records.task_list[index]
+    if (task.disposition || handled_ids.has(task.id)) continue
+    processTask(task, project_info, records).forEach((id) => handled_ids.add(id))
+    index = records.task_list.indexOf(task)
   }
 
-  // 7、循环结束后：「需求自测点」里剩下的记进「没做」，类型和可接受标记跟着相关的改动走
-  const left_items: IUndoneItem[] = []
-  for (const point of self_test_points) {
-    // 找不到相关的改动时按来不及测记
-    let left_item: IUndoneItem = { type: EImplementItemType.SELF_TEST, content: point, reason: '来不及测', self_test: true }
-    for (const { type, content, reason, acceptable, self_test } of undone_items) {
-      // 只看没做的改动，自测点不看
-      if (self_test || !isRelated(point, content)) continue
-      left_item = { type, content: point, reason: `相关的改动「${content}」没做：${reason}`, self_test: true }
-      if (acceptable) left_item.acceptable = true
-      break
-    }
-    left_items.push(left_item)
-  }
-  undone_items.push(...left_items)
-  // 要求删自测脚本时一次清理：新建的删掉，加了自测用例的已有测试文件恢复到 HEAD；清理掉的记进「做了」（类型：改动类，附上采用的要求），清理不掉的记进「没做」（类型：改动类），带上原因；没要求删时默认保留
-  if (remove_scripts_rule && (new_scripts.size || edited_test_files.size)) {
-    const { cleaned, errors } = cleanSelfTestFiles([...new_scripts], [...edited_test_files])
-    for (const file of cleaned) {
-      new_scripts.delete(file)
-      edited_test_files.delete(file)
-    }
-    if (cleaned.length)
-      done_items.push({ type: EImplementItemType.CHANGE, content: `清理自测脚本：${cleaned.join('、')}`, adopted_rules: [remove_scripts_rule] })
-    if (errors.length)
-      undone_items.push({
-        type: EImplementItemType.CHANGE,
-        content: `清理自测脚本：${[...new_scripts, ...edited_test_files].join('、')}`,
-        reason: errors.join('\n'),
-      })
-  }
-
-  // 8、定状态只看「做了」和「没做」，不看场景；「没做」的先剔除有可接受标记的，一次遍历算完
-  // 剔除后还有没做的
-  let has_undone = false
-  // 有卡点类或改动类的：碰到一个就能定是部分完成，不用再往下看；只碰到自测类的要接着看
-  let has_blocker_or_change = false
-  for (const { type, acceptable } of undone_items) {
-    if (acceptable) continue
-    has_undone = true
-    if (type !== EImplementItemType.SELF_TEST) {
-      has_blocker_or_change = true
-      break
-    }
-  }
-  if (!has_undone) res.status = EImplementStatus.COMPLETED
-  else if (!done_items.length) res.status = EImplementStatus.INTERRUPTED
-  else res.status = has_blocker_or_change ? EImplementStatus.PARTIAL : EImplementStatus.NOT_PASSED
-
-  // 9、汇总记录：「做了」「没做」、做完的改动改过的文件列表、自测脚本列表、执行轮次、改动内容简介、自测结果简介、异常信息
-  if (done_items.length) res.done_items = done_items
-  if (undone_items.length) res.undone_items = undone_items
-  if (changed_files.size) res.changed_files = [...changed_files]
-  const left_scripts = [...new_scripts, ...edited_test_files]
-  if (left_scripts.length) res.self_test_scripts = left_scripts
-  const { summary, self_test_summary } = summarizeResult(done_items, undone_items)
-  if (summary) res.summary = summary
-  if (self_test_summary) res.self_test_summary = self_test_summary
-  // 完成时成功，异常信息不阻塞也一并返回；其余状态失败，带上原因，详细的在「没做」里
-  if (res.status === EImplementStatus.COMPLETED) return generateSkillResult(res, true, all_errors.join('\n') || undefined)
-  let status_reason = '一个改动都没做成，原因见「没做」'
-  if (res.status === EImplementStatus.PARTIAL) status_reason = '有被卡点挡住、或者没做成的改动和自测点，能做的做完了，原因见「没做」'
-  else if (res.status === EImplementStatus.NOT_PASSED) status_reason = '到最后一轮仍有代码逻辑问题或者来不及测的自测点，见「没做」'
-  return generateSkillResult(res, false, [status_reason, ...all_errors].join('\n'))
+  // 9、所有任务处理完后统一自测，再按轮次修复
+  const { rounds, self_test_summary } = runSelfTests(project_info, records, rounds_limit)
+  // 10、对改过的全部文件再跑一次基线检查和验证
+  verifyBaselineForChangedFiles(project_info, records)
+  // 11、按处置规则记各任务的处置，组装结果
+  updateTaskDisposition(records)
+  const not_required = [EImplementTaskDisposition.NOT_TODO, EImplementTaskDisposition.OUT_OF_PROJECT, EImplementTaskDisposition.SKIPPED]
+  const must_do_tasks = records.task_list.filter((task) => !not_required.includes(task.disposition!))
+  res.status = must_do_tasks.every((task) => task.disposition === EImplementTaskDisposition.DONE) ? EImplementStatus.COMPLETED : EImplementStatus.PARTIAL
+  res.rounds = rounds
+  res.task_list = toResultTaskList(records)
+  res.self_test_summary = self_test_summary
+  if (records.changed_files.length > 0) res.changed_files = records.changed_files
+  if (records.existing_issues.length > 0) res.existing_issues = records.existing_issues
+  return generateSkillResult(res, res.status === EImplementStatus.COMPLETED, all_errors.join('\n') || undefined)
 }
