@@ -213,7 +213,7 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
       status: todo
       confirm: true
       skills:
-        - { skill: deep-discuss, params: { scene: review-criteria, spec: '$ref[docs.spec-tech]' } }
+        - { skill: deep-discuss, params: { scene: review, spec: '$ref[docs.spec-tech]' } }
 
 - node: test
   tasks:

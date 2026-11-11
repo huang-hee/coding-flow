@@ -223,6 +223,8 @@ export type TRef = `$ref[${string}]`
 export enum ERuleSource {
   /** 「要求」参数传入的 */
   PARAM = 'param',
+  /** 技能自带的默认规则：只有 PARAM 能覆盖它，和其余来源冲突时按它；目前只有 deep-discuss 有 */
+  SKILL = 'skill',
   /** 参考模板里的要求：对怎么写的约束，不管模板里标的是要求、说明还是文档约定；和 CONTENT 不会在同一个技能里同时出现 */
   TEMPLATE = 'template',
   /** 内容里带的：从实现内容、改动内容里提取的对执行方式的约束 */

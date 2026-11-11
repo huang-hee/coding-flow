@@ -267,7 +267,7 @@ nodes:
         status: todo
         confirm: true
         skills:
-          - { skill: deep-discuss, params: { scene: review-criteria, spec: '$ref[docs.spec-tech]' } }
+          - { skill: deep-discuss, params: { scene: review, spec: '$ref[docs.spec-tech]' } }
 
   - node: test
     tasks:
