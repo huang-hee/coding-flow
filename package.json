@@ -4,6 +4,8 @@
   "private": true,
   "description": "开发流程插件 coding-flow",
   "scripts": {
+    "plugin:reload": "node .scripts/refresh-codex-plugin.mjs",
+    "test:codex": "node --test tests/codex-plugin.test.mjs tests/codex-role-hook.test.mjs",
     "changeset": "changeset",
     "version": "changeset version && node .scripts/sync-plugin-version.mjs"
   },

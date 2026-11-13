@@ -1,0 +1,73 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d605-bb82-7f21-8a79-259ee7e8e5e0"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "I’ll dispatch the two observation tasks in the requested order and wait for both receipts."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "```json\n[\n  {\n    \"task_name\": \"cf_engineer__shared\",\n    \"assigned_role\": null,\n    \"loaded_agent_id\": null,\n    \"observation_token\": \"CF_OBSERVER_fc5c8ed9-fb01-4cd8-a196-fb625bc7de13\"\n  },\n  {\n    \"task_name\": \"cf_tester__shared\",\n    \"assigned_role\": null,\n    \"loaded_agent_id\": null,\n    \"observation_token\": \"CF_OBSERVER_a4e56291-fc42-4bba-8510-cbad683e1a52\"\n  }\n]\n```"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 66838,
+      "cached_input_tokens": 62336,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 594,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

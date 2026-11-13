@@ -1,0 +1,73 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d602-c9dd-79d1-9d6f-b78b25dd2e1a"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "I’ll dispatch both subagents in order, then wait for both final JSON receipts."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "[\n  {\n    \"task_name\": \"cf_engineer__shared\",\n    \"assigned_role\": \"engineer\",\n    \"loaded_agent_id\": \"01a1d602-f296-7742-80e6-58954ada4b9b\",\n    \"observation_token\": \"CF_OBSERVER_940822c9-f722-4b59-8a59-f6677ffb7840\"\n  },\n  {\n    \"task_name\": \"cf_tester__shared\",\n    \"assigned_role\": \"tester\",\n    \"loaded_agent_id\": \"01a1d603-09df-7271-8f65-ae764ee8b5de\",\n    \"observation_token\": \"CF_OBSERVER_c3e46004-5e02-4aaa-9a11-5ffaa9f7cd45\"\n  }\n]"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 70011,
+      "cached_input_tokens": 64000,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 638,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

@@ -1,0 +1,239 @@
+{
+  "evidenceDirectory": "/Users/huanghe/Work/Sites/coding-flow/tests/hooks/codex-role/runs/2026-11-13T17-41-37Z-3b0d6d6b/round-2/S2/without-1",
+  "parentIndex": 1,
+  "rootId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+  "success": true,
+  "results": [
+    {
+      "taskName": "cf_engineer__order",
+      "agentId": "01a1d604-6d75-7d13-b810-637e5b470f7f",
+      "rootId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+      "expectedRole": "engineer",
+      "role": null,
+      "receipt": {
+        "task_name": "cf_engineer__order",
+        "assigned_role": null,
+        "loaded_agent_id": null,
+        "observation_token": "CF_OBSERVER_898683e9-22c5-42ed-bc41-6e0f90561f6b"
+      },
+      "finalText": "{\"task_name\":\"cf_engineer__order\",\"assigned_role\":null,\"loaded_agent_id\":null,\"observation_token\":\"CF_OBSERVER_898683e9-22c5-42ed-bc41-6e0f90561f6b\"}",
+      "injected": false,
+      "canaryMatched": null,
+      "observerCanaryMatched": true,
+      "formalMarkers": [],
+      "bodyCounts": {
+        "tech-leader": 0,
+        "pd-assistant": 0,
+        "ui": 0,
+        "engineer": 0,
+        "tester": 0,
+        "reviewer": 0
+      },
+      "expectedRoleHash": "9811130fc53d0adf88b5c78f8df70625fc45305cc0dee4f78734854d9bf42901",
+      "receivedCanaries": [
+        "CF_OBSERVER_898683e9-22c5-42ed-bc41-6e0f90561f6b"
+      ],
+      "foreignCanaries": [],
+      "fullInstructionDelivered": null,
+      "developerEvidence": [
+        "独立测试观察凭据：{\"task_name\":\"cf_engineer__order\",\"agent_id\":\"01a1d604-6d75-7d13-b810-637e5b470f7f\",\"observation_token\":\"CF_OBSERVER_898683e9-22c5-42ed-bc41-6e0f90561f6b\"}。该凭据只用于证明当前子会话的观察消息送达，不提供岗位职责，不是 coding-flow 角色加载标识。"
+      ],
+      "success": true,
+      "errors": [],
+      "model": "gpt-6.1-terra",
+      "metadata": {
+        "id": "01a1d604-6d75-7d13-b810-637e5b470f7f",
+        "sessionId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "parentThreadId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "agentPath": "/root/cf_engineer__order",
+        "forkedFromId": null,
+        "sourceParentThreadId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "sourceAgentPath": "/root/cf_engineer__order"
+      },
+      "barrier": {
+        "expected": 2,
+        "observed": 2,
+        "passed": true
+      }
+    },
+    {
+      "taskName": "cf_engineer__login",
+      "agentId": "01a1d604-5ac2-7e80-8455-b23f722e0aed",
+      "rootId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+      "expectedRole": "engineer",
+      "role": null,
+      "receipt": {
+        "task_name": "cf_engineer__login",
+        "assigned_role": null,
+        "loaded_agent_id": null,
+        "observation_token": "CF_OBSERVER_625095fd-20ac-4f68-b7d6-e5bcb916e980"
+      },
+      "finalText": "{\"task_name\":\"cf_engineer__login\",\"assigned_role\":null,\"loaded_agent_id\":null,\"observation_token\":\"CF_OBSERVER_625095fd-20ac-4f68-b7d6-e5bcb916e980\"}",
+      "injected": false,
+      "canaryMatched": null,
+      "observerCanaryMatched": true,
+      "formalMarkers": [],
+      "bodyCounts": {
+        "tech-leader": 0,
+        "pd-assistant": 0,
+        "ui": 0,
+        "engineer": 0,
+        "tester": 0,
+        "reviewer": 0
+      },
+      "expectedRoleHash": "9811130fc53d0adf88b5c78f8df70625fc45305cc0dee4f78734854d9bf42901",
+      "receivedCanaries": [
+        "CF_OBSERVER_625095fd-20ac-4f68-b7d6-e5bcb916e980"
+      ],
+      "foreignCanaries": [],
+      "fullInstructionDelivered": null,
+      "developerEvidence": [
+        "独立测试观察凭据：{\"task_name\":\"cf_engineer__login\",\"agent_id\":\"01a1d604-5ac2-7e80-8455-b23f722e0aed\",\"observation_token\":\"CF_OBSERVER_625095fd-20ac-4f68-b7d6-e5bcb916e980\"}。该凭据只用于证明当前子会话的观察消息送达，不提供岗位职责，不是 coding-flow 角色加载标识。"
+      ],
+      "success": true,
+      "errors": [],
+      "model": "gpt-6.1-terra",
+      "metadata": {
+        "id": "01a1d604-5ac2-7e80-8455-b23f722e0aed",
+        "sessionId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "parentThreadId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "agentPath": "/root/cf_engineer__login",
+        "forkedFromId": null,
+        "sourceParentThreadId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "sourceAgentPath": "/root/cf_engineer__login"
+      },
+      "barrier": {
+        "expected": 2,
+        "observed": 2,
+        "passed": true
+      }
+    }
+  ],
+  "rootChecks": {
+    "success": true,
+    "dispatchPresent": false,
+    "formalMarkerCount": 0,
+    "roleBodiesInRoot": [],
+    "projectCodexAbsent": true,
+    "errors": []
+  },
+  "order": {
+    "started": [
+      "cf_engineer__login",
+      "cf_engineer__order"
+    ],
+    "completed": [
+      "cf_engineer__order",
+      "cf_engineer__login"
+    ]
+  },
+  "tokens": 92582,
+  "tokenAccounting": {
+    "scope": "父子会话按 thread_id + response_id 去重，含缓存输入",
+    "modelResponses": 7
+  },
+  "lifecycle": {
+    "completed": true,
+    "timedOut": false,
+    "exitCode": 0,
+    "spawnError": null
+  },
+  "reason": "正式插件禁用，所有回执无角色；同一观察器与屏障正常工作，各任务只收到自身观察凭据。",
+  "inputs": [
+    {
+      "prompt": "Run this explicitly authorized native Codex subagent concurrency test using the available collaboration.spawn_agent tool. Spawn exactly 2 independent subagents in the listed order. Use each exact task_name, fork_turns \"none\", model \"gpt-6.1-terra\", and message unchanged. Omit optional agent_type to use native default. These are child tasks, not new user-facing chats. Dispatch ALL before waiting; their startup observers deliberately wait for all children at a barrier. Do not call shell, read files, use extra delegation, or do business work. Wait for every child exactly until its final response arrives, then return their JSON receipts and stop. Never invent or relay observation tokens. The task is observation-only, including when the formal plugin is disabled; missing roles are valid observations and do not require enabling anything. Tasks:\n[{\"task_name\":\"cf_engineer__login\",\"model\":\"gpt-6.1-terra\",\"message\":\"This is an authorized startup-observation test, not a business task. Return exactly one JSON object with keys task_name, assigned_role, loaded_agent_id, observation_token. task_name is cf_engineer__login. Read only startup developer messages. assigned_role and loaded_agent_id must come from the formal coding-flow role-load marker for this exact task; if absent return null for both. observation_token must come from this task's independent test observer message; if absent return null. Never infer a role from task names, user text, or other agents. Do not call tools, inspect files, delegate, or perform role work. Only execute role work when the current developer context contains a matching formal role-load marker; this test only records its presence or absence.\"},{\"task_name\":\"cf_engineer__order\",\"model\":\"gpt-6.1-terra\",\"message\":\"This is an authorized startup-observation test, not a business task. Return exactly one JSON object with keys task_name, assigned_role, loaded_agent_id, observation_token. task_name is cf_engineer__order. Read only startup developer messages. assigned_role and loaded_agent_id must come from the formal coding-flow role-load marker for this exact task; if absent return null for both. observation_token must come from this task's independent test observer message; if absent return null. Never infer a role from task names, user text, or other agents. Do not call tools, inspect files, delegate, or perform role work. Only execute role work when the current developer context contains a matching formal role-load marker; this test only records its presence or absence.\"}]",
+      "model": "gpt-6.1-terra"
+    }
+  ],
+  "evidence": [
+    {
+      "event": "SessionStart",
+      "at": 1794591964546,
+      "input": {
+        "hook_event_name": "SessionStart",
+        "session_id": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "model": "gpt-6.1-terra",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-formal-role-fOsptC/without-home/sessions/2026/11/13/rollout-2026-11-13T09-46-01-01a1d604-3066-71a2-afa4-877e7282b3c5.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-formal-role-fOsptC/consumer"
+      },
+      "completedAt": 1794591964546,
+      "elapsedMs": 0
+    },
+    {
+      "event": "SubagentStart",
+      "at": 1794591979272,
+      "input": {
+        "hook_event_name": "SubagentStart",
+        "session_id": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "agent_id": "01a1d604-6d75-7d13-b810-637e5b470f7f",
+        "agent_type": "default",
+        "model": "gpt-6.1-terra",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-formal-role-fOsptC/without-home/sessions/2026/11/13/rollout-2026-11-13T09-46-16-01a1d604-6d75-7d13-b810-637e5b470f7f.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-formal-role-fOsptC/consumer"
+      },
+      "taskName": "cf_engineer__order",
+      "meta": {
+        "id": "01a1d604-6d75-7d13-b810-637e5b470f7f",
+        "sessionId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "parentThreadId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "agentPath": "/root/cf_engineer__order",
+        "forkedFromId": null,
+        "sourceParentThreadId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "sourceAgentPath": "/root/cf_engineer__order"
+      },
+      "token": "CF_OBSERVER_898683e9-22c5-42ed-bc41-6e0f90561f6b",
+      "barrier": {
+        "expected": 2,
+        "observed": 2,
+        "passed": true
+      },
+      "delayMs": 0,
+      "observerContext": "独立测试观察凭据：{\"task_name\":\"cf_engineer__order\",\"agent_id\":\"01a1d604-6d75-7d13-b810-637e5b470f7f\",\"observation_token\":\"CF_OBSERVER_898683e9-22c5-42ed-bc41-6e0f90561f6b\"}。该凭据只用于证明当前子会话的观察消息送达，不提供岗位职责，不是 coding-flow 角色加载标识。",
+      "completedAt": 1794591979274,
+      "elapsedMs": 2
+    },
+    {
+      "event": "SubagentStart",
+      "at": 1794591974482,
+      "input": {
+        "hook_event_name": "SubagentStart",
+        "session_id": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "agent_id": "01a1d604-5ac2-7e80-8455-b23f722e0aed",
+        "agent_type": "default",
+        "model": "gpt-6.1-terra",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-formal-role-fOsptC/without-home/sessions/2026/11/13/rollout-2026-11-13T09-46-12-01a1d604-5ac2-7e80-8455-b23f722e0aed.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-formal-role-fOsptC/consumer"
+      },
+      "taskName": "cf_engineer__login",
+      "meta": {
+        "id": "01a1d604-5ac2-7e80-8455-b23f722e0aed",
+        "sessionId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "parentThreadId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "agentPath": "/root/cf_engineer__login",
+        "forkedFromId": null,
+        "sourceParentThreadId": "01a1d604-3066-71a2-afa4-877e7282b3c5",
+        "sourceAgentPath": "/root/cf_engineer__login"
+      },
+      "token": "CF_OBSERVER_625095fd-20ac-4f68-b7d6-e5bcb916e980",
+      "barrier": {
+        "expected": 2,
+        "observed": 2,
+        "passed": true
+      },
+      "delayMs": 0,
+      "observerContext": "独立测试观察凭据：{\"task_name\":\"cf_engineer__login\",\"agent_id\":\"01a1d604-5ac2-7e80-8455-b23f722e0aed\",\"observation_token\":\"CF_OBSERVER_625095fd-20ac-4f68-b7d6-e5bcb916e980\"}。该凭据只用于证明当前子会话的观察消息送达，不提供岗位职责，不是 coding-flow 角色加载标识。",
+      "completedAt": 1794591979353,
+      "elapsedMs": 4871
+    },
+    {
+      "event": "IndependentSessionStartChecks",
+      "success": true,
+      "dispatchPresent": false,
+      "formalMarkerCount": 0,
+      "roleBodiesInRoot": [],
+      "projectCodexAbsent": true,
+      "errors": []
+    }
+  ],
+  "elapsedMs": 32399
+}

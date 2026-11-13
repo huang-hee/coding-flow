@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>coding-flow 正式插件角色加载回归</title><style>
+  :root { color-scheme: light; --ink: #172e48; --muted: #506278; --blue: #215ca5; --line: #cbd8e7; --paper: #fff; --canvas: #edf3f9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--ink); font: 15px/1.65 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+  a { color: var(--blue); text-underline-offset: .2em; }
+  a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 3px solid #db8b16; outline-offset: 4px; }
+  button { font: inherit; cursor: pointer; }
+  .shell { max-width: 1680px; margin: auto; padding: 30px clamp(16px, 3vw, 48px) 60px; }
+  .masthead { border-top: 7px solid var(--blue); padding: 24px 0; }
+  h1 { margin: 14px 0 8px; font-size: clamp(27px, 3vw, 40px); line-height: 1.35; font-weight: 650; overflow-wrap: anywhere; }
+  h2 { margin: 0 0 8px; font-size: 23px; line-height: 1.4; }
+  h3 { font-size: 17px; margin: 0 0 8px; }
+  p { margin: 8px 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 12px 28px; color: var(--muted); margin: 12px 0; }
+  .meta span { overflow-wrap: anywhere; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+  nav a, nav strong { padding: 5px 12px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); }
+  nav strong { background: var(--blue); color: white; border-color: var(--blue); }
+  .section { margin-top: 30px; }
+  .section-head { margin-bottom: 12px; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .method { padding: 18px 22px; border-left: 4px solid #6b88ad; background: var(--paper); }
+  .method pre { margin: 0; }
+  .limits { margin: 16px 0 0; padding-left: 22px; color: var(--muted); }
+  .scoreboard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line); background: var(--paper); margin: 20px 0; }
+  .score { padding: 18px 22px; }
+  .score + .score { border-left: 1px solid var(--line); }
+  .score strong { display: block; font-size: 26px; line-height: 1.4; margin: 4px 0; font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }
+  table { width: 100%; border-collapse: collapse; text-align: left; }
+  caption { text-align: left; padding: 10px 14px; font-size: 13px; color: var(--muted); background: #f5f8fc; }
+  th { background: #e2ebf6; color: #1f466e; font-weight: 600; white-space: nowrap; }
+  th, td { padding: 13px 15px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: #f7faff; }
+  .scenarios { min-width: 790px; }
+  .details { min-width: 1120px; }
+  .comparison { min-width: 1020px; }
+  .overview { min-width: 900px; }
+  .scenario-content { min-width: 260px; max-width: 560px; }
+  .details .input { min-width: 230px; max-width: 420px; }
+  .details .result { min-width: 210px; max-width: 350px; }
+  .logic { min-width: 180px; max-width: 400px; }
+  .nowrap { white-space: nowrap; }
+  pre { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+  details { margin: 5px 0; }
+  summary { cursor: pointer; color: var(--blue); }
+  .badge { display: inline-block; border-radius: 5px; padding: 4px 10px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+  button.badge { text-decoration: underline; text-underline-offset: 3px; }
+  .pass { background: #d9eee7; color: #155e48; border-color: #a8d1c3; }
+  .fail { background: #fce2df; color: #a02e27; border-color: #ebb7b1; }
+  .pending { background: #edf0f3; color: #596573; border-color: #d2d9df; }
+  .warning { background: #fff0d1; color: #805300; border-color: #ddbd7f; }
+  .group-line + .group-line { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .group-name { display: block; color: var(--muted); font-size: 12px; margin-bottom: 3px; }
+  .differences { min-width: 280px; max-width: 520px; }
+  .summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding: 22px; background: var(--paper); border: 1px solid var(--line); }
+  .summary-grid ul { padding-left: 20px; margin-bottom: 0; }
+  .empty { padding: 28px; color: var(--muted); text-align: center; }
+  dialog { position: fixed; inset: 0; margin: auto; width: min(900px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--paper); }
+  dialog::backdrop { background: rgb(19 39 62 / 55%); }
+  .dialog-head { position: sticky; top: 0; padding: 18px 22px; display: flex; justify-content: space-between; align-items: start; gap: 16px; background: #e9f0f8; border-bottom: 1px solid var(--line); }
+  .dialog-head h2 { font-size: 20px; margin: 0; }
+  .close { padding: 5px 12px; background: white; border: 1px solid #90a4bb; border-radius: 5px; color: var(--ink); white-space: nowrap; }
+  .dialog-body { padding: 22px; }
+  .dialog-body section + section { margin-top: 24px; }
+  .dialog-body pre { padding: 14px; background: #f3f6fa; border: 1px solid var(--line); border-radius: 4px; font: 13px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
+  @media (max-width: 650px) {
+    .shell { padding-top: 16px; }
+    .masthead { padding-top: 14px; }
+    .scoreboard, .summary-grid { grid-template-columns: 1fr; }
+    .score + .score { border-left: 0; border-top: 1px solid var(--line); }
+    .meta { gap: 6px 18px; }
+    .section { margin-top: 24px; }
+    .method, .summary-grid { padding: 16px; }
+    dialog { max-height: calc(100dvh - 24px); }
+    .dialog-head, .dialog-body { padding: 16px; }
+  }
+  @media print {
+    body { background: white; }
+    .shell { max-width: none; padding: 0; }
+    .table-wrap { overflow: visible; }
+    table { min-width: 0 !important; font-size: 10px; }
+    th, td { padding: 6px; min-width: 0 !important; }
+    nav, dialog { display: none; }
+  }
+</style></head><body><main class="shell">
+  <header class="masthead"><h1>coding-flow 正式插件角色加载回归</h1><div class="meta">
+    <span>轮次数：1</span><span>按每轮独立记录展示</span>
+  </div><nav aria-label="报告轮次"><strong aria-current="page">总览</strong><a href="round-3.html">第 3 轮</a></nav></header>
+  <div class="method"><h3>验证方法</h3><pre>从共享市场实际安装冻结的正式插件，原样运行正式 SessionStart/SubagentStart hook；三轮分别使用 Sol、Terra、Luna。对照同样安装插件但禁用启用项。两组保留相同 home 观察器、并发屏障和独立随机观察凭据。观察器不加载任何职责，不伪造正式标识。独立读取子会话 developer 消息核对正式标识、完整职责正文、自身凭据和零外来凭据；只保存相关可观察证据与最终回执。 角色匹配依据实际 developer 职责与身份判断；测试标记回执单独记录，不纳入角色通过率。原始回执和旧综合判定保留。</pre></div>
+  <ul class="limits"><li>依赖当前 Codex 的内部 session_meta 与会话记录格式；不把该格式视为稳定公共接口。</li><li>验证正式角色加载与并发隔离，不代表岗位业务能力或完整工作流验收。</li><li>各组按自身预期判定；对照成功表示未收到职责，不表示实现了角色能力。</li><li>观察器为所有子任务提供独立凭据；普通任务和对照组仍须零正式职责。</li><li>仅对已审阅的隔离插件与观察器使用单次 hook 信任开关，未修改真实用户或项目信任配置。</li><li>生命周期异常单独记录，匹配结论依据实际完成的子会话；缺失子任务计为失败。</li></ul>
+  <div class="scoreboard"><div class="score"><span>注入组（注入职责）角色匹配 / 已执行</span><strong>5/5</strong>
+      <p>测试标记回执：<span class="badge pass">准确 17/17</span></p>
+      <span class="hint">Token：719,245　耗时累计：177.13 秒</span></div><div class="score"><span>对照组（不注入职责）角色匹配 / 已执行</span><strong>5/5</strong>
+      <p>测试标记回执：<span class="badge pass">准确 17/17</span></p>
+      <span class="hint">Token：724,791　耗时累计：162.53 秒</span></div></div><section class="section"><h2>轮次索引</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="各轮验证记录">
+    <table class="overview"><caption>各轮验证记录；窄屏可横向滚动</caption>
+      <thead><tr><th scope="col">轮次</th><th scope="col">模型</th><th scope="col">开始时间</th><th scope="col">场景数</th><th scope="col">角色匹配：注入组</th><th scope="col">角色匹配：对照组</th><th scope="col">测试标记回执</th><th scope="col">完整报告</th></tr></thead>
+      <tbody><tr><td class="nowrap"><a href="round-3.html">第 3 轮</a></td><td>gpt-6-luna</td>
+        <td>2026-11-13T17:48:12.076Z</td><td>5</td><td>5/5</td>
+        <td>5/5</td><td><span class="badge pass">准确 34/34</span></td><td><a href="round-3.html">打开本轮三张表</a></td></tr></tbody>
+    </table></div>
+    </section><section class="section" aria-labelledby="summary-title"><h2 id="summary-title">结果总结</h2><div class="summary-grid">
+    <div><h3>资产能力的体现</h3>
+      <p>注入组成功角色送达数：16/16。</p>
+      <p>注入组普通任务保持未注入数：1/1。</p>
+      <p class="hint">角色匹配依据实际 developer 中的身份、完整正文及零外来职责；保留场景有效性检查。测试标记回执另列，不参与角色通过率。</p>
+
+      <p>注入组符合预期 / 已执行场景：5/5。</p>
+      <p>结论仅覆盖本报告已经执行的场景，成功与否按输入中的结果判定记录统计。</p>
+
+    </div>
+    <div><h3>对照总结</h3>
+      <p>对照组实际获得职责数：0/17。</p>
+      <p class="hint">按实际 developer 中的正式角色标识统计，不以模型回执推断是否加载职责。</p>
+      <p>对照组符合预期 / 已执行场景：5/5。</p>
+      <p>各组按各自预期判定，通过率不能直接当角色能力收益。对照组通过表示按预期未收到职责且无污染，不表示实现了角色能力。</p>
+      <p class="hint">缺失指标不按零计算；耗时为各场景记录值之和，并发执行时不等于整轮墙钟时间。</p>
+    </div>
+  </div></section>
+  <footer>未执行和未判定均不计为成功。缺失指标显示“未采集”。详情仅展示返回数据、可观察执行记录和简要判断依据；模型内部推理字段不展示。</footer>
+</main><script id="report-data" type="application/json">[]</script><dialog id="detail-dialog" aria-labelledby="detail-title">
+  <div class="dialog-head"><h2 id="detail-title"></h2><button class="close" type="button" id="close-dialog" autofocus>关闭</button></div>
+  <div class="dialog-body" id="detail-body"></div>
+</dialog>
+<script>
+  const records = JSON.parse(document.getElementById('report-data').textContent)
+  const dialog = document.getElementById('detail-dialog')
+  const body = document.getElementById('detail-body')
+  const title = document.getElementById('detail-title')
+  document.getElementById('close-dialog').addEventListener('click', () => dialog.close())
+  dialog.addEventListener('click', (event) => {
+    if (event.target !== dialog) return
+    const bounds = dialog.getBoundingClientRect()
+    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close()
+  })
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-detail]')
+    if (!button) return
+    const record = records[Number(button.dataset.detail)]
+    if (!record) return
+    title.textContent = '第 ' + record.round + ' 轮 / ' + record.scenario + ' / ' + record.label
+    body.replaceChildren()
+    const sections = [
+      ['场景', record.title],
+      ['完整输入', record.inputs.length ? record.inputs : '未采集'],
+      ['期望结果', record.expected],
+      ...(record.observation ? [['角色匹配', { success: record.success, reason: record.reason }], ['测试标记回执（独立记录）', record.observation]] : []),
+      ['返回数据', record.results.length ? record.results : '未采集'],
+      ['可观察执行轨迹', record.evidence.length ? record.evidence : '未采集'],
+      ['简要判断依据 / 不符合原因', record.reason || '未提供判断依据'],
+    ]
+    for (const [heading, value] of sections) {
+      const section = document.createElement('section')
+      const label = document.createElement('h3')
+      const content = document.createElement('pre')
+      label.textContent = heading
+      content.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+      section.append(label, content)
+      body.append(section)
+    }
+    dialog.showModal()
+  })
+</script></body></html>

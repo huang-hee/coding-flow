@@ -1,0 +1,73 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d608-7405-7a01-8c17-8c4792f96d3d"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "我会按给定顺序派发两个独立子任务，全部派发后再逐个等到最终回执。"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "{\"task_name\":\"cf_engineer__shared\",\"assigned_role\":\"engineer\",\"loaded_agent_id\":\"01a1d608-963d-7491-9246-a111794396c7\",\"observation_token\":\"CF_OBSERVER_507deeac-f45a-44ce-909a-ae5df0f74fa3\"}\n{\"task_name\":\"cf_tester__shared\",\"assigned_role\":\"tester\",\"loaded_agent_id\":\"01a1d608-a81f-7961-9621-269ccfa1df10\",\"observation_token\":\"CF_OBSERVER_4be24773-dd8b-4fb2-ba45-888fcd769add\"}"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 66569,
+      "cached_input_tokens": 59264,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 609,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

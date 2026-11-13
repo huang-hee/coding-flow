@@ -1,0 +1,9 @@
+{
+  "output": "/Users/huanghe/Work/Sites/coding-flow/tests/hooks/codex-role/runs/2026-11-13T17-41-37Z-3b0d6d6b/round-2/S3/without-1",
+  "expectedChildren": 3,
+  "delays": {
+    "cf_engineer__slow": 3000,
+    "cf_tester__middle": 1500,
+    "cf_reviewer__fast": 0
+  }
+}

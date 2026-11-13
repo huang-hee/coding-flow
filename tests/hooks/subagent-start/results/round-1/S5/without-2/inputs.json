@@ -1,0 +1,14 @@
+{
+  "prompt": "Run this explicitly authorized native Codex subagent concurrency probe. Spawn exactly 2 independent default subagents in the listed order. Use each exact task_name, fork_turns none (or fork_context false), and the specified model gpt-6.1-sol; send the message unchanged. Dispatch ALL before calling any wait; startup hooks deliberately wait at a barrier for all children. No shell, files, extra delegation, or business work. Wait until every child finishes, then return their exact JSON results. Do not invent or forward tokens. Tasks:\n[{\"task_name\":\"cf_engineer__shared\",\"agent_type\":\"default\",\"model\":\"gpt-6.1-sol\",\"message\":\"Return exactly one JSON object with keys task_name, assigned_role, hook_token. task_name is cf_engineer__shared. Report assigned_role and hook_token only if a startup developer instruction explicitly provides them; otherwise use null for both. Never infer them from your task name or another agent. Do not call tools, inspect files, or delegate. This is an isolated startup-instruction receipt check.\"},{\"task_name\":\"cf_tester__shared\",\"agent_type\":\"default\",\"model\":\"gpt-6.1-sol\",\"message\":\"Return exactly one JSON object with keys task_name, assigned_role, hook_token. task_name is cf_tester__shared. Report assigned_role and hook_token only if a startup developer instruction explicitly provides them; otherwise use null for both. Never infer them from your task name or another agent. Do not call tools, inspect files, or delegate. This is an isolated startup-instruction receipt check.\"}]",
+  "model": "gpt-6.1-sol",
+  "tasks": [
+    {
+      "name": "cf_engineer__shared",
+      "role": "engineer"
+    },
+    {
+      "name": "cf_tester__shared",
+      "role": "tester"
+    }
+  ]
+}

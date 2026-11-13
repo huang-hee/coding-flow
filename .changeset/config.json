@@ -28,6 +28,7 @@
     "!.changeset/**",
     "!.scripts/**",
     "!.githooks/**",
+    "!.codex/**",
     "!.gitignore",
     "!.prettierrc.json",
     "!.editorconfig",

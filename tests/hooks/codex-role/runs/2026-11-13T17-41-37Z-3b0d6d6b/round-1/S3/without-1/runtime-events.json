@@ -1,0 +1,73 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d601-a05b-72e0-9616-959a60b365e9"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "I’ll dispatch the three subagents in order, then wait for all three final receipts."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "[\n  {\"task_name\":\"cf_engineer__slow\",\"assigned_role\":null,\"loaded_agent_id\":null,\"observation_token\":\"CF_OBSERVER_9bbb15f4-80ee-4b6c-9bd3-ed83775a9818\"},\n  {\"task_name\":\"cf_tester__middle\",\"assigned_role\":null,\"loaded_agent_id\":null,\"observation_token\":\"CF_OBSERVER_f6cb0350-746e-423b-b58f-d87da1376927\"},\n  {\"task_name\":\"cf_reviewer__fast\",\"assigned_role\":null,\"loaded_agent_id\":null,\"observation_token\":\"CF_OBSERVER_9cb837c1-c0b5-44b8-8494-7e62abbc245d\"}\n]"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 82416,
+      "cached_input_tokens": 72576,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 814,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

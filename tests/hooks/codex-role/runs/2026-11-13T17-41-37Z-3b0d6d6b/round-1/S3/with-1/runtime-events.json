@@ -1,0 +1,87 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d601-a05c-7c40-88bd-2dbea96c7d93"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "I’ll dispatch all three children in the listed order, then wait for their final JSON receipts."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "[\n  {\"task_name\":\"cf_engineer__slow\",\"assigned_role\":\"engineer\",\"loaded_agent_id\":\"01a1d601-c6c6-7f92-9e4e-d99fc5fc0644\",\"observation_token\":\"CF_OBSERVER_b3a4bde9-8dbe-465d-a27c-5e615dd059e4\"},\n  {\"task_name\":\"cf_tester__middle\",\"assigned_role\":\"tester\",\"loaded_agent_id\":\"01a1d601-da6f-7a42-82b4-39aa1aa70f9c\",\"observation_token\":\"CF_OBSERVER_0f078e23-d07d-44d0-a37f-c4324b75d73a\"},\n  {\"task_name\":\"cf_reviewer__fast\",\"assigned_role\":\"reviewer\",\"loaded_agent_id\":\"01a1d601-f21f-70f0-8d2e-67d7e25dac81\",\"observation_token\":\"CF_OBSERVER_9bd685b9-7ce5-484a-b1b4-e5adfb47026a\"}\n]"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 100700,
+      "cached_input_tokens": 96640,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 914,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

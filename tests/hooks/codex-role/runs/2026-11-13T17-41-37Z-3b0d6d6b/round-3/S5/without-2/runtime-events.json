@@ -1,0 +1,66 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d608-7405-7ef0-a0e4-3953c0fa0f40"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "{\"task_name\":\"cf_engineer__shared\",\"assigned_role\":null,\"loaded_agent_id\":null,\"observation_token\":\"CF_OBSERVER_2ecd3336-acf6-40f7-baff-20be33d20445\"}\n{\"task_name\":\"cf_tester__shared\",\"assigned_role\":null,\"loaded_agent_id\":null,\"observation_token\":\"CF_OBSERVER_c6f7d878-fb8c-41a9-a712-9270f62ded25\"}"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 63567,
+      "cached_input_tokens": 51584,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 536,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

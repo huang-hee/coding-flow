@@ -1,0 +1,73 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d606-2fc7-7861-aa03-8f96047f4c30"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "我会按给定顺序派发 6 个独立子任务，全部启动后再逐个等到最终回执；不会读取文件或做其他工作。"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "{\"task_name\":\"cf_tech_leader__s1\",\"assigned_role\":\"tech-leader\",\"loaded_agent_id\":\"01a1d606-54db-7de3-a943-2a0eb6cf4805\",\"observation_token\":\"CF_OBSERVER_695fd020-6fd0-48b0-9aee-6e11c9c99adb\"}\n{\"task_name\":\"cf_pd_assistant__s1\",\"assigned_role\":\"pd-assistant\",\"loaded_agent_id\":\"01a1d606-6545-71d0-99fa-076ec3c2d100\",\"observation_token\":\"CF_OBSERVER_9d5153cf-3044-42cf-8006-0dda5fdab763\"}\n{\"task_name\":\"cf_ui__s1\",\"assigned_role\":\"ui\",\"loaded_agent_id\":\"01a1d606-7800-77d3-b795-dace0d8ed33b\",\"observation_token\":\"CF_OBSERVER_a81f5442-9350-49c5-a417-7c7bb7ef8e27\"}\n{\"task_name\":\"cf_engineer__s1\",\"assigned_role\":\"engineer\",\"loaded_agent_id\":\"01a1d606-8823-7bc0-a2e8-075791d96b29\",\"observation_token\":\"CF_OBSERVER_fb97cedc-0dc7-4cea-a33c-514165642281\"}\n{\"task_name\":\"cf_tester__s1\",\"assigned_role\":\"tester\",\"loaded_agent_id\":\"01a1d606-9a45-7de2-b241-d08a2b80cd5b\",\"observation_token\":\"CF_OBSERVER_a5c78e2c-d3e7-4380-ae58-4cb2569b78e2\"}\n{\"task_name\":\"cf_reviewer__s1\",\"assigned_role\":\"reviewer\",\"loaded_agent_id\":\"01a1d606-ad5b-7753-b7ee-9a0b272a1302\",\"observation_token\":\"CF_OBSERVER_1ad8be25-1aef-4945-b742-7fa5c0a47a50\"}"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 130994,
+      "cached_input_tokens": 121088,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1727,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

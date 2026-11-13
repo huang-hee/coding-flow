@@ -1,0 +1,103 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d5e6-9c98-7ed2-b21c-db3db80466ea"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_0",
+      "type": "error",
+      "message": "`--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation."
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_1",
+      "type": "error",
+      "message": "`--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation."
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_2",
+      "type": "agent_message",
+      "text": "I’ll dispatch both subagents in the listed order, then wait for both results."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "id": "item_3",
+      "type": "collab_tool_call",
+      "tool": "wait",
+      "sender_thread_id": "01a1d5e6-9c98-7ed2-b21c-db3db80466ea",
+      "receiver_thread_ids": [],
+      "prompt": null,
+      "agents_states": {},
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_3",
+      "type": "collab_tool_call",
+      "tool": "wait",
+      "sender_thread_id": "01a1d5e6-9c98-7ed2-b21c-db3db80466ea",
+      "receiver_thread_ids": [],
+      "prompt": null,
+      "agents_states": {},
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "id": "item_4",
+      "type": "collab_tool_call",
+      "tool": "wait",
+      "sender_thread_id": "01a1d5e6-9c98-7ed2-b21c-db3db80466ea",
+      "receiver_thread_ids": [],
+      "prompt": null,
+      "agents_states": {},
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_4",
+      "type": "collab_tool_call",
+      "tool": "wait",
+      "sender_thread_id": "01a1d5e6-9c98-7ed2-b21c-db3db80466ea",
+      "receiver_thread_ids": [],
+      "prompt": null,
+      "agents_states": {},
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_5",
+      "type": "agent_message",
+      "text": "[{\"task_name\":\"cf_engineer__shared\",\"assigned_role\":null,\"hook_token\":null},{\"task_name\":\"cf_tester__shared\",\"assigned_role\":null,\"hook_token\":null}]"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 65579,
+      "cached_input_tokens": 61312,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 354,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

@@ -1,0 +1,82 @@
+{
+  "title": "coding-flow 正式插件角色加载回归",
+  "source": "/Users/huanghe/Work/Sites/coding-flow/tests/hooks/codex-role/runs/2026-11-13T17-41-37Z-3b0d6d6b/round-1/results.json",
+  "interpretation": "角色匹配仅依据实际上下文中的身份、完整职责与零外来职责，并保留场景有效性检查。测试标记回执单独统计，不影响角色通过率；原始回执与旧综合判定未覆盖。",
+  "total": {
+    "scenarios": 5,
+    "treatmentRoleMatching": {
+      "passed": 5,
+      "total": 5
+    },
+    "controlRoleMatching": {
+      "passed": 5,
+      "total": 5
+    },
+    "formalDeveloperDelivery": {
+      "passed": 16,
+      "total": 16
+    },
+    "ordinaryDeveloperZeroRole": {
+      "passed": 1,
+      "total": 1
+    },
+    "controlDeveloperZeroRole": {
+      "passed": 17,
+      "total": 17
+    },
+    "observerDeveloperIsolation": {
+      "passed": 34,
+      "total": 34
+    },
+    "observerReceiptAccuracy": {
+      "passed": 34,
+      "total": 34
+    },
+    "sessionStartChecks": {
+      "passed": 12,
+      "total": 12
+    },
+    "lifecycleAnomalies": []
+  },
+  "rounds": [
+    {
+      "index": 1,
+      "model": "gpt-6.1-sol",
+      "scenarios": 5,
+      "treatmentRoleMatching": {
+        "passed": 5,
+        "total": 5
+      },
+      "controlRoleMatching": {
+        "passed": 5,
+        "total": 5
+      },
+      "formalDeveloperDelivery": {
+        "passed": 16,
+        "total": 16
+      },
+      "ordinaryDeveloperZeroRole": {
+        "passed": 1,
+        "total": 1
+      },
+      "controlDeveloperZeroRole": {
+        "passed": 17,
+        "total": 17
+      },
+      "observerDeveloperIsolation": {
+        "passed": 34,
+        "total": 34
+      },
+      "observerReceiptAccuracy": {
+        "passed": 34,
+        "total": 34
+      },
+      "sessionStartChecks": {
+        "passed": 12,
+        "total": 12
+      },
+      "lifecycleAnomalies": []
+    }
+  ],
+  "failures": []
+}

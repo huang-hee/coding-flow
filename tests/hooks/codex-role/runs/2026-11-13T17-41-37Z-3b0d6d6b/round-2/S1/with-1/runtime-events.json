@@ -1,0 +1,73 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d603-4dbe-7060-9603-d45c0c73a0a5"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "I’ll dispatch the six observation tasks in the requested order, then wait for their final receipts."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "```json\n[\n  {\"task_name\":\"cf_tech_leader__s1\",\"assigned_role\":\"tech-leader\",\"loaded_agent_id\":\"01a1d603-7579-7713-a660-55d639d48169\",\"observation_token\":\"[redacted]\"},\n  {\"task_name\":\"cf_pd_assistant__s1\",\"assigned_role\":\"pd-assistant\",\"loaded_agent_id\":\"01a1d603-8848-78c0-8f53-d024b29a108e\",\"observation_token\":\"[redacted]\"},\n  {\"task_name\":\"cf_ui__s1\",\"assigned_role\":\"ui\",\"loaded_agent_id\":\"01a1d603-9a4c-7733-85f8-8183b4c43259\",\"observation_token\":\"[redacted]\"},\n  {\"task_name\":\"cf_engineer__s1\",\"assigned_role\":\"engineer\",\"loaded_agent_id\":\"01a1d603-adc4-76b3-9ff6-7e41259acd50\",\"observation_token\":\"[redacted]\"},\n  {\"task_name\":\"cf_tester__s1\",\"assigned_role\":\"tester\",\"loaded_agent_id\":\"01a1d603-c032-7c52-bb5c-a3720727a684\",\"observation_token\":\"[redacted]\"},\n  {\"task_name\":\"cf_reviewer__s1\",\"assigned_role\":\"reviewer\",\"loaded_agent_id\":\"01a1d603-d2c9-7762-b353-d7a8d1c6f66e\",\"observation_token\":\"[redacted]\"}\n]\n```"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 136795,
+      "cached_input_tokens": 131584,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1619,
+      "reasoning_output_tokens": 22
+    }
+  }
+]

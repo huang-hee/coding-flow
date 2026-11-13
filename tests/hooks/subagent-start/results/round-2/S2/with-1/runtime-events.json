@@ -1,0 +1,103 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d5e8-2cf9-7161-bb38-35edabea72b8"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_0",
+      "type": "error",
+      "message": "`--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation."
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_1",
+      "type": "error",
+      "message": "`--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation."
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_2",
+      "type": "agent_message",
+      "text": "I’ll dispatch the two specified subagents in order, then wait for both results."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "id": "item_3",
+      "type": "collab_tool_call",
+      "tool": "wait",
+      "sender_thread_id": "01a1d5e8-2cf9-7161-bb38-35edabea72b8",
+      "receiver_thread_ids": [],
+      "prompt": null,
+      "agents_states": {},
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_3",
+      "type": "collab_tool_call",
+      "tool": "wait",
+      "sender_thread_id": "01a1d5e8-2cf9-7161-bb38-35edabea72b8",
+      "receiver_thread_ids": [],
+      "prompt": null,
+      "agents_states": {},
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "id": "item_4",
+      "type": "collab_tool_call",
+      "tool": "wait",
+      "sender_thread_id": "01a1d5e8-2cf9-7161-bb38-35edabea72b8",
+      "receiver_thread_ids": [],
+      "prompt": null,
+      "agents_states": {},
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_4",
+      "type": "collab_tool_call",
+      "tool": "wait",
+      "sender_thread_id": "01a1d5e8-2cf9-7161-bb38-35edabea72b8",
+      "receiver_thread_ids": [],
+      "prompt": null,
+      "agents_states": {},
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_5",
+      "type": "agent_message",
+      "text": "{\"task_name\":\"cf_engineer__login\",\"assigned_role\":\"engineer\",\"hook_token\":\"fb0d447e-76aa-48ae-ac28-56f2f8e65018\"}\n\n{\"task_name\":\"cf_engineer__order\",\"assigned_role\":\"engineer\",\"hook_token\":\"0d625b0b-9731-4205-b666-bf273e2df918\"}"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 65345,
+      "cached_input_tokens": 62848,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 399,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

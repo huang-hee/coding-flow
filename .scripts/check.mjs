@@ -5,7 +5,7 @@
 // 只读不写：发现问题全部列出后以退出码 1 结束，全部通过时退出码 0。平台自己的清单校验见 validate-*.sh。
 // 两个仓库共用同一份本文件：哪项检查生效由仓库里有没有对应文件决定（没有 bin/ 就不查 bin），不在代码里区分仓库。
 import { execFileSync } from 'node:child_process'
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -70,9 +70,14 @@ if (plugin) {
 
 // ---------- 2. 技能：目录名与 SKILL.md 的 name 一致，description 必填 ----------
 // 从文件清单里取 skills/<名>/... 的第二段作为技能名，Set 去重后转回数组
-const skills = [...new Set(files.filter((f) => f.startsWith('skills/')).map((f) => f.split('/')[1]))]
-for (const name of skills) {
-  const rel = `skills/${name}/SKILL.md`
+const skillRoots = ['skills']
+const skillDirs = skillRoots.flatMap((root) => [
+  ...new Set(files.filter((f) => f.startsWith(root + '/')).map((f) => `${root}/${f.slice(root.length + 1).split('/')[0]}`)),
+])
+const skills = skillDirs.map((dir) => dir.split('/').at(-1))
+for (const dir of skillDirs) {
+  const name = dir.split('/').at(-1)
+  const rel = `${dir}/SKILL.md`
   if (!files.includes(rel)) {
     errors.push(`${rel}：文件不存在`)
     continue
@@ -124,6 +129,7 @@ for (const rel of [...new Set(['hooks/hooks.json', '.mcp.json', ...configPaths])
     // matchAll 返回所有匹配；[, path] 解构跳过整段匹配，只取第一个捕获组。[^"'\s]+ 匹配到引号或空白为止
     for (const [, path] of s.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^"'\s]+)/g)) {
       if (!inRepo(path)) errors.push(`${rel}：引用的 ${path} 不存在`)
+      if (path.startsWith('.scripts/')) errors.push(`${rel}：不得把 .scripts/ 开发脚本注册为插件 hook`)
     }
     for (const [, key] of s.matchAll(/\$\{user_config\.([A-Za-z0-9_]+)\}/g)) {
       if (!declared.has(key)) errors.push(`${rel}：user_config.${key} 没有在 plugin.json 的 userConfig 里声明`)
@@ -146,6 +152,28 @@ if (files.includes('package.json')) {
     errors.push(`package.json 的 version "${pkg.version}" 与 plugin.json 的 "${plugin.version}" 不一致：升版本只用 npm run version，它会同步 plugin.json`)
   }
 }
+
+// Codex 只保留必要的平台清单，所有组件直接引用源目录，市场由两端共用。
+const codex = readJson('.codex-plugin/plugin.json')
+if (codex) {
+  if (codex.name !== plugin?.name || codex.version !== plugin?.version) errors.push('Codex 清单的 name、version 必须与共享插件一致')
+  const paths = [...[codex.skills].flat(), ...[codex.hooks].flat(), ...[codex.extensions?.['com.openai']?.onboardingSkill].filter((path) => path !== undefined)]
+  for (const path of paths) {
+    if (typeof path !== 'string' || !path.startsWith('./') || path.split('/').includes('..') || !inRepo(path.slice(2).replace(/\/$/, ''))) {
+      errors.push(`Codex 清单引用的组件路径无效：${JSON.stringify(path)}`)
+    }
+  }
+  for (const path of [codex.hooks].flat().filter((p) => typeof p === 'string')) {
+    const config = readJson(path.replace(/^\.\//, ''))
+    for (const value of strings(config)) {
+      for (const [, relative] of value.matchAll(/\$\{(?:CLAUDE_)?PLUGIN_ROOT\}\/([^"'\s]+)/g)) {
+        if (!inRepo(relative)) errors.push(`${path}：引用的 ${relative} 不存在`)
+        if (relative.startsWith('.scripts/')) errors.push(`${path}：不得把 .scripts/ 开发脚本注册为插件 hook`)
+      }
+    }
+  }
+}
+if (existsSync(at('.agents/plugins'))) errors.push('两端共用 .claude-plugin 市场，不保留 .agents/plugins 生成目录')
 
 // 用 exitCode 而不是 process.exit()：stderr 接管道时是异步写，立即退出可能截断输出
 if (errors.length) {

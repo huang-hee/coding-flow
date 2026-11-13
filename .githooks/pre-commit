@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 提交前检查：仓库一致性必须通过；本机装了 Claude Code 时再跑它的清单校验。
+# 提交前检查共享资产与平台清单的一致性；本机装了 Claude Code 时再跑它的清单校验。
 # 启用方式：clone 后执行一次 git config core.hooksPath .githooks。git 不允许仓库自动安装 hook，每个 clone 都要手动设置这一次。
 # 退出码非 0 时 git 放弃本次提交；git commit --no-verify 可以跳过本检查，所以它只是本机的提前拦截，不能代替服务端检查。
 

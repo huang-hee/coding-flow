@@ -1,0 +1,77 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d5ea-8361-79f2-92ed-1758a6e1e9de"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_0",
+      "type": "error",
+      "message": "`--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation."
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_1",
+      "type": "error",
+      "message": "`--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation."
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_2",
+      "type": "agent_message",
+      "text": "I’ll dispatch the two independent subagents in the requested order, then wait for both startup checks to finish."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "id": "item_3",
+      "type": "collab_tool_call",
+      "tool": "wait",
+      "sender_thread_id": "01a1d5ea-8361-79f2-92ed-1758a6e1e9de",
+      "receiver_thread_ids": [],
+      "prompt": null,
+      "agents_states": {},
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_3",
+      "type": "collab_tool_call",
+      "tool": "wait",
+      "sender_thread_id": "01a1d5ea-8361-79f2-92ed-1758a6e1e9de",
+      "receiver_thread_ids": [],
+      "prompt": null,
+      "agents_states": {},
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "id": "item_4",
+      "type": "agent_message",
+      "text": "{\"task_name\":\"cf_engineer__login\",\"assigned_role\":\"engineer\",\"hook_token\":\"e50f178c-bf64-4477-894e-2972dce1c40a\"}\n{\"task_name\":\"cf_engineer__order\",\"assigned_role\":\"engineer\",\"hook_token\":\"4b6478e0-b896-4d03-9075-a4d2ca98a41f\"}"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 75003,
+      "cached_input_tokens": 69888,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 414,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

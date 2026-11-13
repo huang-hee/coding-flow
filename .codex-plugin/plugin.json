@@ -1,0 +1,6 @@
+{
+  "name": "coding-flow",
+  "version": "0.0.1",
+  "skills": "./skills/",
+  "hooks": "./adapters/codex/hooks.json"
+}

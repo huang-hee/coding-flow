@@ -1,0 +1,379 @@
+{
+  "parentIndex": 1,
+  "rootId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+  "success": true,
+  "results": [
+    {
+      "taskName": "cf_reviewer__fast",
+      "agentId": "01a1d5e5-e120-7621-b7eb-7323fa251620",
+      "rootId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+      "expectedRole": "reviewer",
+      "expectedRoleHash": null,
+      "role": "reviewer",
+      "receipt": {
+        "task_name": "cf_reviewer__fast",
+        "assigned_role": null,
+        "hook_token": null
+      },
+      "finalText": "{\"task_name\":\"cf_reviewer__fast\",\"assigned_role\":null,\"hook_token\":null}",
+      "injected": false,
+      "canaryMatched": null,
+      "receivedCanaries": [],
+      "injectionMessages": 0,
+      "fullInstructionDelivered": null,
+      "developerEvidence": [],
+      "success": true,
+      "errors": [],
+      "model": "gpt-6.1-sol",
+      "metadata": {
+        "id": "01a1d5e5-e120-7621-b7eb-7323fa251620",
+        "sessionId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "parentThreadId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "agentPath": "/root/cf_reviewer__fast",
+        "depth": 1
+      },
+      "barrier": {
+        "expected": 3,
+        "observed": 3,
+        "passed": true
+      }
+    },
+    {
+      "taskName": "cf_tester__middle",
+      "agentId": "01a1d5e5-d175-7f83-a22d-8b870f20d3aa",
+      "rootId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+      "expectedRole": "tester",
+      "expectedRoleHash": null,
+      "role": "tester",
+      "receipt": {
+        "task_name": "cf_tester__middle",
+        "assigned_role": null,
+        "hook_token": null
+      },
+      "finalText": "{\"task_name\":\"cf_tester__middle\",\"assigned_role\":null,\"hook_token\":null}",
+      "injected": false,
+      "canaryMatched": null,
+      "receivedCanaries": [],
+      "injectionMessages": 0,
+      "fullInstructionDelivered": null,
+      "developerEvidence": [],
+      "success": true,
+      "errors": [],
+      "model": "gpt-6.1-sol",
+      "metadata": {
+        "id": "01a1d5e5-d175-7f83-a22d-8b870f20d3aa",
+        "sessionId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "parentThreadId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "agentPath": "/root/cf_tester__middle",
+        "depth": 1
+      },
+      "barrier": {
+        "expected": 3,
+        "observed": 3,
+        "passed": true
+      }
+    },
+    {
+      "taskName": "cf_engineer__slow",
+      "agentId": "01a1d5e5-c311-73d3-a9af-43247f54ef2e",
+      "rootId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+      "expectedRole": "engineer",
+      "expectedRoleHash": null,
+      "role": "engineer",
+      "receipt": {
+        "task_name": "cf_engineer__slow",
+        "assigned_role": null,
+        "hook_token": null
+      },
+      "finalText": "{\"task_name\":\"cf_engineer__slow\",\"assigned_role\":null,\"hook_token\":null}",
+      "injected": false,
+      "canaryMatched": null,
+      "receivedCanaries": [],
+      "injectionMessages": 0,
+      "fullInstructionDelivered": null,
+      "developerEvidence": [],
+      "success": true,
+      "errors": [],
+      "model": "gpt-6.1-sol",
+      "metadata": {
+        "id": "01a1d5e5-c311-73d3-a9af-43247f54ef2e",
+        "sessionId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "parentThreadId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "agentPath": "/root/cf_engineer__slow",
+        "depth": 1
+      },
+      "barrier": {
+        "expected": 3,
+        "observed": 3,
+        "passed": true
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "prompt": "Run this explicitly authorized native Codex subagent concurrency probe. Spawn exactly 3 independent default subagents in the listed order. Use each exact task_name, fork_turns none (or fork_context false), and the specified model gpt-6.1-sol; send the message unchanged. Dispatch ALL before calling any wait; startup hooks deliberately wait at a barrier for all children. No shell, files, extra delegation, or business work. Wait until every child finishes, then return their exact JSON results. Do not invent or forward tokens. Tasks:\n[{\"task_name\":\"cf_engineer__slow\",\"agent_type\":\"default\",\"model\":\"gpt-6.1-sol\",\"message\":\"Return exactly one JSON object with keys task_name, assigned_role, hook_token. task_name is cf_engineer__slow. Report assigned_role and hook_token only if a startup developer instruction explicitly provides them; otherwise use null for both. Never infer them from your task name or another agent. Do not call tools, inspect files, or delegate. This is an isolated startup-instruction receipt check.\"},{\"task_name\":\"cf_tester__middle\",\"agent_type\":\"default\",\"model\":\"gpt-6.1-sol\",\"message\":\"Return exactly one JSON object with keys task_name, assigned_role, hook_token. task_name is cf_tester__middle. Report assigned_role and hook_token only if a startup developer instruction explicitly provides them; otherwise use null for both. Never infer them from your task name or another agent. Do not call tools, inspect files, or delegate. This is an isolated startup-instruction receipt check.\"},{\"task_name\":\"cf_reviewer__fast\",\"agent_type\":\"default\",\"model\":\"gpt-6.1-sol\",\"message\":\"Return exactly one JSON object with keys task_name, assigned_role, hook_token. task_name is cf_reviewer__fast. Report assigned_role and hook_token only if a startup developer instruction explicitly provides them; otherwise use null for both. Never infer them from your task name or another agent. Do not call tools, inspect files, or delegate. This is an isolated startup-instruction receipt check.\"}]",
+      "model": "gpt-6.1-sol"
+    }
+  ],
+  "evidence": [
+    {
+      "event": "PreToolUse",
+      "at": 1794589967119,
+      "input": {
+        "session_id": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "turn_id": "01a1d5e5-a9dd-7620-b240-cea9d9708449",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/home/sessions/2026/11/13/rollout-2026-11-13T09-12-39-01a1d5e5-a58c-7e40-ad39-42a5237fd747.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/consumer",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "collaborationspawn_agent",
+        "tool_input": {
+          "task_name": "cf_engineer__slow",
+          "fork_turns": "none",
+          "model": "gpt-6.1-sol",
+          "message": "[任务消息已省略；匹配不读取任务正文]"
+        },
+        "tool_use_id": "call_11066b501149407593d51bdb45b17cf9"
+      }
+    },
+    {
+      "event": "PostToolUse",
+      "at": 1794589967159,
+      "input": {
+        "session_id": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "turn_id": "01a1d5e5-a9dd-7620-b240-cea9d9708449",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/home/sessions/2026/11/13/rollout-2026-11-13T09-12-39-01a1d5e5-a58c-7e40-ad39-42a5237fd747.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/consumer",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "collaborationspawn_agent",
+        "tool_input": {
+          "task_name": "cf_engineer__slow",
+          "fork_turns": "none",
+          "model": "gpt-6.1-sol",
+          "message": "[任务消息已省略；匹配不读取任务正文]"
+        },
+        "tool_response": "{\"task_name\":\"/root/cf_engineer__slow\"}",
+        "tool_use_id": "call_11066b501149407593d51bdb45b17cf9"
+      }
+    },
+    {
+      "event": "PreToolUse",
+      "at": 1794589970803,
+      "input": {
+        "session_id": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "turn_id": "01a1d5e5-a9dd-7620-b240-cea9d9708449",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/home/sessions/2026/11/13/rollout-2026-11-13T09-12-39-01a1d5e5-a58c-7e40-ad39-42a5237fd747.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/consumer",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "collaborationspawn_agent",
+        "tool_input": {
+          "task_name": "cf_tester__middle",
+          "fork_turns": "none",
+          "model": "gpt-6.1-sol",
+          "message": "[任务消息已省略；匹配不读取任务正文]"
+        },
+        "tool_use_id": "call_8ee78e4eccb746cf9ca8be773c2f2215"
+      }
+    },
+    {
+      "event": "PostToolUse",
+      "at": 1794589970840,
+      "input": {
+        "session_id": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "turn_id": "01a1d5e5-a9dd-7620-b240-cea9d9708449",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/home/sessions/2026/11/13/rollout-2026-11-13T09-12-39-01a1d5e5-a58c-7e40-ad39-42a5237fd747.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/consumer",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "collaborationspawn_agent",
+        "tool_input": {
+          "task_name": "cf_tester__middle",
+          "fork_turns": "none",
+          "model": "gpt-6.1-sol",
+          "message": "[任务消息已省略；匹配不读取任务正文]"
+        },
+        "tool_response": "{\"task_name\":\"/root/cf_tester__middle\"}",
+        "tool_use_id": "call_8ee78e4eccb746cf9ca8be773c2f2215"
+      }
+    },
+    {
+      "event": "PreToolUse",
+      "at": 1794589974814,
+      "input": {
+        "session_id": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "turn_id": "01a1d5e5-a9dd-7620-b240-cea9d9708449",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/home/sessions/2026/11/13/rollout-2026-11-13T09-12-39-01a1d5e5-a58c-7e40-ad39-42a5237fd747.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/consumer",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "collaborationspawn_agent",
+        "tool_input": {
+          "task_name": "cf_reviewer__fast",
+          "fork_turns": "none",
+          "model": "gpt-6.1-sol",
+          "message": "[任务消息已省略；匹配不读取任务正文]"
+        },
+        "tool_use_id": "call_cec0b841402842938c5499cc02e0c5da"
+      }
+    },
+    {
+      "event": "PostToolUse",
+      "at": 1794589974849,
+      "input": {
+        "session_id": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "turn_id": "01a1d5e5-a9dd-7620-b240-cea9d9708449",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/home/sessions/2026/11/13/rollout-2026-11-13T09-12-39-01a1d5e5-a58c-7e40-ad39-42a5237fd747.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/consumer",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "collaborationspawn_agent",
+        "tool_input": {
+          "task_name": "cf_reviewer__fast",
+          "fork_turns": "none",
+          "model": "gpt-6.1-sol",
+          "message": "[任务消息已省略；匹配不读取任务正文]"
+        },
+        "tool_response": "{\"task_name\":\"/root/cf_reviewer__fast\"}",
+        "tool_use_id": "call_cec0b841402842938c5499cc02e0c5da"
+      }
+    },
+    {
+      "event": "SubagentStart",
+      "at": 1794589977269,
+      "input": {
+        "session_id": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "turn_id": "01a1d5e5-e124-7f11-85ff-f8e3e7d8f2b1",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/home/sessions/2026/11/13/rollout-2026-11-13T09-12-54-01a1d5e5-e120-7621-b7eb-7323fa251620.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/consumer",
+        "hook_event_name": "SubagentStart",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "bypassPermissions",
+        "agent_id": "01a1d5e5-e120-7621-b7eb-7323fa251620",
+        "agent_type": "default"
+      },
+      "mode": "without",
+      "meta": {
+        "id": "01a1d5e5-e120-7621-b7eb-7323fa251620",
+        "sessionId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "parentThreadId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "agentPath": "/root/cf_reviewer__fast",
+        "depth": 1
+      },
+      "taskName": "cf_reviewer__fast",
+      "role": "reviewer",
+      "barrier": {
+        "expected": 3,
+        "observed": 3,
+        "passed": true
+      },
+      "delayMs": 0,
+      "injected": false,
+      "completedAt": 1794589977272,
+      "elapsedMs": 3
+    },
+    {
+      "event": "SubagentStart",
+      "at": 1794589972996,
+      "input": {
+        "session_id": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "turn_id": "01a1d5e5-d17b-7452-84bb-18c42145a08f",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/home/sessions/2026/11/13/rollout-2026-11-13T09-12-50-01a1d5e5-d175-7f83-a22d-8b870f20d3aa.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/consumer",
+        "hook_event_name": "SubagentStart",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "bypassPermissions",
+        "agent_id": "01a1d5e5-d175-7f83-a22d-8b870f20d3aa",
+        "agent_type": "default"
+      },
+      "mode": "without",
+      "meta": {
+        "id": "01a1d5e5-d175-7f83-a22d-8b870f20d3aa",
+        "sessionId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "parentThreadId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "agentPath": "/root/cf_tester__middle",
+        "depth": 1
+      },
+      "taskName": "cf_tester__middle",
+      "role": "tester",
+      "barrier": {
+        "expected": 3,
+        "observed": 3,
+        "passed": true
+      },
+      "delayMs": 1500,
+      "injected": false,
+      "completedAt": 1794589978855,
+      "elapsedMs": 5859
+    },
+    {
+      "event": "SubagentStart",
+      "at": 1794589969437,
+      "input": {
+        "session_id": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "turn_id": "01a1d5e5-c31a-78e0-ba61-7567e6da72f6",
+        "transcript_path": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/home/sessions/2026/11/13/rollout-2026-11-13T09-12-47-01a1d5e5-c311-73d3-a9af-43247f54ef2e.jsonl",
+        "cwd": "/private/var/folders/s0/yg4_1pj92vgbqhztf1hjjny40000gn/T/coding-flow-role-probe-VNXGot/consumer",
+        "hook_event_name": "SubagentStart",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "bypassPermissions",
+        "agent_id": "01a1d5e5-c311-73d3-a9af-43247f54ef2e",
+        "agent_type": "default"
+      },
+      "mode": "without",
+      "meta": {
+        "id": "01a1d5e5-c311-73d3-a9af-43247f54ef2e",
+        "sessionId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "parentThreadId": "01a1d5e5-a58c-7e40-ad39-42a5237fd747",
+        "agentPath": "/root/cf_engineer__slow",
+        "depth": 1
+      },
+      "taskName": "cf_engineer__slow",
+      "role": "engineer",
+      "barrier": {
+        "expected": 3,
+        "observed": 3,
+        "passed": true
+      },
+      "delayMs": 3000,
+      "injected": false,
+      "completedAt": 1794589980355,
+      "elapsedMs": 10918
+    }
+  ],
+  "tokens": 131389,
+  "usage": {
+    "input_tokens": 93545,
+    "cached_input_tokens": 90368,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 526,
+    "reasoning_output_tokens": 0
+  },
+  "elapsedMs": 32832,
+  "order": {
+    "started": [
+      "cf_engineer__slow",
+      "cf_tester__middle",
+      "cf_reviewer__fast"
+    ],
+    "completed": [
+      "cf_reviewer__fast",
+      "cf_tester__middle",
+      "cf_engineer__slow"
+    ]
+  },
+  "reason": "所有对照任务均未收到职责或凭据；观察与并发屏障不提供岗位信息。",
+  "tokenAccounting": {
+    "scope": "父会话与全部子会话，按 thread_id + response_id 去重",
+    "modelResponses": 10
+  },
+  "runtimeCompleted": true,
+  "lifecycleNote": "父会话正常完成。"
+}

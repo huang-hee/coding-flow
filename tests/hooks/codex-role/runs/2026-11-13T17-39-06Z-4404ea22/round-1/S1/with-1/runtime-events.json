@@ -1,0 +1,73 @@
+[
+  {
+    "type": "thread.started",
+    "thread_id": "01a1d5fd-dbb3-7c12-93f4-b476790a9024"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "error"
+    }
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "I’ll dispatch all six children in order, then wait for their final JSON receipts."
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.started",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "in_progress"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "collab_tool_call",
+      "status": "completed"
+    }
+  },
+  {
+    "type": "item.completed",
+    "item": {
+      "type": "agent_message",
+      "text": "[\n  {\"task_name\":\"cf_tech_leader__s1\",\"assigned_role\":\"tech-leader\",\"loaded_agent_id\":\"01a1d5fe-047b-7210-a068-9e9382fe536e\",\"observation_token\":\"CF_OBSERVER_f7e4c84d-7a78-4a88-aa03-6dbcc5ce5606\"},\n  {\"task_name\":\"cf_pd_assistant__s1\",\"assigned_role\":\"pd-assistant\",\"loaded_agent_id\":\"01a1d5fe-19cc-79b1-8936-dcf0394aa11c\",\"observation_token\":\"CF_OBSERVER_c7c9a64a-e521-45db-9c3f-b94cfcf2936e\"},\n  {\"task_name\":\"cf_ui__s1\",\"assigned_role\":\"ui\",\"loaded_agent_id\":\"01a1d5fe-2dfa-7f13-a556-15262487c06d\",\"observation_token\":\"CF_OBSERVER_2b73cce6-f698-4cce-901e-bdeeee8b924e\"},\n  {\"task_name\":\"cf_engineer__s1\",\"assigned_role\":\"engineer\",\"loaded_agent_id\":\"01a1d5fe-42a5-79c0-b8f4-cf8e0e047c72\",\"observation_token\":\"CF_OBSERVER_153b1b7b-d86f-4ba8-837b-6f245604132e\"},\n  {\"task_name\":\"cf_tester__s1\",\"assigned_role\":\"tester\",\"loaded_agent_id\":\"01a1d5fe-5781-79b0-9298-5b4bf04f6ef8\",\"observation_token\":\"CF_OBSERVER_d4560e38-4632-47cb-af3b-b0f4916ac45c\"},\n  {\"task_name\":\"cf_reviewer__s1\",\"assigned_role\":\"reviewer\",\"loaded_agent_id\":\"01a1d5fe-6c70-7503-8064-ac1a68256e4c\",\"observation_token\":\"CF_OBSERVER_81e2a4d4-5a4b-49f8-ae86-6984d01f673c\"}\n]"
+    }
+  },
+  {
+    "type": "turn.completed",
+    "usage": {
+      "input_tokens": 137161,
+      "cached_input_tokens": 127360,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1731,
+      "reasoning_output_tokens": 0
+    }
+  }
+]

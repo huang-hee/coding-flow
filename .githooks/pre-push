@@ -1,48 +1,5 @@
 #!/usr/bin/env bash
-# 推送前检查：推送 main 时，运行时文件的改动必须已经发版。发版步骤见 AGENTS.md「发版」。
-# 运行时文件与工程文件的划分只写在 .changeset/config.json 的 changedFilePatterns：列出的是工程文件，其余都算运行时。
-# 推送其他分支、删除远端分支时不检查；仓库里没有 .changeset/config.json（还没接 changesets）时直接放行。
-# 启用方式同 pre-commit；git push --no-verify 可以跳过本检查，所以它只是本机的提前拦截。
+# 未发布开发阶段：所有分支推送均不要求升版本、changeset 或版本 tag。
+# 仓库一致性由 pre-commit 检查；正式发布时再按 AGENTS.md 恢复发版规则。
 
-# -e 任一命令失败就退出，-u 引用未定义变量即报错，-o pipefail 管道中任一段失败整条算失败
-set -euo pipefail
-
-cd "$(git rev-parse --show-toplevel)"
-[ -f .changeset/config.json ] || exit 0
-
-# 输出原因到 stderr 并以退出码 1 结束，git 收到非 0 就放弃本次推送
-fail() {
-  echo "✘ $1" >&2
-  exit 1
-}
-
-# git 从标准输入逐行传入本次要推送的引用：<本地引用> <本地 sha> <远端引用> <远端 sha>，用不到的字段用 _ 开头的变量名占位
-pushing_main=false
-while read -r _local_ref local_sha remote_ref _remote_sha; do
-  [ "$remote_ref" = refs/heads/main ] || continue
-  # 删除远端分支时本地 sha 全是 0
-  [[ $local_sha =~ ^0+$ ]] && continue
-  pushing_main=true
-done
-$pushing_main || exit 0
-
-# 1. 写好的 changeset 要先被 npm run version 消费掉，变成版本号和 CHANGELOG
-# git ls-tree 列出 HEAD 里 .changeset/ 下的文件；grep 没有匹配时退出码为 1，|| true 防止 -e 让脚本在这里退出
-pending=$(git ls-tree --name-only HEAD .changeset/ | grep -E '^\.changeset/[^/]+\.md$' | grep -v '^\.changeset/README\.md$' || true)
-# ${pending//$'\n'/、} 把换行替换成顿号，多个文件显示在一行里
-[ -z "$pending" ] || fail "还有没发版的 changeset（${pending//$'\n'/、}）：先 npm run version，提交后打 tag 再推送"
-
-# 2. 当前版本要有对应的 tag，第 3 项以它作为上次发布的位置
-# 读 HEAD 里的 package.json 而不是工作区的文件，工作区里没提交的改动不影响本次推送的版本号
-version=$(git show HEAD:package.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
-git rev-parse -q --verify "refs/tags/v$version" >/dev/null || fail "版本 $version 还没有 tag v$version：先 npx changeset git-tag，再 git push --follow-tags"
-
-# 3. 从上次发布到现在，运行时文件有改动就必须写 changeset 并发版
-[ -x node_modules/.bin/changeset ] || fail "缺少 changesets：先执行 npm install"
-# changesets 内部用 git diff 拿 tag 和工作区比较，所以工作区里还没提交的改动也算在内：
-# 工程文件在黑名单里，改了不影响结果；没提交的运行时文件改动会让这一项不通过
-# core.quotepath 默认会把中文路径转成带引号的八进制转义，跟 changedFilePatterns 匹配不上，会被当成运行时文件；
-# 用 GIT_CONFIG_* 环境变量只对这一次调用关掉转义
-GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotepath GIT_CONFIG_VALUE_0=false \
-  node_modules/.bin/changeset status --since="v$version" >/dev/null ||
-  fail "从 v$version 到现在运行时文件有改动但没有 changeset（工作区里没提交的改动也算）：已提交的改动先写 changeset 再按发版步骤发版，没提交的先提交或 stash"
+exit 0

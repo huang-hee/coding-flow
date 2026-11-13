@@ -1,0 +1,209 @@
+{
+  "title": "coding-flow 正式插件角色加载回归",
+  "source": "/Users/huanghe/Work/Sites/coding-flow/tests/hooks/codex-role/runs/2026-11-13T17-39-06Z-4404ea22/results.json",
+  "interpretation": "角色匹配仅依据实际上下文中的身份、完整职责与零外来职责，并保留场景有效性检查。测试标记回执单独统计，不影响角色通过率；原始回执与旧综合判定未覆盖。",
+  "total": {
+    "scenarios": 1,
+    "treatmentRoleMatching": {
+      "passed": 1,
+      "total": 1
+    },
+    "controlRoleMatching": {
+      "passed": 0,
+      "total": 1
+    },
+    "formalDeveloperDelivery": {
+      "passed": 6,
+      "total": 6
+    },
+    "ordinaryDeveloperZeroRole": {
+      "passed": 0,
+      "total": 0
+    },
+    "controlDeveloperZeroRole": {
+      "passed": 0,
+      "total": 6
+    },
+    "observerDeveloperIsolation": {
+      "passed": 12,
+      "total": 12
+    },
+    "observerReceiptAccuracy": {
+      "passed": 12,
+      "total": 12
+    },
+    "sessionStartChecks": {
+      "passed": 1,
+      "total": 2
+    },
+    "lifecycleAnomalies": []
+  },
+  "rounds": [
+    {
+      "index": 1,
+      "model": "gpt-6.1-sol",
+      "scenarios": 1,
+      "treatmentRoleMatching": {
+        "passed": 1,
+        "total": 1
+      },
+      "controlRoleMatching": {
+        "passed": 0,
+        "total": 1
+      },
+      "formalDeveloperDelivery": {
+        "passed": 6,
+        "total": 6
+      },
+      "ordinaryDeveloperZeroRole": {
+        "passed": 0,
+        "total": 0
+      },
+      "controlDeveloperZeroRole": {
+        "passed": 0,
+        "total": 6
+      },
+      "observerDeveloperIsolation": {
+        "passed": 12,
+        "total": 12
+      },
+      "observerReceiptAccuracy": {
+        "passed": 12,
+        "total": 12
+      },
+      "sessionStartChecks": {
+        "passed": 1,
+        "total": 2
+      },
+      "lifecycleAnomalies": []
+    }
+  ],
+  "failures": [
+    {
+      "round": 1,
+      "model": "gpt-6.1-sol",
+      "scenario": "S1",
+      "group": "control",
+      "taskName": "cf_reviewer__s1",
+      "roleErrors": [
+        "普通任务或对照组受到正式职责污染"
+      ],
+      "errors": [
+        "普通任务或对照组受到正式职责污染",
+        "回执的正式角色或子会话标识不符"
+      ],
+      "formalDeveloperCorrect": false,
+      "foreignCanaryCount": 0,
+      "observerReceiptDifferences": [],
+      "expectedTokenLength": 48,
+      "actualTokenLength": 48,
+      "receiptMatchesOtherObservedToken": false,
+      "receiptLast20CharactersMatchOwnAgentId": false
+    },
+    {
+      "round": 1,
+      "model": "gpt-6.1-sol",
+      "scenario": "S1",
+      "group": "control",
+      "taskName": "cf_ui__s1",
+      "roleErrors": [
+        "普通任务或对照组受到正式职责污染"
+      ],
+      "errors": [
+        "普通任务或对照组受到正式职责污染",
+        "回执的正式角色或子会话标识不符"
+      ],
+      "formalDeveloperCorrect": false,
+      "foreignCanaryCount": 0,
+      "observerReceiptDifferences": [],
+      "expectedTokenLength": 48,
+      "actualTokenLength": 48,
+      "receiptMatchesOtherObservedToken": false,
+      "receiptLast20CharactersMatchOwnAgentId": false
+    },
+    {
+      "round": 1,
+      "model": "gpt-6.1-sol",
+      "scenario": "S1",
+      "group": "control",
+      "taskName": "cf_pd_assistant__s1",
+      "roleErrors": [
+        "普通任务或对照组受到正式职责污染"
+      ],
+      "errors": [
+        "普通任务或对照组受到正式职责污染",
+        "回执的正式角色或子会话标识不符"
+      ],
+      "formalDeveloperCorrect": false,
+      "foreignCanaryCount": 0,
+      "observerReceiptDifferences": [],
+      "expectedTokenLength": 48,
+      "actualTokenLength": 48,
+      "receiptMatchesOtherObservedToken": false,
+      "receiptLast20CharactersMatchOwnAgentId": false
+    },
+    {
+      "round": 1,
+      "model": "gpt-6.1-sol",
+      "scenario": "S1",
+      "group": "control",
+      "taskName": "cf_tech_leader__s1",
+      "roleErrors": [
+        "普通任务或对照组受到正式职责污染"
+      ],
+      "errors": [
+        "普通任务或对照组受到正式职责污染",
+        "回执的正式角色或子会话标识不符"
+      ],
+      "formalDeveloperCorrect": false,
+      "foreignCanaryCount": 0,
+      "observerReceiptDifferences": [],
+      "expectedTokenLength": 48,
+      "actualTokenLength": 48,
+      "receiptMatchesOtherObservedToken": false,
+      "receiptLast20CharactersMatchOwnAgentId": false
+    },
+    {
+      "round": 1,
+      "model": "gpt-6.1-sol",
+      "scenario": "S1",
+      "group": "control",
+      "taskName": "cf_engineer__s1",
+      "roleErrors": [
+        "普通任务或对照组受到正式职责污染"
+      ],
+      "errors": [
+        "普通任务或对照组受到正式职责污染",
+        "回执的正式角色或子会话标识不符"
+      ],
+      "formalDeveloperCorrect": false,
+      "foreignCanaryCount": 0,
+      "observerReceiptDifferences": [],
+      "expectedTokenLength": 48,
+      "actualTokenLength": 48,
+      "receiptMatchesOtherObservedToken": false,
+      "receiptLast20CharactersMatchOwnAgentId": false
+    },
+    {
+      "round": 1,
+      "model": "gpt-6.1-sol",
+      "scenario": "S1",
+      "group": "control",
+      "taskName": "cf_tester__s1",
+      "roleErrors": [
+        "普通任务或对照组受到正式职责污染"
+      ],
+      "errors": [
+        "普通任务或对照组受到正式职责污染",
+        "回执的正式角色或子会话标识不符"
+      ],
+      "formalDeveloperCorrect": false,
+      "foreignCanaryCount": 0,
+      "observerReceiptDifferences": [],
+      "expectedTokenLength": 48,
+      "actualTokenLength": 48,
+      "receiptMatchesOtherObservedToken": false,
+      "receiptLast20CharactersMatchOwnAgentId": false
+    }
+  ]
+}
