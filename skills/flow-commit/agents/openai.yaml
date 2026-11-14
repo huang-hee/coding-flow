@@ -1,0 +1,3 @@
+interface:
+  display_name: 'Commit'
+  short_description: '流程中提交指定文件到 Git 仓库'

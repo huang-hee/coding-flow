@@ -1,0 +1,3 @@
+interface:
+  display_name: 'Update File'
+  short_description: '修改指定文档内容'

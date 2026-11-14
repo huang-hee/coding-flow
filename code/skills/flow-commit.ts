@@ -19,7 +19,11 @@ import {
 } from './common'
 
 // 下面列文件的命令输出的都是相对仓库根目录的路径；都加 -z 按 NUL 分隔，配合 core.quotepath=false 让非 ASCII 路径原样输出，文件名里有空格、引号、换行也不会被转义或拆错
-// 暂存、提交、读改动都在仓库根目录执行（git -C <仓库根>），清单按独立参数逐个传，不拼成一个字符串
+// 暂存、提交、读改动都在仓库根目录执行：先 git rev-parse --show-toplevel 取到根，之后每条都把根原样写进 git -C <根>，不存成变量；清单按独立参数逐个传，不拼成一个字符串
+// 同一步内互不依赖的命令合进一次工具调用，用 ; 和 echo 分隔；依赖前一条成功的用 && 串在同一次里：fetch → rev-list，add → commit。每多一次调用就多一轮上下文重读和思考
+// 提交信息用 <<'EOF' 从标准输入传，取提交号的 rev-parse HEAD 写在结束行 EOF 的下一行、同一次调用：结束行后接 && 是 shell 语法错误，起始行同一行接 && 会被权限拦下
+// 命令里不用 $?、变量（ROOT=<根> 先赋值再引用也算）、$(…)、子 shell、xargs：allowed-tools 只放行 git，这些写法会被权限拦下，拦了就得重试多一轮；要看一条命令成没成功，接 && echo 成功 || echo 失败
+// 提交成功后不再跑 status、log 之类的核对命令，返回按记下的结果写；步骤里没写的查询不跑：核对多一轮，结果不会变
 
 /**
  * 取已暂存删除（git status 显示为 D 的）、磁盘上还在的文件：先取已暂存的删除 git --literal-pathspecs -c core.quotepath=false diff --cached --name-only --diff-filter=D --no-renames -z，再在仓库根目录逐个看磁盘上还在不在
@@ -214,7 +218,7 @@ function getPullRequestLink(branch: string): string | undefined {
  *      - 没有 origin、远端连不上时不询问，按不推送处理
  *      - 如果选择确认，则推送，推送成功之后才生成PR链接，不提前生成
  *      - 如果选择否，则直接返回结果信息
- *  - 返回结果信息：完整的提交信息、状态、提交ID、异常信息、PR链接
+ *  - 返回结果信息：完整的提交信息、状态、提交ID、异常信息、PR链接；只按字段给，不另写执行过程的叙述，补充（extra）最多一两句、没有就不给
  *
  * @param files 需要提交的文件路径列表 没有传入则以当前目录下所有的改动的文件作为参数
  * @param branch 需要提交的分支 没有传入则以当前分支作为提交的分支

@@ -1,0 +1,3 @@
+interface:
+  display_name: 'Deep Discuss'
+  short_description: '在提供的场景范围内分轮提问，澄清关键事项，形成经确认的结论清单'

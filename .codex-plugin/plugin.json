@@ -1,6 +1,36 @@
 {
   "name": "coding-flow",
+  "description": "开发流程插件：把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送装进你自己的 AI 编码工具。六个角色、十四份技能、五个卡口，纯流程不含公司规范。",
   "version": "0.0.1",
+  "author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/coding-flow" },
+  "keywords": ["workflow", "develop", "agent", "skills"],
+  "interface": {
+    "displayName": "Coding Flow",
+    "shortDescription": "工作流：串联需求讨论、开发、测试、审查与代码提交",
+    "longDescription": "开发流程插件：把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送装进你自己的 AI 编码工具。六个角色、十四份技能、五个卡口，纯流程不含公司规范。",
+    "developerName": "huanghee",
+    "category": "Developer Tools",
+    "capabilities": [
+      "需求澄清与深度讨论",
+      "技术方案与 UI 设计",
+      "多角色协作与任务派发",
+      "流程编排与并行执行",
+      "流程状态保存与恢复",
+      "人工确认与需求变更",
+      "模板化文档生成与更新",
+      "代码实现、自测与联调",
+      "测试、修复与回归",
+      "代码审查与返修",
+      "Git 分支、提交与推送",
+      "交付总结",
+      "凭证扫描与脱敏"
+    ],
+    "websiteURL": "https://github.com/huang-hee/coding-flow",
+    "brandColor": "#3B82F6",
+    "brandColorDark": "#3B82F6",
+    "composerIcon": "./assets/coding-flow-icon.png",
+    "logo": "./assets/coding-flow-icon.png"
+  },
   "skills": "./skills/",
   "hooks": "./adapters/codex/hooks.json"
 }

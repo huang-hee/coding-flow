@@ -1,6 +1,0 @@
-{
-  "isolatedHomeRemoved": true,
-  "authenticationRemoved": true,
-  "authenticationAlreadyRemovedBeforeCleanup": true,
-  "reason": "对照隔离配置未生效，S1完成后主动中止；S2启动记录不计作完成场景。"
-}

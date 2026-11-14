@@ -38,7 +38,7 @@ CF_ROLE_MODELS=gpt-6.1-sol CF_ROLE_SCENARIOS=S4 \
 
 ## 结果文件
 
-每轮独立保存 `round-N/results.json` 与 `round-N/report/round-N.html`；总览保存在 `report/index.html`。记录索引写入同级 `../codex-role.md`，原始结果保留；看板使用 `classified-results.json` 中的分项判定。
+验证期间按轮生成 `round-N/results.json` 与 `round-N/report/round-N.html`，总览生成在 `report/index.html`；看板使用 `classified-results.json` 中的分项判定。具备线上页面能力时发布看板，成功后删除本次运行目录和生成页面。记录索引写入同级 `../codex-role.md`，一次验证只写一条，链接到包含全部轮次的线上总览。
 
 每个父会话目录保存完整测试输入、观察器非敏感事件、独立判定结果、已筛选的运行事件与诊断。token 按父子会话的 `thread_id + response_id` 去重统计，包含缓存输入；缺失时显示未采集。
 

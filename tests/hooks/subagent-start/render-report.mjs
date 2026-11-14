@@ -116,6 +116,12 @@ const styles = `
   a { color: var(--blue); text-underline-offset: .2em; }
   a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 3px solid #db8b16; outline-offset: 4px; }
   button { font: inherit; cursor: pointer; }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 16px 0; }
+  .filters label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+  .filters input { width: 16px; height: 16px; margin: 0; accent-color: var(--blue); cursor: pointer; }
+  .filters input:focus-visible { outline: 2px solid #cb851f; outline-offset: 3px; }
+  #filter-count { color: var(--muted); font-size: 13px; }
+  .empty-result { padding: 24px; text-align: center; color: var(--muted); }
   .shell { max-width: 1680px; margin: auto; padding: 30px clamp(16px, 3vw, 48px) 60px; }
   .masthead { border-top: 7px solid var(--blue); padding: 24px 0; }
   h1 { margin: 14px 0 8px; font-size: clamp(27px, 3vw, 40px); line-height: 1.35; font-weight: 650; overflow-wrap: anywhere; }
@@ -319,22 +325,29 @@ function observationBadge(group, detailIndex) {
 function roundBody(round) {
   const separate = round.scenarios.some((scenario) => scenario.treatment.observation)
   const detailData = []
-  const scenarioRows = round.scenarios
-    .map((scenario) => {
-      const result = status(scenario.treatment)
+  const scenarioGroups = new Map()
+  for (const scenario of round.scenarios) {
+    if (!scenarioGroups.has(scenario.id)) scenarioGroups.set(scenario.id, [])
+    scenarioGroups.get(scenario.id).push(scenario)
+  }
+  const scenarioRows = [...scenarioGroups.values()]
+    .map((scenarios) => {
+      const scenario = scenarios[0]
+      const total = summarize(scenarios, 'treatment')
       return `<tr><td class="nowrap">${escapeHtml(scenario.id)}</td><td class="scenario-content"><strong>${escapeHtml(scenario.title)}</strong>${block(scenario.description)}</td>
-        <td class="logic">${block(scenario.logic)}</td><td class="nowrap"><span class="badge ${result.className}">${ratio(summarize([scenario], 'treatment'))}</span></td>${separate ? `<td>${observationBadge(scenario.treatment)}</td>` : ''}</tr>`
+        <td class="logic">${block(scenario.logic)}</td><td class="nowrap"><span class="badge ${total.success === total.total ? 'pass' : 'fail'}">${ratio(total)}</span></td>${separate ? `<td>${observationBadge({ observation: scenarios.reduce((sum, item) => ({ passed: sum.passed + (item.treatment.observation?.passed ?? 0), total: sum.total + (item.treatment.observation?.total ?? 0) }), { passed: 0, total: 0 }) })}</td>` : ''}</tr>`
     })
     .join('')
   const detailRows = round.scenarios
     .flatMap((scenario) =>
       groups.map(([key, label]) => {
         const group = scenario[key]
+        const roundIndex = scenario.reportRound ?? round.index
         const detailIndex =
-          detailData.push({ round: round.index, scenario: scenario.id, title: scenario.title, label, expected: scenario.expected, ...group }) - 1
-        return `<tr><td class="nowrap">第 ${round.index} 轮</td><td>${escapeHtml(scenario.id)}<span class="group-name">${label}</span></td>
+          detailData.push({ round: roundIndex, scenario: scenario.id, title: scenario.title, label, expected: scenario.expected, ...group }) - 1
+        return `<tr data-group="${key}" data-verdict="${status(group).text}"><td class="nowrap">第 ${roundIndex} 轮</td><td>${escapeHtml(scenario.id)}<span class="group-name">${label}</span></td>
           <td class="input"><details><summary>完整输入（${group.inputs.length} 条）</summary>${block(group.inputs.length ? group.inputs : '未采集')}</details></td>
-          <td>${escapeHtml(round.model)}</td><td class="result">${block(scenario.expected)}</td>
+          <td>${escapeHtml(scenario.reportModel ?? round.model)}</td><td class="result">${block(scenario.expected)}</td>
           <td class="result">${block(group.reason, '未提供判断依据')}<details><summary>返回数据（${group.results.length} 条）</summary>${block(group.results.length ? group.results : '未采集')}</details></td>
           <td>${badge(group, detailIndex)}</td>${separate ? `<td>${observationBadge(group, detailIndex)}</td>` : ''}</tr>`
       }),
@@ -344,7 +357,7 @@ function roundBody(round) {
     groups.map(([key, label]) => `<div class="group-line"><span class="group-name">${label}</span>${render(scenario[key])}</div>`).join('')
   const comparisonRows = round.scenarios
     .map(
-      (scenario) => `<tr><td class="nowrap">第 ${round.index} 轮</td><td>${escapeHtml(scenario.id)}</td>
+      (scenario) => `<tr><td class="nowrap">第 ${scenario.reportRound ?? round.index} 轮</td><td>${escapeHtml(scenario.id)}</td>
         <td>${pair(scenario, (group) => `<span class="badge ${status(group).className}">${status(group).text}</span>`)}</td>
         ${separate ? `<td>${pair(scenario, (group) => observationBadge(group))}</td>` : ''}
         <td>${pair(scenario, (group) => metric(group.tokens, ''))}</td><td>${pair(scenario, (group) => duration(group.elapsedMs))}</td>
@@ -354,10 +367,11 @@ function roundBody(round) {
   return {
     detailData,
     html: `${scoreboard(round.scenarios)}
-      <section class="section"><div class="section-head"><h2>场景表</h2><p class="hint">每个场景在本轮的注入组按一次运行统计，子返回条数不作为轮数。</p></div>
+      <section class="section"><div class="section-head"><h2>场景表</h2><p class="hint">按场景汇总所选轮次的结果，子返回条数不作为轮数。</p></div>
         ${table('场景与验证逻辑', 'scenarios', ['序号', '完整场景', '验证的逻辑点', separate ? '角色匹配：注入组' : '注入组成功 / 已执行', ...(separate ? ['测试标记回执：注入组'] : [])], scenarioRows)}</section>
       <section class="section"><div class="section-head"><h2>细节表</h2><p class="hint">点击结果打开居中详情；输入、返回数据和执行记录均保留可展开内容。</p></div>
-        ${table('逐场景逐组记录', 'details', ['轮次', '场景 / 组别', '完整输入', '模型', '期望结果', '实际结果', separate ? '角色匹配' : '是否符合', ...(separate ? ['测试标记回执'] : [])], detailRows)}</section>
+        <div class="filters" aria-label="细节表筛选"><label><input type="checkbox" name="group" value="treatment" checked>使用资产</label><label><input type="checkbox" name="group" value="control" checked>不使用资产</label><label><input type="checkbox" name="verdict" value="符合" checked>符合</label><label><input type="checkbox" name="verdict" value="不符合" checked>不符合</label><span id="filter-count" role="status" aria-live="polite"></span></div>
+        ${table('逐场景逐组记录', 'details', ['轮次', '场景 / 组别', '完整输入', '模型', '期望结果', '实际结果', separate ? '角色匹配' : '是否符合', ...(separate ? ['测试标记回执'] : [])], detailRows + `<tr id="empty-result" hidden><td class="empty" colspan="${separate ? 8 : 7}">没有符合当前筛选条件的记录</td></tr>`)}</section>
       <section class="section"><div class="section-head"><h2>使用与不使用的对比</h2><p class="hint">两组按行展示。执行轨迹用于核对证据，成功与否只按结果判断。</p></div>
         ${table('同场景两组对比', 'comparison', ['轮次', '场景号', separate ? '角色匹配' : '结果对比', ...(separate ? ['测试标记回执'] : []), 'Token 对比', '耗时对比', '执行差异与简要判断依据'], comparisonRows)}</section>
       ${summary(round.scenarios)}`,
@@ -369,6 +383,22 @@ const modal = `<dialog id="detail-dialog" aria-labelledby="detail-title">
   <div class="dialog-body" id="detail-body"></div>
 </dialog>
 <script>
+  const rows = [...document.querySelectorAll('tr[data-group]')]
+  const filters = [...document.querySelectorAll('.filters input[type="checkbox"]')]
+  function applyFilters() {
+    const groups = filters.filter(input => input.name === 'group' && input.checked).map(input => input.value)
+    const verdicts = filters.filter(input => input.name === 'verdict' && input.checked).map(input => input.value)
+    let count = 0
+    for (const row of rows) {
+      const matchesVerdict = verdicts.includes(row.dataset.verdict) || (verdicts.length === 2 && !['符合', '不符合'].includes(row.dataset.verdict))
+      row.hidden = !groups.includes(row.dataset.group) || !matchesVerdict
+      if (!row.hidden) count++
+    }
+    document.getElementById('filter-count').textContent = '显示 ' + count + ' / ' + rows.length + ' 条'
+    document.getElementById('empty-result').hidden = count > 0
+  }
+  for (const filter of filters) filter.addEventListener('change', applyFilters)
+  if (filters.length) applyFilters()
   const records = JSON.parse(document.getElementById('report-data').textContent)
   const dialog = document.getElementById('detail-dialog')
   const body = document.getElementById('detail-body')
@@ -434,7 +464,8 @@ function document(report, title, content, activeRound, detailData = []) {
 }
 
 function overview(report) {
-  const scenarios = report.rounds.flatMap((round) => round.scenarios)
+  const scenarios = report.rounds.flatMap((round) => round.scenarios.map((scenario) => ({ ...scenario, reportRound: round.index, reportModel: round.model })))
+  const rendered = roundBody({ scenarios })
   const separate = scenarios.some((scenario) => scenario.treatment.observation)
   const rows = report.rounds
     .map(
@@ -446,9 +477,11 @@ function overview(report) {
   return document(
     report,
     report.title,
-    `${scoreboard(scenarios)}<section class="section"><h2>轮次索引</h2>
+    `<section class="section"><h2>轮次索引</h2>
       ${table('各轮验证记录', 'overview', ['轮次', '模型', '开始时间', '场景数', separate ? '角色匹配：注入组' : '注入组成功 / 已执行', separate ? '角色匹配：对照组' : '对照组成功 / 已执行', ...(separate ? ['测试标记回执'] : []), '完整报告'], rows)}
-    </section>${summary(scenarios)}`,
+    </section>${rendered.html}`,
+    undefined,
+    rendered.detailData,
   )
 }
 

@@ -33,7 +33,7 @@ node tests/hooks/subagent-start/render-report.mjs /tmp/coding-flow-subagent-resu
 
 执行器在临时 Codex home 中安装最小探针插件，复用当前登录态的临时副本，完成后删除该认证副本。单次 hook 信任开关仅作用于隔离环境内已审阅的探针脚本，不修改真实用户、项目或插件的信任设置。正式适配仍需正常信任审核。
 
-复判脚本需要运行时生成的临时会话记录仍然存在。保存的 `results.json` 和各组 `summary.json` 包含筛选后的 developer 注入证据、最终回执、身份信息和统计结果；不包含认证文件或完整会话记录。
+复判脚本需要运行时生成的临时会话记录仍然存在。验证期间的 `results.json` 和各组 `summary.json` 包含筛选后的 developer 注入证据、最终回执、身份信息和统计结果；不包含认证文件或完整会话记录。具备线上页面能力时发布看板，成功后删除本次运行结果、补测结果和生成页面；同级验证记录保留一次验证一条的线上总览链接。
 
 ## 参考
 
@@ -41,4 +41,4 @@ node tests/hooks/subagent-start/render-report.mjs /tmp/coding-flow-subagent-resu
 - [Codex hook 运行逻辑](https://github.com/openai/codex/blob/main/codex-rs/core/src/hook_runtime.rs)
 - [子任务路径构造](https://github.com/openai/codex/blob/main/codex-rs/core/src/thread_spawn.rs)
 
-分轮结果见上一级的 [验证记录](../subagent-start.md)。
+完整验证结果见上一级的 [验证记录](../subagent-start.md)。

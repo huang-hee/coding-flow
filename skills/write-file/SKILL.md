@@ -1,6 +1,6 @@
 ---
 name: write-file
-description: 根据内容、模板和要求重新编排并生成文档时调起（新建文档，或整份覆盖已有文件）。
+description: 工作流中需要根据内容、模板和要求重新编排并生成文档时调起（新建文档，或整份覆盖已有文件）。
 argument-hint: 写入内容【必传】 产物落点【可选】 参考模板【可选】 要求【可选】
 allowed-tools: Read Write Glob WebSearch
 ---

@@ -1,6 +1,6 @@
 ---
 name: update-file
-description: 需要修改已有文档的内容时调起，根据需要改动的内容和要求修改目标文件，不负责补全或修正参数自身的问题。
+description: 工作流中需要修改已有文档的内容时调起，根据需要改动的内容和要求修改目标文件，不负责补全或修正参数自身的问题。
 argument-hint: 目标文件路径【必传】 改动内容【必传】 要求【可选】
 allowed-tools: Read Write Edit
 paths:

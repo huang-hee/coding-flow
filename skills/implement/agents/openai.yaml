@@ -1,0 +1,3 @@
+interface:
+  display_name: 'Implement'
+  short_description: '根据场景和内容，实现对应功能并自测'
