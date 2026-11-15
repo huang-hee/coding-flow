@@ -132,7 +132,7 @@ function typeFromBranch(branch: string): EImplementType | undefined {
 }
 
 /**
- * 拼出完整提交信息：首行 <类型>: <简述>，正文可选，最后一行 Committed-by: ${GIT用户名}<${GIT用户邮箱}>
+ * 组装提交信息，并在末尾附上提交人姓名和邮箱作为署名
  * @param type 提交类型
  * @param summary 提交信息的简述和正文
  * @returns 完整提交信息
@@ -140,7 +140,7 @@ function typeFromBranch(branch: string): EImplementType | undefined {
 function buildMessage(type: EImplementType, summary: ICommitSummaryInfo): string {
   const { name, email } = getGitUser()
   // 最后一行署名，署名之后不再加任何内容，包括模型身份信息这类署名
-  const trailers = `Committed-by: ${name}<${email}>`
+  const trailers = `Committed-by: ${name} <${email}>`
   return [`${type}: ${summary.summary}`, summary.body, trailers].filter(Boolean).join('\n\n')
 }
 
@@ -158,6 +158,7 @@ function toWebUrl(remote: string): string | undefined {
   // URL 写法
   try {
     const url = new URL(remote)
+    if (!['http:', 'https:', 'ssh:'].includes(url.protocol)) return undefined
     const host = url.protocol.startsWith('http') ? url.host : url.hostname
     return `https://${host}${url.pathname.replace(/\/$/, '').replace(/\.git$/, '')}`
   } catch {
@@ -166,23 +167,34 @@ function toWebUrl(remote: string): string | undefined {
 }
 
 /**
- * 取发起合并请求的链接：按远端地址认托管平台
- *  - GitHub 拼 /compare/<分支>?expand=1，GitLab 拼 /-/merge_requests/new?merge_request[source_branch]=<分支>
- *  - 自建的按域名里带 github、gitlab 认
- *  - 分支名按 URL 片段编码（encodeURIComponent），/ # + & % 都编：feat/order-export → feat%2Forder-export，fix#12 → fix%2312；# 不编会被当成锚点截断，+、& 不编在查询参数里会被解成空格、截断参数
- *  - 推送的是远端默认分支时不给：合并请求是把别的分支合进默认分支，默认分支自己没有可发起的合并请求
+ * 取同仓库发起合并请求的链接：只识别 github.com、gitlab.com、gitee.com、gitea.com，不按域名包含关系猜平台
+ *  - GitHub 拼 /compare/<源分支>?expand=1，GitLab 拼 /-/merge_requests/new?merge_request[source_branch]=<源分支>
+ *  - Gitee 拼 /pull/new/<所有者>:<源分支>...<所有者>:<目标分支>，不带 source_repo，不查询仓库 ID
+ *  - Gitea 拼 /compare/<目标分支>...<源分支>?expand=true，与 Gitee 的分支顺序相反
+ *  - 目标分支用远端默认分支；Gitee、Gitea 取不到时不给链接，GitHub、GitLab 由网页选择默认目标
+ *  - 源、目标分支都按 URL 片段编码（encodeURIComponent），/ # + & % 都编：feat/order-export → feat%2Forder-export，fix#12 → fix%2312
+ *  - 推送的是远端默认分支时不给；自定义域名、非默认网页端口、本地路径和 file 远端不给
  * @param branch 分支
- * @returns 合并请求链接；没有远端、认不出平台、推送的是远端默认分支时返回 undefined
+ * @returns 合并请求链接；没有远端、无法生成或推送的是远端默认分支时返回 undefined
  */
 function getPullRequestLink(branch: string): string | undefined {
-  if (branch === getDefaultBranch()) return undefined
+  const default_branch = getDefaultBranch()
+  if (branch === default_branch) return undefined
   const remote = getRemoteUrl()
   const web = remote && toWebUrl(remote)
   if (!web) return undefined
-  const host = new URL(web).hostname
+  const url = new URL(web)
   const name = encodeURIComponent(branch)
-  if (host.includes('github')) return `${web}/compare/${name}?expand=1`
-  if (host.includes('gitlab')) return `${web}/-/merge_requests/new?merge_request[source_branch]=${name}`
+  if (url.host === 'github.com') return `${web}/compare/${name}?expand=1`
+  if (url.host === 'gitlab.com') return `${web}/-/merge_requests/new?merge_request[source_branch]=${name}`
+  if (!default_branch) return undefined
+  const target = encodeURIComponent(default_branch)
+  if (url.host === 'gitee.com') {
+    const owner = url.pathname.split('/')[1]
+    if (!owner) return undefined
+    return `${web}/pull/new/${owner}:${name}...${owner}:${target}`
+  }
+  if (url.host === 'gitea.com') return `${web}/compare/${target}...${name}?expand=true`
   return undefined
 }
 
@@ -220,6 +232,7 @@ function getPullRequestLink(branch: string): string | undefined {
  *      - 如果选择否，则直接返回结果信息
  *  - 返回结果信息：完整的提交信息、状态、提交ID、异常信息、PR链接；只按字段给，不另写执行过程的叙述，补充（extra）最多一两句、没有就不给
  *
+ * @mark 这里说明一下，代码逻辑是体现一个事件的的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param files 需要提交的文件路径列表 没有传入则以当前目录下所有的改动的文件作为参数
  * @param branch 需要提交的分支 没有传入则以当前分支作为提交的分支
  * @param message 提交信息，文件路径或内容；没有传入则按改动内容汇总

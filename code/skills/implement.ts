@@ -6,6 +6,7 @@ import {
   EImplementScene,
   EImplementStatus,
   EImplementTaskDisposition,
+  ESelfTestResult,
   IImplementRecords,
   IImplementResult,
   IImplementResultTaskItem,
@@ -89,6 +90,7 @@ declare function pickFilePaths(values?: string | string[]): string[]
  *    - 本地或远端有工作分支 → 调 flow-switch-branch 切过去，切换失败按环境问题中断返回；
  *    - 本地和远端都没有（包括远端连不上）→ 中断返回，原因写清是分支不存在还是远端连不上，不新建
  * - 切分支时传入分支操作相关的规则，并要求 flow-switch-branch 把内容文件和要求文件里有变化或新增的列出来返回，它们落在返回结果的补充（extra）里
+ * @mark 这里说明一下，代码逻辑是体现一个事件的的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param type 场景类型：需求实现、联调、问题修复、CR 项处理
  * @param work_branch 工作分支：如果当前分支不是工作分支，按场景不同处理，必传
  * @param content 实现内容参数，用来提取内容文件路径
@@ -319,7 +321,7 @@ declare function updateTaskDisposition(records: IImplementRecords): void
  * 8、按初始顺序逐条处理任务列表里处置为空的任务，见 processTask；处理过程里补进来的前置任务跟着处理
  * 9、所有任务处理完后统一自测，再按轮次修复，见 runSelfTests
  * 10、对改过的全部文件再跑一次基线检查和验证
- * 11、按处置规则记各任务的处置，组装结果：任务列表里必须做的任务（处置不是不做、非本项目、跳过的）都是已完成为完成，否则部分完成
+ * 11、按处置规则记各任务的处置，组装结果：任务列表里必须做的任务都是已完成，并且自测任务列表里必须做的自测都是通过，才为完成，否则部分完成；两份列表分别排除处置或结果为不做、非本项目、跳过的项
  * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，文档中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param type 场景类型：需求实现、联调、问题修复、CR 项处理；只决定分支策略，任务怎么处理跟内容走
  * @param content 场景下需要完成的实现内容：方案、缺陷记录、联调内容或 CR 结果，可以是文件路径或内容本身
@@ -409,7 +411,11 @@ export default async function implement(
   updateTaskDisposition(records)
   const not_required = [EImplementTaskDisposition.NOT_TODO, EImplementTaskDisposition.OUT_OF_PROJECT, EImplementTaskDisposition.SKIPPED]
   const must_do_tasks = records.task_list.filter((task) => !not_required.includes(task.disposition!))
-  res.status = must_do_tasks.every((task) => task.disposition === EImplementTaskDisposition.DONE) ? EImplementStatus.COMPLETED : EImplementStatus.PARTIAL
+  const self_test_not_required = [ESelfTestResult.NOT_TODO, ESelfTestResult.OUT_OF_PROJECT, ESelfTestResult.SKIPPED]
+  const must_do_self_tests = records.self_test_list.filter((task) => !self_test_not_required.includes(task.self_test_result!))
+  const all_tasks_done = must_do_tasks.every((task) => task.disposition === EImplementTaskDisposition.DONE)
+  const all_self_tests_passed = must_do_self_tests.every((task) => task.self_test_result === ESelfTestResult.PASSED)
+  res.status = all_tasks_done && all_self_tests_passed ? EImplementStatus.COMPLETED : EImplementStatus.PARTIAL
   res.rounds = rounds
   res.task_list = toResultTaskList(records)
   res.self_test_summary = self_test_summary
