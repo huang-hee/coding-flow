@@ -143,7 +143,6 @@ npm run plugin:reload
 | [flow-schema.md](docs/flow-schema.md)                         | 流程文件 `flow.yaml` 的逐层字段定义与默认流程；类型在 [common.ts](code/types/common.ts) |
 | [feasibility-claude-code.md](docs/feasibility-claude-code.md) | 方案在 Claude Code 插件上的可行性，含本机实测结论                                       |
 | [feasibility-codex.md](docs/feasibility-codex.md)             | 方案在 Codex 上的可行性，哪些要降级                                                     |
-| [coding-flow-share.pptx](docs/coding-flow-share.pptx)         | 团队分享用的 PPT                                                                        |
 
 ## 当前状态
 
