@@ -108,7 +108,8 @@ export function resolveFileContent(file?: string | string[]): { content?: string
 export declare function isInterrupted(err: unknown): boolean
 
 /**
- * 生成模型信息函数，这些信息不管是前台还是后台，都可以从上下文模型中获取到
+ * 生成模型信息：尝试从执行当前技能的会话或运行时元数据中获取实际模型名和 effort 档位
+ *  - 确认无法获取的部分才省略，不用猜测值补齐
  * @returns 返回模型执行相关信息,按照格式${Agent模型名}<${Effort值}><${技能名@插件名}>返回
  *          - opus5.5<xhigh><update-file@coding-flow>
  */

@@ -9,6 +9,7 @@ import {
   getCurrentBranch,
   getDefaultBranch,
   getRemoteUrl,
+  getRepoRoot,
   isGitRepo,
   isUnbornBranch,
   listChanged,
@@ -16,6 +17,12 @@ import {
   parseRuleList,
   switchBranch,
 } from './common'
+
+// 查分支或标签、fetch、算领先落后、新建的起点，引用都写全名 refs/heads/<分支>、refs/remotes/origin/<分支>、refs/tags/<标签>；git switch 和跟随相关的命令只写分支名
+// 仓库检查时取得根目录，列文件的每条 Git 命令都使用 git -C <根>，根路径原样传入、不存成 shell 变量
+// 同一步内互不依赖的命令合进一次工具调用，用 ; 和 echo 分隔；依赖前一条成功的用 && 串在同一次里：ls-remote → fetch → rev-list，switch → set-upstream → 列带过去的文件
+// 命令里不用 $?、变量（B=<分支> 先赋值再引用也算）、$(…)、子 shell、xargs：allowed-tools 只放行 git，这些写法会被权限拦下，拦了就得重试多一轮；要看一条命令成没成功，接 && echo 成功 || echo 失败
+// 切换或新建成功后不再跑 status、branch --show-current 之类的核对命令，返回按记下的结果写；步骤里没写的查询不跑：核对多一轮，结果不会变
 
 /** 没传源分支、也取不到远端默认分支时，按顺序看有没有这几个分支 */
 const FALLBACK_DEFAULT_BRANCHES = ['main', 'master']
@@ -52,7 +59,8 @@ declare function setUpstream(branch: string): { success: boolean; errors?: strin
 declare function getTagState(tag: string): { local: boolean; remote: boolean; unreachable?: true }
 
 /**
- * 从起点新建目标分支并切过去：git switch --no-overwrite-ignore --recurse-submodules --no-track -c <分支> [<起点>]
+ * 从起点新建目标分支并切过去：git switch --quiet --no-overwrite-ignore --recurse-submodules --no-track -c <分支> [<起点>]
+ *  - --quiet 抑制切换反馈，错误仍返回；后续列文件只消费查询结果
  *  - 起点写全名：本地分支 refs/heads/<分支>，远端分支 refs/remotes/origin/<分支>，标签 refs/tags/<标签>；有同名的分支和标签时，只写名字 git 报对象名有歧义
  *  - 起点是远端分支时 git 默认让新分支跟随它，--no-track 不跟随，新分支的跟随等第一次 push -u 时再建
  *  - 没给起点时在当前位置新建，只用在当前分支一个提交都没有的空仓库
@@ -145,6 +153,8 @@ function resolveStartPoint(from?: string): { start_point?: string; error?: strin
  *   - 切换时如果有未提交的文件（暂存的和工作区的），一并记录下返回
  *   - 切换操作执行成功则状态更新，其他信息一并返回
  *   - 过程中任何执行过程中异常，记录下来和结果一起返回
+ *   - 返回只按字段给，不另写执行过程的叙述，补充（extra）最多一两句、没有就不给
+ * @mark 这里说明一下，代码逻辑是体现一个事件的的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param to 切换的新分支。必传，不传报错
  * @param from 切换的源分支，可以写分支或标签，同名时按分支；只在本地和远端都没有目标分支、需要新建时用到；默认当前仓库默认分支，没有默认分支，则判断是否是main｜master
  * @param rules 对这次切分支的要求，文件路径或内容，可以给多个；没有传入则只有上下文里已加载的规则参与
@@ -160,23 +170,26 @@ export default async function flowSwitchBranch(to: string, from?: string, rules?
   applyRuleList(rule_list, all_errors)
 
   // 1、不在 git 仓库里没有分支可切
-  if (!isGitRepo()) return generateSkillResult(res, false, '当前仓库不是git仓库，无法切换分支')
+  if (!isGitRepo()) return generateSkillResult(res, false, ['当前仓库不是git仓库，无法切换分支', ...all_errors].join('\n'))
+  const repo_root = getRepoRoot()
   // 2、没给目标分支
-  if (!to) return generateSkillResult(res, false, '请提供要切换到哪个分支')
+  if (!to) return generateSkillResult(res, false, ['请提供要切换到哪个分支', ...all_errors].join('\n'))
   res.to = to
   // 3、当前分支就在切换分支上，就不处理了
   const current_branch = getCurrentBranch()
   if (current_branch === to) {
     res.status = EFlowBranchSwitchStatus.SWITCHED
-    return generateSkillResult(res, true, '当前处于目标分支上，无需切换')
+    return generateSkillResult(res, true, ['当前处于目标分支上，无需切换', ...all_errors].join('\n'))
   }
   // 4、查目标分支在本地和远端的状态：远端有时已经 fetch 过；远端连不上不阻塞
+  const remote_url = getRemoteUrl()
   const state = getBranchState(to)
-  if (state.unreachable) all_errors.push('远端没连上，无法获取远端分支状态')
+  if (!remote_url) all_errors.push('没有远端 origin，只按本地处理')
+  else if (state.unreachable) all_errors.push('远端没连上，无法获取远端分支状态')
 
   if (state.local || state.remote) {
     // 5、目标分支已经有了，用不到源分支：本地有就切过去，本地没有就从 origin/<分支> 建本地分支并跟随它；不覆盖本地被忽略的文件，submodule 跟着切
-    const { success, errors = [] } = switchBranch(to, true, true)
+    const { success, errors = [] } = switchBranch(to, true, true, true)
     if (!success) return generateSkillResult(res, false, [`切换到${to}分支失败`, ...errors, ...all_errors].join('\n'))
     res.status = EFlowBranchSwitchStatus.SWITCHED
     // 本地已有的分支，远端也有同名分支、还没设跟随时补上；设不上不阻塞
@@ -196,9 +209,9 @@ export default async function flowSwitchBranch(to: string, from?: string, rules?
   }
 
   // 7、切换成功后，新分支上没提交的文件都是跟着带过来的：按新分支的 .gitignore 判断
-  const uncommitted_files = [...new Set([...listChanged(), ...listUntracked()])]
+  const uncommitted_files = [...new Set([...listChanged(undefined, repo_root), ...listUntracked(undefined, repo_root)])]
   if (uncommitted_files.length) res.uncommitted_files = uncommitted_files
   // 8、有 origin 时带上切换前查到的目标分支状态
-  if (getRemoteUrl()) res.remote_state = state
+  if (remote_url) res.remote_state = state
   return generateSkillResult(res, true, all_errors.join('\n') || undefined)
 }
