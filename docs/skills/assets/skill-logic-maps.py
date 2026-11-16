@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate editable logic maps and flowcharts for the four shared skills."""
+"""Generate editable logic maps and flowcharts for the shared skills."""
 
 from __future__ import annotations
 
@@ -17,6 +17,28 @@ from drawio_kit import Diagram, wrap_lines  # noqa: E402
 OUT = Path(__file__).resolve().parent
 
 MAPS = {
+    'flow-switch-branch': {
+        'title': 'flow-switch-branch 逻辑地图',
+        'subtitle': '目标状态决定切换或新建；来源只用于新建，异常与实际切换结果分开返回',
+        'core': ('目标分支的可用状态', '当前 · 本地 · origin · 远端不可达'),
+        'input': ('输入与新建来源', '目标必传 · 来源可选 · 要求可多份'),
+        'rules': ('持续生效的规则', '要求 > 路径 > 项目 > 全局'),
+        'process': ('切换或新建', '已有就切换 · 没有才确定起点'),
+        'boundary': ('改动与跟随边界', '携带改动 · 保护忽略文件 · 保留已有跟随'),
+        'result': ('切换结果', '已切换 / 已新建 / 未切换'),
+        'notes': [
+            '当前分支与目标状态同次查询；已在目标上 → 已切换，已取得状态按条件返回，不补查。detached HEAD 本身不阻断。',
+            '目标已有时不使用源分支，也不因领先、落后或分叉而要求先同步。',
+            '无 origin 或远端不可达 → 记异常、按本地处理；本地没有目标时仍可转入新建，不可达不能描述为已确认远端没有。',
+            '给定来源：本地分支 → 远端分支 → 本地标签 → 拉取远端标签；都没有或标签拉取失败 → 未切换，不退回默认分支。',
+            '未给来源：远端默认分支名；名称取不到才依次查 main、master，各分支先本地后远端。仍无起点且无 HEAD 才在当前位置新建。',
+            '本地源分支领先、落后或分叉 → 记录差异，仍按本地新建。本地远端都有目标时才补缺失的跟随；新建目标用 --no-track。',
+            '改动冲突 → 拒绝切换；保护被忽略文件，submodule 随目标提交切换、有未提交改动时拒绝、未初始化时跳过；嵌套独立仓库不跟随。',
+            '成功后在仓库根列文件：有 HEAD 取已跟踪净改动，无 HEAD 取全部已跟踪，再加未跟踪；按新分支忽略规则、NUL 分隔并去重。',
+            '切换反馈、设置跟随提示与 echo 不进入文件清单；补跟随失败不阻断列文件。',
+            '成功且有 origin 时附带已取得的目标状态；失败时仅结果数据保留状态与已知目标，成功=否、原因等仍按返回约定给出。',
+        ],
+    },
     'flow-commit': {
         'title': 'flow-commit 逻辑地图',
         'subtitle': '文件清单约束提交；推送结果、origin 和默认分支共同决定可选的合并请求入口',
@@ -96,6 +118,49 @@ MAPS = {
 
 
 FLOWS = {
+    'flow-switch-branch': {
+        'title': 'flow-switch-branch 流程图',
+        'subtitle': '先判断目标是否已有，再选择切换或新建；细节放入说明框，保留清晰主线',
+        'custom_layout': 'switch_branch',
+        'panels': [
+            ('目标与远端', [
+                '缺目标不追问；已在目标上直接成功返回，不再列文件。detached HEAD 本身不阻断。',
+                '当前分支与目标状态同次查询，图按判断顺序展开；提前返回也按条件使用已取得的状态，不补查。',
+                '只查 origin；远端有则 fetch，两边都有才计算领先 M、落后 N。',
+                '无 origin 或不可达 → 记异常，按本地处理；本地无目标时可进入新建。',
+                '目标已存在 → 不使用源分支；不同步只返回状态，不自动同步。',
+            ]),
+            ('新建起点 · 条件与后备', [
+                '给了来源：本地分支 → 远端分支 → 本地标签 → 拉取远端标签。分支优先于同名标签。',
+                '来源不存在或远端标签拉取失败 → 未切换；远端不可达时注明无法确认，不退回默认。',
+                '未给来源：先取远端默认分支名；取不到名称才依次看 main、master。每个名称先本地、后远端。',
+                '未给来源、仍无起点：无 HEAD → 在当前位置新建；有 HEAD → 未切换。',
+                '本地源领先、落后或分叉 → 记录 M / N，仍按本地新建；起点使用完整引用。',
+            ]),
+            ('跟随与状态', [
+                '本地已有直接切；仅远端有则显式 --track origin/<目标>，两种都记已切换。',
+                '本地远端都有：只补缺失的 upstream；已有的即使不同也保留。补设失败记异常，仍列文件。',
+                '新建用 --no-track -c，记已新建；即使从远端起步也不自动跟随来源。',
+            ]),
+            ('改动保护', [
+                '工作区与暂存区改动一起带；与目标或起点冲突时拒绝，按失败返回。默认不 stash、不强制覆盖。',
+                '--no-overwrite-ignore 保护被忽略但目标已跟踪的文件。',
+                'submodule 随目标固定提交切换；有未提交改动时拒绝，未初始化时跳过。嵌套独立仓库不跟着切。',
+            ]),
+            ('文件清单 · 只取查询输出', [
+                '在仓库根列文件：有 HEAD 取已跟踪净改动；无 HEAD 取全部已跟踪，再加未跟踪。',
+                '按切换后的忽略规则筛选；关闭重命名识别，保留旧、新路径；NUL 分隔、并集去重，返回根相对路径。',
+                '切换命令用 --quiet；切换反馈、跟随提示与 echo 都不混入清单。',
+            ]),
+            ('返回与规则边界', [
+                '成功且有 origin 时返回已取得的目标状态；提前返回也适用，不额外补查。',
+                '失败时，结果数据仅保留状态与已知目标；成功=否、原因等仍按返回约定给出。空字段省略。',
+                '规则优先级：要求 > 路径 > 项目 > 全局；要求读取失败记异常、不阻断。',
+                '规则可明确覆盖默认；未明确涉及的检查、起点和改动处理不改变。模糊规则按默认并记异常。',
+                '只按字段返回，模型信息先尝试获取；成功后不重复查 status、当前分支，规定的列文件仍执行。',
+            ]),
+        ],
+    },
     'flow-commit': {
         'title': 'flow-commit 流程图',
         'subtitle': '左侧完成提交与推送；右侧展开推送成功后的同仓库合并请求链接判定',
@@ -394,7 +459,61 @@ def pr_link_flow(d: Diagram, caller: str, caller_y: float) -> float:
     return bottom
 
 
+def switch_branch_flowchart(spec: dict) -> None:
+    """已有目标与新建来源分开选路，汇入同一执行判断，避免重复展开。"""
+    d = Diagram(spec['title'], spec['subtitle'])
+    steps = [
+        ('start', 120, '接收输入与规则', '目标 · 来源 · 要求', 'pill', 'peach', 52, None),
+        ('repo', 238, '仓库与目标参数有效?', None, 'diamond', 'apricot', 88, '是'),
+        ('same', 356, '已在目标分支?', None, 'diamond', 'apricot', 88, '否'),
+        ('state', 474, '使用目标分支查询结果', '与当前分支查询同次取得', 'rect', 'lav', 68, None),
+        ('exists', 592, '目标分支已存在?', None, 'diamond', 'apricot', 88, '是'),
+        ('existing', 710, '采用已有目标分支', '本地优先；仅远端时跟踪 origin', 'rect', 'lav', 68, None),
+        ('operate', 950, '切换或新建成功?', None, 'diamond', 'apricot', 88, '是'),
+        ('record', 1068, '记录状态与处理跟随', '已有 → 已切换；新建 → 已新建', 'rect', 'lav', 68, None),
+        ('files', 1186, '列出带过去的文件', '查询路径取并集，不混入命令反馈', 'rect', 'lav', 68, None),
+        ('end', 1304, '成功返回', '按条件附带起点、文件、状态与异常', 'pill', 'key', 52, None),
+    ]
+    ids = {}
+    ys = {}
+    for key, y, title, sub, shape, role, height, _ in steps:
+        ids[key] = d.box(140, y, 280, height, title, sub, role=role, shape=shape)
+        ys[key] = (y, height)
+    for source, target in zip(steps, steps[1:]):
+        if source[0] != 'existing':
+            d.edge(ids[source[0]], ids[target[0]], source[7], src='B', dst='T')
+
+    for source, label, title, sub, role in [
+        ('repo', '否', '未切换 · 失败', '非仓库或缺少目标，不追问', 'bad'),
+        ('same', '是', '已切换 · 成功', '无需切换；已取得状态按条件返回', 'mint'),
+        ('operate', '否', '未切换 · 失败', '记录切换或新建的具体异常', 'bad'),
+    ]:
+        y, height = ys[source]
+        result = d.box(550, y + (height - 64) / 2, 260, 64, title, sub, role=role, shape='pill')
+        d.edge(ids[source], result, label, src='R', dst='L')
+
+    origin = d.box(550, 710, 260, 68, '解析新建起点', '给定来源或默认分支；见右侧说明', role='lav')
+    no_origin = d.box(550, 828, 260, 64, '未切换 · 失败', '起点定不出，记录原因', role='bad', shape='pill')
+    d.edge(ids['exists'], origin, '否', src='R', dst='T', points=[(680, 636)], label_offset=-0.5)
+    d.edge(origin, no_origin, '定不出', src='B', dst='T')
+    join = d.box(276, 906, 8, 8, '', role='key', shape='circle')
+    d.edge(ids['existing'], join, src='B', dst='T')
+    d.edge(origin, join, '可新建', src='L', dst='R', points=[(480, 744), (480, 910)], label_offset=-0.5)
+    d.edge(join, ids['operate'], src='B', dst='T')
+
+    panel_y = 130
+    for title, lines in spec['panels']:
+        panel_y = note_panel(d, 900, panel_y, 620, title, lines) + 30
+    bottom = max(1400, panel_y)
+    d.legend(140, bottom + 5, [('peach', '起点'), ('lav', '处理'), ('apricot', '判断'), ('bad', '失败返回'), ('mint', '提前成功')])
+    d.footer(140, bottom + 42, '读图：主线自上而下；已有目标与新建来源二选一，侧面出口直接返回；黄色框补充条件。', w=1380)
+    save_and_export(d, 'skill-flow-switch-branch-flow')
+
+
 def flowchart(name: str, spec: dict) -> None:
+    if spec.get('custom_layout') == 'switch_branch':
+        switch_branch_flowchart(spec)
+        return
     d = Diagram(spec['title'], spec['subtitle'])
     ids = {}
     ys = {}
