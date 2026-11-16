@@ -181,6 +181,9 @@ export declare function isGitRepo(): boolean
  */
 export declare function getCurrentBranch(): string
 
+/** 取得当前工作树根目录：git rev-parse --show-toplevel */
+export declare function getRepoRoot(): string
+
 /**
  * 判断当前分支是不是尚无提交：git rev-parse --verify --quiet HEAD 没有输出
  *  - 新仓库、克隆的空仓库、--orphan 建的分支都是：HEAD 指向的分支引用要第一次提交才建出来
@@ -201,11 +204,12 @@ export declare function isUnbornBranch(): boolean
  * @param branch 需要切换到哪个分支
  * @param protect_ignored 不覆盖本地被忽略的文件；不给时按 git 默认
  * @param recurse_submodules submodule 跟着切到目标分支固定的提交；不给时按 git 默认
+ * @param quiet 加 --quiet 抑制切换反馈，避免其中的文件列表混入后续查询结果；错误仍返回
  * @returns 返回切换结果
  *            - success:true 切换成功；false 切换失败
  *            - errors: 切换过程产生的异常信息
  */
-export declare function switchBranch(branch: string, protect_ignored?: true, recurse_submodules?: true): { success: boolean; errors?: string[] }
+export declare function switchBranch(branch: string, protect_ignored?: true, recurse_submodules?: true, quiet?: true): { success: boolean; errors?: string[] }
 
 /**
  * 取远端地址：git remote get-url origin
@@ -240,17 +244,19 @@ export declare function getBranchState(branch: string): IBranchStateInfo
  *  - 给了范围才带 -- <范围>，按 git 路径规格匹配：相对当前目录，./ 前缀照样认，目录匹配下面所有文件，src/order 不会匹配 src/orderList.js；--literal-pathspecs 按字面匹配，* ? [] 不当通配符
  *  - 当前分支尚无提交时改用 git -c core.quotepath=false ls-files --cached --full-name -z [-- <范围>]，已跟踪的全部算新增
  * @param scope 文件范围，不给就取全部
+ * @param repo_root 列文件的仓库根，传入时使用 git -C <根>，不给时沿用调用上下文
  * @returns 相对仓库根目录的路径列表
  */
-export declare function listChanged(scope?: string[]): string[]
+export declare function listChanged(scope?: string[], repo_root?: string): string[]
 
 /**
  * 取未跟踪的新文件，展开到具体文件：git --literal-pathspecs -c core.quotepath=false ls-files --others --exclude-standard --full-name -z [-- <范围>]
  *  - --full-name 让子目录里跑也输出相对仓库根目录的路径；--exclude-standard 跳过 .gitignore 里忽略的
  *  - 范围的匹配规则同 listChanged
  * @param scope 文件范围，不给就取全部
+ * @param repo_root 列文件的仓库根，传入时使用 git -C <根>，不给时沿用调用上下文
  * @returns 相对仓库根目录的路径列表
  */
-export declare function listUntracked(scope?: string[]): string[]
+export declare function listUntracked(scope?: string[], repo_root?: string): string[]
 
 // TODO 聊完需求后，定分支名，分支名确定周，切换调用前，判断是否在默认分支上，不是则询问用户是从当前分支切换还是默认分支切换或其他可输入选择，本地有改动则询问是否携带到新分支，不携带则贮藏，携带则不处理
