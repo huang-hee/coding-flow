@@ -78,7 +78,7 @@
 | design-ui              | UI 设计          | 出设计稿，用什么工具由使用者自己配置                                  |
 | implement              | 实现             | 编码到自测通过，内部循环                                              |
 | run-test               | 测试             | 按用例执行测试，返回结果                                              |
-| review-code            | 代码 CR          | 按规范和方案审代码，返回意见                                          |
+| review                 | 代码 CR          | 按规范和方案审代码，返回意见                                          |
 | test-fix-loop          | 测试返修 loop    | 测试 → 修复 → 回归，循环到通过                                        |
 | review-code-test-loop  | CR 测试返修 loop | 审查 → 修改 → 回归，循环到通过                                        |
 | skill-loop             | 递归 loop        | 通用循环：给条件就循环到满足，供其他技能递归自身                      |

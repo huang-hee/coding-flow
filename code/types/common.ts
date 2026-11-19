@@ -197,7 +197,7 @@ export enum ESkillName {
   /** 测试，按用例执行测试 */
   RUN_TEST = 'run-test',
   /** 代码 CR，按规范和方案审代码 */
-  REVIEW_CODE = 'review-code',
+  REVIEW = 'review',
   /** 测试返修循环：测试、修复、回归到通过 */
   TEST_FIX_LOOP = 'test-fix-loop',
   /** CR 测试返修循环：审查、修改、回归到通过 */
@@ -223,7 +223,7 @@ export type TRef = `$ref[${string}]`
 export enum ERuleSource {
   /** 「要求」参数传入的 */
   PARAM = 'param',
-  /** 技能自带的默认规则：只有 PARAM 能覆盖它，和其余来源冲突时按它；目前只有 deep-discuss 有 */
+  /** 技能自带的默认规则：只有 PARAM 能覆盖它，和其余来源冲突时按它 */
   SKILL = 'skill',
   /** 参考模板里的要求：对怎么写的约束，不管模板里标的是要求、说明还是文档约定；和 CONTENT 不会在同一个技能里同时出现 */
   TEMPLATE = 'template',

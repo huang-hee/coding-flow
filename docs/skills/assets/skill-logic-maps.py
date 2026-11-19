@@ -373,7 +373,7 @@ def save_and_export(diagram: Diagram, stem: str) -> None:
     diagram.export(str(source), str(image), scale=diagram.scale_for(4000))
 
 
-def logic_map(name: str, spec: dict) -> None:
+def logic_map(name: str, spec: dict, *, boundary_limits_core: bool = False) -> None:
     d = Diagram(spec['title'], spec['subtitle'])
     left_a = d.box(70, 150, 290, 78, *spec['input'], role='lav')
     left_b = d.box(70, 360, 290, 78, *spec['rules'], role='apricot')
@@ -384,7 +384,10 @@ def logic_map(name: str, spec: dict) -> None:
     d.edge(left_a, core, '输入', src='R', dst=(0, 0.3))
     d.edge(left_b, core, '约束', src='R', dst=(0, 0.7))
     d.edge(core, right_a, '驱动', src=(1, 0.2), dst='L', points=[(810, 265), (810, 169)])
-    d.edge(core, right_b, '约束', src=(1, 0.5), dst='L', points=[(840, 295), (840, 339)])
+    if boundary_limits_core:
+        d.edge(right_b, core, '限定', src='L', dst=(1, 0.5), points=[(840, 339), (840, 295)])
+    else:
+        d.edge(core, right_b, '约束', src=(1, 0.5), dst='L', points=[(840, 295), (840, 339)])
     d.edge(core, right_c, '形成', src=(1, 0.8), dst='L', points=[(810, 325), (810, 509)])
     note_y = 620
     if name == 'flow-commit':

@@ -133,7 +133,7 @@ nodes:
 
 `ref` 就是等待：目标没 `done`，任务标 `waiting`；目标完成，结果送达，任务继续。`ref` 不影响任务是前台还是后台。要等谁，就引用谁的结果，比如 `commit` 的 `files` 列出全部要提交的产物，就自动等它们写完。
 
-**2. 条件不用自然语言**。检查类技能（`run-test`、`review-code`）和内部循环的技能（`implement`、`test-fix-loop`、`review-code-test-loop`）的返回统一带 `passed`。
+**2. 条件不用自然语言**。检查类技能（`run-test`、`review`）和内部循环的技能（`implement`、`test-fix-loop`、`review-code-test-loop`）的返回统一带 `passed`。
 
 ## 卡口
 
