@@ -1,0 +1,5 @@
+interface:
+  display_name: 'Start Flow'
+  short_description: '按流程完成需求从提出到开发'
+policy:
+  allow_implicit_invocation: false

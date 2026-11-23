@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 把 package.json 的版本号同步进两端插件清单。
+// 把 package.json 的版本号同步进三端插件清单。
 // 只替换 version，保留原有格式；提交前由 check.mjs 检查一致性。
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 // 仓库根：本脚本在 .scripts/ 下，往上一级
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..')
-const manifests = ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json']
+const manifests = ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', '.antigravity-plugin/plugin.json']
 
 // 解构取出 version 字段
 const { version } = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'))

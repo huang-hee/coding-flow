@@ -1,0 +1,3 @@
+interface:
+  display_name: 'Run Test'
+  short_description: '测试已有实现内容，返回测试结论和缺陷记录'

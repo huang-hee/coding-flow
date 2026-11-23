@@ -172,8 +172,57 @@ if (codex) {
       }
     }
   }
+  const defaultPrompt = codex.interface?.defaultPrompt
+  if (defaultPrompt !== undefined) {
+    const prompts = typeof defaultPrompt === 'string' ? [defaultPrompt] : Array.isArray(defaultPrompt) ? defaultPrompt : null
+    if (!prompts || prompts.length === 0 || prompts.length > 3 || prompts.some((p) => typeof p !== 'string' || !p.trim() || /[\r\n]/.test(p))) {
+      errors.push('.codex-plugin/plugin.json：interface.defaultPrompt 须为非空单行字符串或最多 3 条单行字符串数组')
+    }
+  }
 }
 if (existsSync(at('.agents/plugins'))) errors.push('两端共用 .claude-plugin 市场，不保留 .agents/plugins 生成目录')
+
+// ---------- 7. Antigravity 清单：不能放仓库根 plugin.json（会被 Codex 优先加载），组件直接复用共享目录 ----------
+if (existsSync(at('plugin.json'))) {
+  errors.push('仓库根不得放置 plugin.json：Codex 会优先加载根 plugin.json 而跳过 .codex-plugin/plugin.json，Antigravity 清单请放在 .antigravity-plugin/plugin.json')
+}
+if (files.includes('.antigravity-plugin/plugin.json')) {
+  const agy = readJson('.antigravity-plugin/plugin.json')
+  if (agy) {
+    if (agy.name !== plugin?.name || agy.version !== plugin?.version) errors.push('Antigravity 清单的 name、version 必须与共享插件一致')
+    if (agy.logo !== undefined) {
+      const logo = agy.logo
+      if (
+        typeof logo !== 'string' ||
+        /^[a-zA-Z]+:\/\//.test(logo) ||
+        logo.startsWith('/') ||
+        logo.split('/').includes('..') ||
+        !/\.(png|svg|jpe?g|webp)$/i.test(logo) ||
+        !inRepo(logo.replace(/^\.\//, ''))
+      ) {
+        errors.push(`.antigravity-plugin/plugin.json：logo 路径无效或文件不存在：${JSON.stringify(logo)}`)
+      }
+    }
+    if (agy.suggestedPrompts !== undefined) {
+      const prompts = agy.suggestedPrompts
+      if (!Array.isArray(prompts) || prompts.length === 0 || prompts.length > 3 || prompts.some((p) => typeof p !== 'string' || !p.trim())) {
+        errors.push('.antigravity-plugin/plugin.json：suggestedPrompts 须为最多 3 条非空字符串数组')
+      }
+    }
+  }
+} else {
+  errors.push('.antigravity-plugin/plugin.json：文件不存在')
+}
+// Antigravity 原生插件若配置根 hooks.json，检查其引用的本地脚本路径，禁止注册 .scripts/ 开发脚本
+if (files.includes('hooks.json')) {
+  const agyHooks = readJson('hooks.json')
+  for (const value of strings(agyHooks)) {
+    for (const [, relative] of value.matchAll(/(?:^|[\s"'=])(?:\$\{?PLUGIN_ROOT\}?\/|\.\/)([^\s"']+)/g)) {
+      if (!inRepo(relative)) errors.push(`hooks.json：引用的 ${relative} 不存在`)
+      if (relative.startsWith('.scripts/')) errors.push(`hooks.json：不得把 .scripts/ 开发脚本注册为插件 hook`)
+    }
+  }
+}
 
 // 用 exitCode 而不是 process.exit()：stderr 接管道时是异步写，立即退出可能截断输出
 if (errors.length) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 提交前检查共享资产与平台清单的一致性；本机装了 Claude Code 时再跑它的清单校验。
+# 提交前检查共享资产与平台清单的一致性；本机装了 Claude Code / Antigravity CLI 时再跑对应清单校验。
 # 启用方式：clone 后执行一次 git config core.hooksPath .githooks。git 不允许仓库自动安装 hook，每个 clone 都要手动设置这一次。
 # 退出码非 0 时 git 放弃本次提交；git commit --no-verify 可以跳过本检查，所以它只是本机的提前拦截，不能代替服务端检查。
 
@@ -12,7 +12,12 @@ cd "$(git rev-parse --show-toplevel)"
 # 平台中立的结构与不变量检查，只依赖 Node 和 git，任何机器上都会执行
 node .scripts/check.mjs
 
-#  Claude Cli 的清单校验依赖本机的 claude 命令；没装时跳过，不让提交卡在环境差异上
+# Claude CLI 的清单校验依赖本机的 claude 命令；没装时跳过，不让提交卡在环境差异上
 if command -v claude >/dev/null 2>&1; then
   bash .scripts/validate-claude.sh
+fi
+
+# Antigravity CLI 的清单校验依赖本机的 agy 命令；没装时跳过，不让提交卡在环境差异上
+if command -v agy >/dev/null 2>&1; then
+  node .scripts/validate-antigravity.mjs
 fi

@@ -255,6 +255,7 @@ declare function parseProjectDataByTasks(task_items: IImplementTaskItem[]): { pr
  * 6、按任务内容执行；改过的文件记进 changed_files
  * 7、改了文件之后：和改动前的基线比。到自测任务列表里找和这次改动相关的，编号记进这条任务的 test_ids；没覆盖完这次改动的影响范围 → 新建自测任务进自测任务列表，编号记进 test_ids
  * 处置的取值见 EImplementTaskDisposition
+ * @mark 这里说明一下，代码逻辑是体现一个事件的的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param task 当前任务
  * @param project_info 项目信息
  * @param records 执行中维护的记录，原地改
