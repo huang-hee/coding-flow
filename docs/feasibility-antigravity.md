@@ -6,20 +6,20 @@
 
 ## 1. 逐项对照
 
-| 方案要点 | Antigravity 机制 | 可行性 | 说明 |
-| --- | --- | --- | --- |
-| tech-leader 是主会话身份 | 支持 `--agent tech-leader` / UI 切换；主路径走流程生命周期按需注入与释放 | 可行 | 插件不能安装即强制接管默认主会话，正好避免影响日常对话；见 §3 |
-| 六种岗位角色定义 | 插件原生加载 `agents/*.md` | 可行，已实测 | 现有仅含 `name`、`description` 的 6 份文件全部直接通过校验，见 §3 |
-| 后台任务派出不等、完工唤醒 | `invoke_subagent` 默认后台异步并发，完工自动唤醒父会话 | 可行 | 无 Codex「空闲主会话收不到回调」的限制 |
-| 前台任务做完才往后 | 主会话自己执行，或派子代理后等通知返回再推进 | 可行 | 与 Claude Code 口径一致 |
-| `ref` 等待：结果送达等待中的实例 | `send_message` 按 `conversationId` 续跑已有子代理 | 可行 | 保留子代理上下文，无需重派 |
-| 工作区共享与隔离 | `invoke_subagent` 的 `Workspace` 支持 `inherit` / `share` / `branch` | 可行 | 写业务仓库与 `flow.yaml` 用 `inherit` |
-| 五个卡口向用户提问 | 主会话内置 `ask_question` 结构化提问工具 | 可行 | 非交互 `-p` 模式下同样应停在卡口，见 §4 |
-| 技能与模板相对路径 | 原生加载 `skills/*/SKILL.md` 并注入绝对路径 | 可行，已实测 | `../../templates/<名>.md` 可按技能目录解析，不用宿主变量 |
-| 数据边界 hook 改写入参 | 根 `hooks.json` 的 `PreToolUse` 返回 `{"decision":"allow","overwrite":{...}}` | 可行 | 与 Claude / Codex 路径零冲突，当前暂未启用，见 §5 |
-| 跨会话靠 `flow.yaml` 恢复 | 根 `hooks.json` 的 `SessionStart` 返回 `injectSteps`（`systemMessage`） | 可行 | 仅在当前分支存在活跃流程时注入恢复摘要与主会话职责，见 §5 |
-| 插件清单与分发 | `.antigravity-plugin/plugin.json` + `agy plugin install <仓库URL或本地目录>` | 可行，已实测 | 不放根 `plugin.json`、不建自定义 `marketplace.json`，见 §2 |
-| 编排引擎（`run_workflow`） | Python 脚本编排 `agent` / `parallel` / `pipeline` / `phase` | 不适合核心，适合增强 | 定位同 Claude Code Dynamic Workflows，留给三期大规模并行，见 §6 |
+| 方案要点                         | Antigravity 机制                                                              | 可行性               | 说明                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------- |
+| tech-leader 是主会话身份         | 支持 `--agent tech-leader` / UI 切换；主路径走流程生命周期按需注入与释放      | 可行                 | 插件不能安装即强制接管默认主会话，正好避免影响日常对话；见 §3     |
+| 六种岗位角色定义                 | 插件原生加载 `agents/*.md`                                                    | 可行，已实测         | 现有仅含 `name`、`description` 的 6 份文件全部直接通过校验，见 §3 |
+| 后台任务派出不等、完工唤醒       | `invoke_subagent` 默认后台异步并发，完工自动唤醒父会话                        | 可行                 | 无 Codex「空闲主会话收不到回调」的限制                            |
+| 前台任务做完才往后               | 主会话自己执行，或派子代理后等通知返回再推进                                  | 可行                 | 与 Claude Code 口径一致                                           |
+| `ref` 等待：结果送达等待中的实例 | `send_message` 按 `conversationId` 续跑已有子代理                             | 可行                 | 保留子代理上下文，无需重派                                        |
+| 工作区共享与隔离                 | `invoke_subagent` 的 `Workspace` 支持 `inherit` / `share` / `branch`          | 可行                 | 写业务仓库与 `flow.yaml` 用 `inherit`                             |
+| 五个卡口向用户提问               | 主会话内置 `ask_question` 结构化提问工具                                      | 可行                 | 非交互 `-p` 模式下同样应停在卡口，见 §4                           |
+| 技能与模板相对路径               | 原生加载 `skills/*/SKILL.md` 并注入绝对路径                                   | 可行，已实测         | `../../templates/<名>.md` 可按技能目录解析，不用宿主变量          |
+| 数据边界 hook 改写入参           | 根 `hooks.json` 的 `PreToolUse` 返回 `{"decision":"allow","overwrite":{...}}` | 可行                 | 与 Claude / Codex 路径零冲突，当前暂未启用，见 §5                 |
+| 跨会话靠 `flow.yaml` 恢复        | 根 `hooks.json` 的 `SessionStart` 返回 `injectSteps`（`systemMessage`）       | 可行                 | 仅在当前分支存在活跃流程时注入恢复摘要与主会话职责，见 §5         |
+| 插件清单与分发                   | `.antigravity-plugin/plugin.json` + `agy plugin install <仓库URL或本地目录>`  | 可行，已实测         | 不放根 `plugin.json`、不建自定义 `marketplace.json`，见 §2        |
+| 编排引擎（`run_workflow`）       | Python 脚本编排 `agent` / `parallel` / `pipeline` / `phase`                   | 不适合核心，适合增强 | 定位同 Claude Code Dynamic Workflows，留给三期大规模并行，见 §6   |
 
 ## 2. 插件清单、安装与开发加载
 
@@ -59,15 +59,15 @@ Antigravity 原生插件只加载**仓库根 `hooks.json`**（Claude Code 加载
 
 与 Claude Code / Codex 的协议差异：
 
-| 项目 | Claude Code / Codex | Antigravity |
-| --- | --- | --- |
-| 配置文件位置 | `hooks/hooks.json` / `adapters/codex/hooks.json` | 仓库根 `hooks.json` |
-| 顶层结构 | `{"hooks": {"PreToolUse": [...]}}` | 具名 map：`{"<hook名>": {"PreToolUse": [...]}}` |
-| 工具名匹配 | `Bash / Write / Edit`（Codex 含 `apply_patch`） | `run_command / write_file / edit_file` |
-| stdin 入参字段 | snake_case（`.tool_input`） | camelCase（`.toolCall.args`） |
-| `PreToolUse` 改写放行 | `hookSpecificOutput.updatedInput` | `{"decision": "allow", "overwrite": {...}}`（浅层替换顶层键） |
-| `PreToolUse` 阻断 | 退出码 2 或 `permissionDecision: "deny"` | `{"decision": "deny", "reason": "..."}` |
-| `SessionStart` 注入 | `hookSpecificOutput.additionalContext` | `{"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]}` |
+| 项目                  | Claude Code / Codex                              | Antigravity                                                      |
+| --------------------- | ------------------------------------------------ | ---------------------------------------------------------------- |
+| 配置文件位置          | `hooks/hooks.json` / `adapters/codex/hooks.json` | 仓库根 `hooks.json`                                              |
+| 顶层结构              | `{"hooks": {"PreToolUse": [...]}}`               | 具名 map：`{"<hook名>": {"PreToolUse": [...]}}`                  |
+| 工具名匹配            | `Bash / Write / Edit`（Codex 含 `apply_patch`）  | `run_command / write_file / edit_file`                           |
+| stdin 入参字段        | snake_case（`.tool_input`）                      | camelCase（`.toolCall.args`）                                    |
+| `PreToolUse` 改写放行 | `hookSpecificOutput.updatedInput`                | `{"decision": "allow", "overwrite": {...}}`（浅层替换顶层键）    |
+| `PreToolUse` 阻断     | 退出码 2 或 `permissionDecision: "deny"`         | `{"decision": "deny", "reason": "..."}`                          |
+| `SessionStart` 注入   | `hookSpecificOutput.additionalContext`           | `{"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]}` |
 
 Antigravity hook 当前仅支持 `type: "command"` 的同步执行，脚本须保持轻量并设置较短超时。当前三端的数据红线脱敏改写与 `SessionStart` 流程恢复均未启用，因此暂不创建仓库根 `hooks.json`，待后续三端统一接入时一并落地。
 

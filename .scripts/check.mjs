@@ -184,7 +184,9 @@ if (existsSync(at('.agents/plugins'))) errors.push('两端共用 .claude-plugin 
 
 // ---------- 7. Antigravity 清单：不能放仓库根 plugin.json（会被 Codex 优先加载），组件直接复用共享目录 ----------
 if (existsSync(at('plugin.json'))) {
-  errors.push('仓库根不得放置 plugin.json：Codex 会优先加载根 plugin.json 而跳过 .codex-plugin/plugin.json，Antigravity 清单请放在 .antigravity-plugin/plugin.json')
+  errors.push(
+    '仓库根不得放置 plugin.json：Codex 会优先加载根 plugin.json 而跳过 .codex-plugin/plugin.json，Antigravity 清单请放在 .antigravity-plugin/plugin.json',
+  )
 }
 if (files.includes('.antigravity-plugin/plugin.json')) {
   const agy = readJson('.antigravity-plugin/plugin.json')

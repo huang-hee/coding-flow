@@ -6,24 +6,24 @@
 
 ## 仓库里有什么
 
-| 路径                              | 内容                                                                                     |
-| --------------------------------- | ---------------------------------------------------------------------------------------- |
+| 路径                              | 内容                                                                                      |
+| --------------------------------- | ----------------------------------------------------------------------------------------- |
 | `.claude-plugin/marketplace.json` | Claude Code 与 Codex 共用的市场清单，市场名与唯一插件名均为 `coding-flow`，插件根即仓库根 |
-| `.claude-plugin/plugin.json`      | Claude Code 插件清单，版本号由 `package.json` 同步                                       |
-| `.codex-plugin/plugin.json`       | Codex 技能入口与角色派发 hook 的适配清单，直接引用源文件                                 |
-| `.antigravity-plugin/plugin.json` | Antigravity 平台原生清单，直接复用共享角色、技能、模板与脚本                             |
-| `settings.json`                   | Claude Code 的主会话设置，`agent` 键把 tech-leader 提为主线程 agent                      |
+| `.claude-plugin/plugin.json`      | Claude Code 插件清单，版本号由 `package.json` 同步                                        |
+| `.codex-plugin/plugin.json`       | Codex 技能入口与角色派发 hook 的适配清单，直接引用源文件                                  |
+| `.antigravity-plugin/plugin.json` | Antigravity 平台原生清单，直接复用共享角色、技能、模板与脚本                              |
+| `settings.json`                   | Claude Code 的主会话设置，`agent` 键把 tech-leader 提为主线程 agent                       |
 | `agents/`                         | 六个角色的共享定义；Claude Code 与 Antigravity 直接加载，Codex 在子任务启动时读取正文     |
-| `skills/`                         | 插件的技能                                                                               |
-| `code/`                           | 角色和技能的逻辑代码、类型定义                                                           |
-| `templates/`                      | 默认流程 `flow.yaml` 与五份文档模板                                                      |
-| `hooks/`、`scripts/`              | 数据红线的 hook 入口与扫描脚本、Codex 角色注入脚本                                       |
-| `tests/`                          | 脚本回归测试，以及技能、角色的验证记录                                                   |
-| `docs/`                           | 方案文档、流程文件定义、各平台可行性报告、分享用的图和 PPT                               |
-| `.scripts/`                       | 仓库自己的检查与校验脚本，不属于插件功能                                                 |
-| `adapters/codex/`                 | Codex 专属派发约定与插件 hook 配置                                                       |
-| `.codex/config.toml`              | 本仓库私有配置及开发 hook，忽略、不提交                                                  |
-| `AGENTS.md`                       | 给 AI 编码工具看的仓库规则，Claude Code 也直接读它                                       |
+| `skills/`                         | 插件的技能                                                                                |
+| `code/`                           | 角色和技能的逻辑代码、类型定义                                                            |
+| `templates/`                      | 默认流程 `flow.yaml` 与五份文档模板                                                       |
+| `hooks/`、`scripts/`              | 数据红线的 hook 入口与扫描脚本、Codex 角色注入脚本                                        |
+| `tests/`                          | 脚本回归测试，以及技能、角色的验证记录                                                    |
+| `docs/`                           | 方案文档、流程文件定义、各平台可行性报告、分享用的图和 PPT                                |
+| `.scripts/`                       | 仓库自己的检查与校验脚本，不属于插件功能                                                  |
+| `adapters/codex/`                 | Codex 专属派发约定与插件 hook 配置                                                        |
+| `.codex/config.toml`              | 本仓库私有配置及开发 hook，忽略、不提交                                                   |
+| `AGENTS.md`                       | 给 AI 编码工具看的仓库规则，Claude Code 也直接读它                                        |
 
 ## 安装
 
@@ -126,9 +126,9 @@ node .scripts/validate-antigravity.mjs
 | `flow-commit`        | 自动触发，或 `/coding-flow:flow-commit [文件范围] [目标分支] [提交信息] [要求]`          | 只提交给定范围的改动：先查分支状态，生成带署名的提交信息（也可以传入），按清单提交；提交后问要不要推送                                                                                                        |
 | `flow-switch-branch` | 自动触发，或 `/coding-flow:flow-switch-branch [目标分支] [源分支] [要求]`                | 切到工作分支：本地或远端已有就直接切过去，都没有就从源分支（分支或标签，默认取默认分支）新建；不覆盖本地被忽略的文件，submodule 跟着切，返回带过去的没提交的文件                                              |
 | `implement`          | 自动触发，或 `/coding-flow:implement [场景类型] [内容] [工作分支] [要求] [最大自测轮次]` | 按场景类型（需求实现、联调、问题修复、CR 项处理）把内容改进项目并自测，自测不通过的修完再测，直到都通过或者到最大自测轮次；返回任务列表和做了、没做的记录，状态分完成、部分完成、中断                         |
-| `run-review`             | 自动触发，或 `/coding-flow:run-review [审查内容] [实现内容] [实现结果] [要求]`               | 按 CR 方案、实现要求和适用规范审查当前实现，必要时核实疑点；分别返回执行状态、审查结论、覆盖情况和带处理标记的意见，不修改被审查资产、不组织返修循环                                                       |
-| `run-test`           | 自动触发，或 `/coding-flow:run-test [测试内容] [要求]`                                | 按传入边界执行已有用例，支持需求测试和修复后的回归；分别返回执行状态、测试结论、验收覆盖和缺陷记录，不补充测试方案、不修产品代码                                                                                |
-| `start-flow`         | 手动调用 `/coding-flow:start-flow`                                                        | 跟踪需求的流程进度，调度各节点，并处理执行结果和卡点                                                                                                                                                          |
+| `run-review`         | 自动触发，或 `/coding-flow:run-review [审查内容] [实现内容] [实现结果] [要求]`           | 按 CR 方案、实现要求和适用规范审查当前实现，必要时核实疑点；分别返回执行状态、审查结论、覆盖情况和带处理标记的意见，不修改被审查资产、不组织返修循环                                                          |
+| `run-test`           | 自动触发，或 `/coding-flow:run-test [测试内容] [要求]`                                   | 按传入边界执行已有用例，支持需求测试和修复后的回归；分别返回执行状态、测试结论、验收覆盖和缺陷记录，不补充测试方案、不修产品代码                                                                              |
+| `start-flow`         | 手动调用 `/coding-flow:start-flow`                                                       | 跟踪需求的流程进度，调度各节点，并处理执行结果和卡点                                                                                                                                                          |
 | `update-file`        | 处理 Markdown 文件时自动触发，或 `/coding-flow:update-file`                              | 按给定的改动内容修改已有文档，不补全、不修正参数本身                                                                                                                                                          |
 | `write-file`         | 自动触发，或 `/coding-flow:write-file`                                                   | 根据内容、模板和要求重新编排并生成文档（新建文档，或整份覆盖已有文件）                                                                                                                                        |
 
@@ -177,15 +177,15 @@ node .scripts/validate-antigravity.mjs
 
 ## 当前状态
 
-方案已定稿，插件在搭建中。已有的部分：六个角色 agent，`write-file`、`update-file`、`flow-commit`、`flow-switch-branch` 四份技能，流程文件类型与默认流程模板，数据红线的扫描脚本、hook 入口和回归测试。其余技能、入口技能、hooks 配置逐步补齐。
+方案已定稿，插件在搭建中。已有的部分：六个角色 agent，`deep-discuss`、`implement`、`write-file`、`update-file`、`flow-commit`、`flow-switch-branch` 六份技能，流程文件类型、默认流程模板与五份文档模板，Claude Code / Codex / Antigravity 三端清单与校验，数据红线的扫描脚本、hook 入口和回归测试。其余技能、入口技能、hooks 配置逐步补齐。
 
 路线：
 
-| 期   | 内容                                                       |
-| ---- | ---------------------------------------------------------- |
+| 期   | 内容                                                                 |
+| ---- | -------------------------------------------------------------------- |
 | 一期 | Claude Code、Codex 与 Antigravity 均跑通默认流程，在真实业务仓库试点 |
-| 二期 | WorkBuddy、Cursor 适配；流程点可配置；按诉求难度选默认流程 |
-| 三期 | MCP 接入、企业私有化部署、用量与规范叠加                   |
+| 二期 | WorkBuddy、Cursor 适配；流程点可配置；按诉求难度选默认流程           |
+| 三期 | MCP 接入、企业私有化部署、用量与规范叠加                             |
 
 ## 约定
 

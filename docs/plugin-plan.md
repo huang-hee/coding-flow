@@ -341,14 +341,14 @@ draw-flow 在三份方案聊完之后执行，输入是 `specs.discuss` 的结�
 
 技能是各家工具都认的通用层：一个 `SKILL.md`，frontmatter 必须有 `name` 和 `description`，其他平台的字段可以加，放在 `.agents/skills/` 这类目录下，Claude Code、Codex、Antigravity、Cursor、WorkBuddy、DeepSeek Harness、Pi 都能读。角色和卡口的具体机制各平台不同，核心流程不依赖它们。
 
-| 平台                     | 技能                          | 插件清单                                         | 读 Claude Code 市场                  |
-| ------------------------ | ----------------------------- | ------------------------------------------------ | ------------------------------------ |
-| Claude Code              | 原生                          | `.claude-plugin/plugin.json`                     | 原生                                 |
-| Codex                    | 原生                          | `.codex-plugin/plugin.json`                      | 能直接读                             |
-| Antigravity              | 原生                          | `.antigravity-plugin/plugin.json`                | 不复用，直接通过仓库 URL 或本地安装  |
-| WorkBuddy                | 原生                          | `plugin.json` 兼容 Claude 格式，市场清单另出一份 | 未确认                               |
-| Cursor                   | 原生，兼容读 `.claude/skills` | `.cursor-plugin/`                                | 未确认                               |
-| DeepSeek Harness、Pi     | 读 `.agents/skills`           | 各自格式                                         | 不能                                 |
+| 平台                 | 技能                          | 插件清单                                         | 读 Claude Code 市场                 |
+| -------------------- | ----------------------------- | ------------------------------------------------ | ----------------------------------- |
+| Claude Code          | 原生                          | `.claude-plugin/plugin.json`                     | 原生                                |
+| Codex                | 原生                          | `.codex-plugin/plugin.json`                      | 能直接读                            |
+| Antigravity          | 原生                          | `.antigravity-plugin/plugin.json`                | 不复用，直接通过仓库 URL 或本地安装 |
+| WorkBuddy            | 原生                          | `plugin.json` 兼容 Claude 格式，市场清单另出一份 | 未确认                              |
+| Cursor               | 原生，兼容读 `.claude/skills` | `.cursor-plugin/`                                | 未确认                              |
+| DeepSeek Harness、Pi | 读 `.agents/skills`           | 各自格式                                         | 不能                                |
 
 第一版以 Claude Code、Codex、Antigravity 为先，后续按团队实际用的工具排顺序，清单层各出一份薄壳指向同一个 `skills/` 目录。
 

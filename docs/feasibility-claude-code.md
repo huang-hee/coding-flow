@@ -4,20 +4,20 @@
 
 ## 1. 逐项对照
 
-| 方案要点                                                | Claude Code 机制                                                         | 可行性               | 说明                                              |
-| ------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------- | ------------------------------------------------- |
-| tech-leader 是主会话身份                                | 插件根 `settings.json` 的 `agent` 键，或 `claude --agent <插件>:<agent>` | 可行，已实测         | 主线程取该 agent 的 system prompt、工具限制、模型 |
-| 五种后台角色                                            | 插件 `agents/<name>.md`                                                  | 可行                 | 字段见 §2                                         |
-| 后台任务派出不等                                        | Agent 工具 + 完工通知                                                    | 可行                 | 交互会话里子代理默认全在后台                      |
-| 前台任务做完才往后                                      | tech-leader 派出后等完工通知再继续                                       | 可行，改口径         | 见 §3                                             |
-| `ref` 等待：目标完成后结果送达                          | SendMessage 续跑已停下的子代理                                           | 可行                 | 运行中送达时序未确认，见 §4                       |
-| 五个卡口用 AskUserQuestion                              | 主会话可用                                                               | 可行，已实测         | 子代理没有这个工具；`-p` 下工具根本不存在，见 §5  |
-| 执行者各写自己的 `status`                               | 子代理有 Write / Edit                                                    | 可行，已实测         | 同会话内各改各行没丢更新；跨进程写入要加锁，见 §6 |
-| 技能引用模板                                            | `${CLAUDE_PLUGIN_ROOT}` 在插件技能正文里替换                             | 可行                 | 不想用宿主变量就把模板放进技能目录                |
-| 数据边界 hook 改写入参                                  | PreToolUse 的 `hookSpecificOutput.updatedInput`                          | 可行                 | 对子代理的工具调用同样生效                        |
-| 跨会话恢复                                              | SessionStart hook 在 startup / resume / compact 时注入                   | 可行                 | 插件不能贡献 CLAUDE.md 或 rules                   |
-| `templates/`、`scripts/`、`tests/`、`hooks/` 非标准目录 | 不被识别也不被拒绝                                                       | 可行，已实测         | `claude plugin validate --strict` 通过            |
-| Dynamic workflows 承载编排                              | 插件 `workflows/*.js`                                                    | 不适合核心，适合增强 | 见 §8                                             |
+| 方案要点                                                | Claude Code 机制                                                         | 可行性                   | 说明                                                                                                                                                                |
+| ------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| tech-leader 是主会话身份                                | 插件根 `settings.json` 的 `agent` 键，或 `claude --agent <插件>:<agent>` | 有条件可行（已弃用预警） | 主线程取该 agent 的 system prompt、工具限制、模型；`validate` 已提示插件 `agent` 设置已弃用且后续将停止应用，三端后续统一改为 `start-flow` 按流程生命周期注入与释放 |
+| 五种后台角色                                            | 插件 `agents/<name>.md`                                                  | 可行                     | 字段见 §2                                                                                                                                                           |
+| 后台任务派出不等                                        | Agent 工具 + 完工通知                                                    | 可行                     | 交互会话里子代理默认全在后台                                                                                                                                        |
+| 前台任务做完才往后                                      | tech-leader 派出后等完工通知再继续                                       | 可行，改口径             | 见 §3                                                                                                                                                               |
+| `ref` 等待：目标完成后结果送达                          | SendMessage 续跑已停下的子代理                                           | 可行                     | 运行中送达时序未确认，见 §4                                                                                                                                         |
+| 五个卡口用 AskUserQuestion                              | 主会话可用                                                               | 可行，已实测             | 子代理没有这个工具；`-p` 下工具根本不存在，见 §5                                                                                                                    |
+| 执行者各写自己的 `status`                               | 子代理有 Write / Edit                                                    | 可行，已实测             | 同会话内各改各行没丢更新；跨进程写入要加锁，见 §6                                                                                                                   |
+| 技能引用模板                                            | `${CLAUDE_PLUGIN_ROOT}` 在插件技能正文里替换                             | 可行                     | 不想用宿主变量就把模板放进技能目录                                                                                                                                  |
+| 数据边界 hook 改写入参                                  | PreToolUse 的 `hookSpecificOutput.updatedInput`                          | 可行                     | 对子代理的工具调用同样生效                                                                                                                                          |
+| 跨会话恢复                                              | SessionStart hook 在 startup / resume / compact 时注入                   | 可行                     | 插件不能贡献 CLAUDE.md 或 rules                                                                                                                                     |
+| `templates/`、`scripts/`、`tests/`、`hooks/` 非标准目录 | 不被识别也不被拒绝                                                       | 可行，已实测             | `claude plugin validate --strict` 通过                                                                                                                              |
+| Dynamic workflows 承载编排                              | 插件 `workflows/*.js`                                                    | 不适合核心，适合增强     | 见 §8                                                                                                                                                               |
 
 ## 2. 角色：插件 agent 能写什么
 
@@ -77,7 +77,7 @@ AskUserQuestion 在所有子代理里都被移除，即使写进 `tools` 也不�
 
 **目录与校验**。`skills/`、`agents/`、`hooks/hooks.json`、`workflows/`、`bin/`、`settings.json` 是被识别的；`scripts/`、`templates/`、`tests/` 只是约定，不被识别也不被拒绝，`validate --strict` 本地通过。注意 `agents/` 下的子目录会递归加载成 agent，模板不要放在那里。
 
-**插件下发不了的东西**。插件 `settings.json` 只认 `agent` 和 `subagentStatusLine`，不能下发环境变量和权限 allow 规则。子代理写文件、调脚本需要的授权，由用户在自己的 settings 里配，或者用 auto 权限模式。README 要写清。
+**插件下发不了的东西**。插件 `settings.json` 只认 `agent` 和 `subagentStatusLine`（且 `agent` 键已被 `validate` 提示弃用、后续将停止应用，不能作为长期接管主会话的依赖），不能下发环境变量和权限 allow 规则。子代理写文件、调脚本需要的授权，由用户在自己的 settings 里配，或者用 auto 权限模式。README 要写清。
 
 ## 8. Dynamic workflows：做增强，不做核心
 
@@ -101,7 +101,7 @@ workflow 脚本是纯 JavaScript，能做的是 `agent()`、`parallel()`、`pipe
 
 ## 9. 已实测与待实测
 
-已实测（`-p` 非交互、本机）：主会话按插件 agent 跑；非标准目录过 `validate --strict`；同名实例共享 `memory` 且启动时是快照；同会话 6 个子代理并发 Edit 不丢更新，跨进程不加锁会丢；`-p` 下 AskUserQuestion 不存在且会话照常 success；`tools` 白名单要写 `Agent(<插件>:<agent>)` 全名。
+已实测（`-p` 非交互、本机）：主会话按插件 agent 跑；非标准目录过 `validate --strict`；同名实例共享 `memory` 且启动时是快照；同会话 6 个子代理并发 Edit 不丢更新，跨进程不加锁会丢；`-p` 下 AskUserQuestion 不存在且会话照常 success；`tools` 白名单要写 `Agent(<插件>:<agent>)` 全名；validate 提示插件 agent 键已弃用（--strict 下仍通过）。
 
 待实测：
 
@@ -110,6 +110,7 @@ workflow 脚本是纯 JavaScript，能做的是 `agent()`、`parallel()`、`pipe
 - `tools` 一行里写多个 `Agent(<插件>:<agent>)` 的语法。
 - `--agent` 在交互会话里的表现。
 - 用 Write 整份重写、或两个实例改同一段文本时的并发表现。
+- 插件 `settings.json` 的 `agent` 键弃用与停止应用的具体生效范围（未确认）。
 
 ## 10. 对方案的三处调整
 

@@ -132,7 +132,7 @@ function locateChangeItems(
  *  - 关联类型一样时，按优先级最高的动作action处理：替换 > 新增 > 删除
  *  - 动作和关系都相同时按理解取最符合改动内容和规则的条目
  * @param located_items 定位到的各处改动，区间都在改动前的目标文件内容上
- * @returns 处理后的改动：采纳的的标已改，change:true，不采纳的标未改并写原因reason；最后将改动条目列表按照改动范围倒序排序返回
+ * @returns 处理后的改动：采纳的标已改，change:true，不采纳的标未改并写原因reason；最后将改动条目列表按照改动范围倒序排序返回
  *          - 倒序排序处理条目的时候从后往前处理，不影响位置
  */
 declare function resolveConflicts(located_items: ILocatedChangeItem[]): IHandledChangeItem[]
@@ -172,7 +172,7 @@ function writeChanges(target: string, text: string, resolved_items: IHandledChan
 
 /**
  * 更新文件函数：Agent根据需要做的调整和要求更新指定文件
- * @mark 这里说明一下，代码逻辑是体现一个事件的的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
+ * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param target 需要操作的文件路径，必传，不是有效路径时不更新
  * @param changes 改动内容，必传；可以是文件路径或者内容列表
  * @param rules 对改动的要求；可以是文件路径或者内容列表；没有传入则只有上下文里已加载的规则和改动内容里带的要求参与
