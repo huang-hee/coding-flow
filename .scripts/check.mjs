@@ -180,7 +180,8 @@ if (codex) {
     }
   }
 }
-if (existsSync(at('.agents/plugins'))) errors.push('两端共用 .claude-plugin 市场，不保留 .agents/plugins 生成目录')
+// Codex 会把仓库里的 .agents/plugins/marketplace.json 当本地市场，和共用的 .claude-plugin 市场冲突；同目录下 Antigravity 的工作区插件不受限
+if (existsSync(at('.agents/plugins/marketplace.json'))) errors.push('两端共用 .claude-plugin 市场，不保留 .agents/plugins/marketplace.json 生成的本地市场')
 
 // ---------- 7. Antigravity 清单：不能放仓库根 plugin.json（会被 Codex 优先加载），组件直接复用共享目录 ----------
 if (existsSync(at('plugin.json'))) {

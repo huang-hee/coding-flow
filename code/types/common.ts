@@ -219,11 +219,11 @@ export type TParamValue = string | number | boolean | TRef | TParamValue[] | { [
  */
 export type TRef = `$ref[${string}]`
 
-/** 规则来源枚举，按优先级从高到低排列，冲突时排在前面的覆盖后面的 */
+/** 规则来源枚举，按通常的优先级从高到低排列。各技能单独定义技能默认规则与其他来源之间的优先级 */
 export enum ERuleSource {
   /** 「要求」参数传入的 */
   PARAM = 'param',
-  /** 技能自带的默认规则：只有 PARAM 能覆盖它，和其余来源冲突时按它 */
+  /** 技能自带的默认规则：由各技能的规则约定决定哪些来源可以覆盖 */
   SKILL = 'skill',
   /** 参考模板里的要求：对怎么写的约束，不管模板里标的是要求、说明还是文档约定；和 CONTENT 不会在同一个技能里同时出现 */
   TEMPLATE = 'template',

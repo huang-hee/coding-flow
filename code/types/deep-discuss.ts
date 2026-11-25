@@ -77,7 +77,7 @@ export interface IDiscussMatterItem {
   depends_on: string[]
   /** 与当前事项联动的事项编号，重聊时从两端检查影响 */
   related: string[]
-  /** 必要结论是否都有着落。已有一条结论的事项仍可能需要追问 */
+  /** 必要结论是否都已得到用户答复。已有一条结论的事项仍可能需要追问 */
   settled: boolean
 }
 
@@ -114,8 +114,8 @@ export type TFactFinding = { status: 'verified'; content: string } | { status: '
 
 /** 每个事实问题只有一份当前查证记录，前提改变时替换整条记录，旧查询回执随之失效。 */
 export interface IFactCheck extends IRequiredFact {
-  /** unchecked 待查，checking 已发出查询，unconfirmed 查后仍未知，verified 已查明当前条件下的答案 */
-  status: 'unchecked' | 'checking' | 'unconfirmed' | 'verified'
+  /** unchecked 待查，checking 已发出查询，unconfirmed 查后仍未知，answered 查后仍未知、用户已答复对应事实题（含答不出），verified 已查明当前条件下的答案 */
+  status: 'unchecked' | 'checking' | 'unconfirmed' | 'answered' | 'verified'
   /** 最近一次查明的问题、条件和答案。复查期间仅供比较，当前可用性由 status 决定 */
   last_verified?: IVerifiedFact
 }
@@ -184,6 +184,8 @@ interface IChoice {
 /** 查证后仍缺少的客观信息，由用户直接填写。 */
 interface IFactQuestion {
   type: EQuestionType.FACT
+  /** 对应查证记录里的事实问题，答复后据此把查证记录标为已答复 */
+  subject: string
   content: string
   /** 缺少这条信息会影响哪项决定 */
   impact: string

@@ -24,12 +24,41 @@ import test from 'node:test'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..')
 
+// 与 refresh-codex-plugin.mjs 相同的锁路径：按真实市场缓存目录取哈希。
+const refreshLockPath = (marketCache) => join(tmpdir(), `coding-flow-plugin-${createHash('sha256').update(realpathSync(marketCache)).digest('hex')}.flock`)
+
+// 持有与刷新脚本同一把系统文件锁，直到调用返回的释放函数；用于验证无变化的检查不去等锁。
+// Node 没有 flock，借 Python 子进程持锁：拿到锁后输出就绪行，stdin 关闭后退出，锁随进程释放。
+const holdRefreshLock = async (path) => {
+  const holder = spawn(
+    'python3',
+    [
+      '-c',
+      'import fcntl, os, sys\nfd = os.open(sys.argv[1], os.O_CREAT | os.O_RDWR, 0o600)\nfcntl.flock(fd, fcntl.LOCK_EX)\nprint("locked", flush=True)\nsys.stdin.read()',
+      path,
+    ],
+    { stdio: ['pipe', 'pipe', 'inherit'] },
+  )
+  const exited = new Promise((resolve) => holder.once('exit', resolve))
+  // 必须等到就绪行才算持锁，否则断言可能在拿锁前跑完而误判通过。
+  await new Promise((resolve, reject) => {
+    holder.once('error', reject)
+    exited.then((code) => reject(new Error(`持锁进程未拿到锁就退出：${code}`)))
+    createInterface({ input: holder.stdout }).once('line', resolve)
+  })
+  return async () => {
+    holder.stdin.end()
+    await exited
+  }
+}
+
 test('共享市场安装、保留启用范围的刷新、免初始化的职责注入', async (t) => {
   const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'coding-flow-plugin-test-')))
   t.after(() => rmSync(temporary, { recursive: true, force: true }))
   const source = join(temporary, 'source')
   const consumer = join(temporary, 'consumer')
   const isolatedHome = join(temporary, 'codex-home')
+  const userConfig = join(isolatedHome, 'config.toml')
   for (const folder of [source, consumer, isolatedHome]) mkdirSync(folder)
   for (const name of [
     '.claude-plugin',
@@ -41,7 +70,6 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
     'templates',
     'scripts',
     'hooks',
-    'settings.json',
     'package.json',
     '.gitignore',
   ]) {
@@ -57,22 +85,14 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
       stdio: ['pipe', 'pipe', 'pipe'],
       ...options,
     })
-  const reload = () => JSON.parse(run('node', ['.scripts/refresh-codex-plugin.mjs']))
+  const reload = (options) => JSON.parse(run('node', ['.scripts/refresh-codex-plugin.mjs'], options))
   const skillCount = readdirSync(join(source, 'skills')).filter((name) => existsSync(join(source, 'skills', name, 'SKILL.md'))).length
 
   assert.equal(reload().refreshed, false)
   assert.equal(existsSync(join(source, '.agents/plugins')), false)
   assert.equal(existsSync(join(source, '.codex/agents')), false)
 
-  // 无变化的后台检查不争用刷新锁，也不调用安装命令。
-  const lockName = createHash('sha256')
-    .update(source + '\0' + isolatedHome)
-    .digest('hex')
-  const lock = join(tmpdir(), `coding-flow-plugin-${lockName}.lock`)
-  t.after(() => {
-    if (existsSync(lock)) unlinkSync(lock)
-  })
-  writeFileSync(lock, String(process.pid))
+  // 未安装时的后台检查不调用安装命令，也不改动源清单。
   const manifestPath = join(source, '.codex-plugin/plugin.json')
   const before = statSync(manifestPath).mtimeMs
   assert.equal(
@@ -83,7 +103,6 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
     '',
   )
   assert.equal(statSync(manifestPath).mtimeMs, before)
-  unlinkSync(lock)
 
   const codexAvailable = spawnSync('codex', ['--version'], { env, encoding: 'utf8' }).status === 0
   let installed = source
@@ -148,12 +167,40 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
       })
       assert.ok(!plugin.onboardingSkill)
       assert.equal(plugin.hooks.length, 2)
+      const { data } = await rpc(4, 'hooks/list', { cwds: [source] })
+      const roleHook = data[0].hooks.find((hook) => hook.pluginId === 'coding-flow@coding-flow' && hook.eventName === 'subagentStart')
+      assert.equal(roleHook?.enabled, true)
+      assert.equal(roleHook?.trustStatus, 'untrusted')
+
+      const checkDispatch = (taskName) => {
+        const output = run('node', ['.scripts/refresh-codex-plugin-hook.mjs'], {
+          input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: source, tool_name: 'spawn_agent', tool_input: { task_name: taskName } }),
+        })
+        return JSON.parse(output.trim() || '{}').hookSpecificOutput
+      }
+      const untrusted = checkDispatch('cf_engineer__login')
+      assert.equal(untrusted?.permissionDecision, 'deny')
+      assert.match(untrusted.permissionDecisionReason, /\/hooks/)
+      assert.equal(checkDispatch('ordinary_task'), undefined)
+
+      // 仅在临时配置中模拟已审核的版本；修改技能后，第一次派发就应发现审核已失效。
+      const [declarationHash, contentHash] = roleHook.currentHash.split('/')
+      appendFileSync(
+        userConfig,
+        `\n[hooks.state.${JSON.stringify(roleHook.key)}]\ntrusted_hash = ${JSON.stringify(declarationHash)}\ntrusted_content_hash = ${JSON.stringify(contentHash)}\n`,
+      )
+      assert.equal(checkDispatch('cf_engineer__login'), undefined)
+      const skillPath = join(source, 'skills/implement/SKILL.md')
+      appendFileSync(skillPath, '\n待审核的技能正文\n')
+      const modified = checkDispatch('cf_engineer__login')
+      assert.equal(modified?.permissionDecision, 'deny')
+      assert.match(modified.permissionDecisionReason, /modified/)
+      assert.equal(checkDispatch('cf_engineer__login')?.permissionDecision, 'deny')
     } finally {
       server.kill()
       lines.close()
       for (const request of pending.values()) clearTimeout(request.timeout)
     }
-    const userConfig = join(isolatedHome, 'config.toml')
     const projectConfig = join(source, '.codex/config.toml')
     mkdirSync(dirname(projectConfig), { recursive: true })
     const configure = (globalEnabled, projectEnabled) => {
@@ -189,19 +236,27 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
     reload()
 
     // 已安装且无变化时不争用锁；纯查询即使遇到外部编辑，也留待后续同步事件处理。
-    writeFileSync(lock, String(process.pid))
-    assert.equal(reload().refreshed, false)
-    appendFileSync(join(source, 'agents/engineer.md'), '\n外部编辑\n')
-    const cachedBeforeQuery = readFileSync(join(installed, 'agents/engineer.md'))
-    assert.equal(
-      run('node', ['.scripts/refresh-codex-plugin-hook.mjs'], {
-        input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'git status --short' } }),
-        timeout: 2000,
-      }),
-      '',
-    )
-    assert.deepEqual(readFileSync(join(installed, 'agents/engineer.md')), cachedBeforeQuery)
-    unlinkSync(lock)
+    // 测试持有真实刷新锁：这两类检查若去等锁，会在 2 秒超时内失败。
+    const lock = refreshLockPath(join(isolatedHome, 'plugins/cache/coding-flow'))
+    t.after(() => {
+      if (existsSync(lock)) unlinkSync(lock)
+    })
+    const releaseLock = await holdRefreshLock(lock)
+    try {
+      assert.equal(reload({ timeout: 2000 }).refreshed, false)
+      appendFileSync(join(source, 'agents/engineer.md'), '\n外部编辑\n')
+      const cachedBeforeQuery = readFileSync(join(installed, 'agents/engineer.md'))
+      assert.equal(
+        run('node', ['.scripts/refresh-codex-plugin-hook.mjs'], {
+          input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'git status --short' } }),
+          timeout: 2000,
+        }),
+        '',
+      )
+      assert.deepEqual(readFileSync(join(installed, 'agents/engineer.md')), cachedBeforeQuery)
+    } finally {
+      await releaseLock()
+    }
     const userBefore = readFileSync(userConfig)
     assert.equal(run('node', ['.scripts/refresh-codex-plugin-hook.mjs'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit' }) }), '')
     assert.deepEqual(readFileSync(userConfig), userBefore)

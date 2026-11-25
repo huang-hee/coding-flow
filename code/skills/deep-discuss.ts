@@ -69,21 +69,21 @@ declare function requestTopic(): Promise<{ action: TDiscussAction; content?: str
 /**
  * 模型执行：从事项及其结论、待批准条目找出仍要使用的依据。复查期间继续跟踪这些依赖，直到用户补足信息或移除依赖。
  * @param state 完整讨论记录，包括暂缓使用的结论，以及刚查明的事实引出的前置问题
- * @returns 每个问题一条。相同问题沿用 subject；只有适用条件变化或出现新的冲突依据时才改变 condition
+ * @returns 每个问题一条。涉及 API、配置项或参数、函数、库的能力与用法的依据都要列出查证，参数名、默认值、返回结构、版本行为、某个 API 存不存在不凭印象判断。相同问题沿用 subject；只有适用条件变化或出现新的冲突依据时才改变 condition
  */
 declare function identifyRequiredFacts(state: IDiscussion): IRequiredFact[]
 
-/** 模型执行：从项目记忆、上下文、本地资料和对话历史找出能回答该问题、且适用于当前条件的依据。查不到时返回 undefined。 */
+/** 模型执行：从项目记忆、上下文、本地资料和对话历史找出能回答该问题、且适用于当前条件的依据。记忆和历史里的依据先核对它记录的版本、路径、参数是否仍适用，不适用的不算。查不到时返回 undefined。 */
 declare function findLocalFact(fact: IRequiredFact): string | undefined
 
 /**
  * 模型执行：为这一条事实派出子代理。只用搜索和抓取读取官方文档，浏览器、安装依赖、运行代码和写文件均在任务范围外。
  * @param fact 事实问题及本次适用条件。根据该条件查询，主讨论可继续问独立的问题
- * @param on_result 查询结束即交回查明的内容，或在缺乏依据、查询失败时交回 unconfirmed。无需等当前提问收到答复
+ * @param on_result 查询结束即交回查明的内容（带上文档链接、版本号和关键参数），或在缺乏依据、查询失败时交回 unconfirmed。无需等当前提问收到答复
  */
 declare function startOfficialFactLookup(fact: IRequiredFact, on_result: (finding: TFactFinding) => void): void
 
-/** 模型执行：按事实问题和适用条件将查明的答案写入项目记忆，供后续讨论判断能否复用。 */
+/** 模型执行：按事实问题和适用条件将查明的答案写入当前项目的记忆，带上文档链接、版本号和关键参数，供后续讨论判断能否复用；访问令牌、API Key、密码等密钥一律不写，记忆只用来查证事实、不当作规则用。 */
 declare function writeProjectFact(fact: IVerifiedFact): void
 
 /**
@@ -99,9 +99,12 @@ declare function updateDiscussionFact(
   previous?: IVerifiedFact,
 ): { invalidated: string[]; pending: (IPendingConfirmItem & { source: EConclusionSource.FACT })[] }
 
-/** 只有条目依赖的每条依据都适用，才能把它用于追问、批准和返回。独立决定始终可用。 */
+/** 条目依赖的每条依据都已查明，或用户已答复对应事实题（含答不出，由备注说明），才能把它用于追问、批准和返回。独立决定始终可用。 */
 function hasCurrentFacts(item: TConclusionItem | IPendingConfirmItem, state: IDiscussion): boolean {
-  return (item.fact_subjects ?? []).every((subject) => state.facts.get(subject)?.status === 'verified')
+  return (item.fact_subjects ?? []).every((subject) => {
+    const status = state.facts.get(subject)?.status
+    return status === 'verified' || status === 'answered'
+  })
 }
 
 /**
@@ -210,7 +213,7 @@ declare function waitForFactOrRequest(state: TCurrentDiscussion): Promise<IDiscu
 
 /**
  * 模型执行：先判断各事项还缺什么，再从中选出一批答案互不影响的问题。前置已定的明确事项逐层细化，模糊事项用周围已定结论限定范围。
- * 仍无法限定范围的事项暂缓。依赖进行中查询的问题等结果，已查过仍未知的事实用无选项的事实题询问，并说明影响。
+ * 仍无法限定范围的事项暂缓。依赖进行中查询的问题等结果，已查过仍未知的事实用无选项的事实题询问，题目带上对应的事实问题并说明影响；用户已答复过的不再问。
  * 决策题说明各选项的取舍。推荐先用用户已有倾向，没有时结合当前场景和项目。后题依赖答案的留到下批重新出题。
  * @param state 当前有效的结论和待批准项。新拟定或推断的条目标明所依赖的事实；查明的事实项已由回执登记
  * @param groups 各来源的编号前缀。同一条目沿用原号，新条目用本次尚未使用的编号
@@ -256,14 +259,14 @@ function confirmationRound(state: TCurrentDiscussion): TDiscussionRound {
  * 模型执行：有结构化提问工具时用该工具提出本轮问题，等待实际答复。用户询问某条的意思时先解释，该条仍待答。
  * @param round 本轮实际展示的问题。普通轮按 Q 编号识别，确认轮按 C、D、T 条目编号识别
  * @param state 根据答复更新事项、收下跨场景内容。连续两次明确说本次或本期不处理，形成相应的结论
- * @returns 用户指令及按答复先后生效的变动，含顺带答复。更正用原编号 record 并列出新决定实际依赖的事实，撤回用 withdraw。两者都可与停止指令同时出现
+ * @returns 用户指令及按答复先后生效的变动，含顺带答复。更正用原编号 record 并列出新决定实际依赖的事实，撤回用 withdraw。事实题答不出时也记一条用户来源的结论，备注写明仍未确认。两者都可与停止指令同时出现
  */
 declare function askRound(round: TDiscussionRound, state: TCurrentDiscussion): Promise<IDiscussionReply>
 
 /** 模型执行：依据当前有效结论逐项更新 matters 中的 settled，确定哪些后续问题需要调整。 */
 declare function reassessMatters(state: TCurrentDiscussion): void
 
-/** 模型执行：根据最新答复、事项及查证结果，判断原决策题或事实题是否仍然需要且可以照原题询问。 */
+/** 模型执行：根据最新答复、事项及查证结果，判断原决策题或事实题是否仍然需要且可以照原题询问。事实题用户已答复（含答不出）的不再需要。 */
 declare function needsAnswer(question: Exclude<TDiscussQuestion, { type: EQuestionType.APPROVAL }>, state: TCurrentDiscussion): boolean
 
 /**
@@ -319,7 +322,7 @@ function outstanding(round: TDiscussionRound, state: TCurrentDiscussion): TDiscu
 }
 
 /**
- * 判断本次要的结论是否都有着落，供自然结束和直接返回共用。主动中断单独判为失败。
+ * 判断本次要的结论是否都已得到用户答复，供自然结束和直接返回共用。主动中断单独判为失败。
  * @param state 用户最后一次答复生效后的事项、事实和待确认条目
  * @param questions 本轮和同批尚未发出的题。用户可能在最后一条答复里顺带答完，按当前记录复核
  * @param conclusions 本次范围内仍有效的结论。每个必要事项都要有结论，并且确实已经讨论完
@@ -328,7 +331,8 @@ function isDiscussionComplete(state: TCurrentDiscussion, questions: TDiscussionR
   // 提前批准的题和确认轮都以 pending 为准，决策题与事实题按最后一次答复判断。
   if (state.pending.length) return false
   if (questions.some(({ question }) => question.type !== EQuestionType.APPROVAL && needsAnswer(question, state))) return false
-  if ([...state.facts.values()].some((fact) => fact.status !== 'verified')) return false
+  // 事实已查明，或用户已答复对应事实题（含答不出）都算答复过；答不出的怎么处理交给调用方。
+  if ([...state.facts.values()].some((fact) => fact.status !== 'verified' && fact.status !== 'answered')) return false
   const concluded_matters = new Set(conclusions.map((item) => item.matter_id))
   return state.matters.every((item) => item.settled && concluded_matters.has(item.id))
 }
@@ -353,7 +357,7 @@ function readInput(input: string | string[] | undefined, label: string): { conte
 }
 
 /**
- * 围绕所选场景识别必要事项，根据事实和用户答复逐批追问，直到本次要的结论都有着落或用户明确要求收尾。
+ * 围绕所选场景识别必要事项，根据事实和用户答复逐批追问，直到本次要的结论都已得到用户答复或用户明确要求收尾。
  * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param scene 可传一个或多个讨论场景。省略时先从内容和对话推导，仍无法确定则采用全部场景
  * @param content 本次要聊的事，接受正文或文件路径，也可按顺序给多个。缺内容时先问话题，给了却读不到时中断
@@ -438,6 +442,7 @@ export default async function deepDiscuss(
 
     // 6、先问可以独立回答的问题。没有普通题时，必要查询还在进行就等，查证结束才按来源集中确认。
     let reply: IDiscussionReply
+    let asked: TDiscussionRound = []
     if (round.length || batch.length) {
       step = '普通提问'
       const display = takeRound(round.length ? round : batch, 'ordinary', parsed.rule_list)
@@ -445,6 +450,7 @@ export default async function deepDiscuss(
         round = batch.splice(0, display.length)
         for (const entry of round) entry.id = 'Q' + next_question++
       }
+      asked = display
       reply = await askRound(display, current)
     } else if ([...state.facts.values()].some((check) => check.status === 'checking')) {
       step = '等待事实查询'
@@ -459,6 +465,12 @@ export default async function deepDiscuss(
     // 7、同一条答复可以既给答案又要求结束。先落实有效答复，中断时就能带回刚确认的内容。
     // 确认轮余下的条目仍在 pending，继续讨论时优先追问答复引出的新问题。
     applyConclusions(state, reply.changes)
+    // 用户答过、但仍查不明的事实（比如答「不知道」）标为已答复，不再追问，也不再判为没答完。
+    for (const { question } of asked) {
+      if (question.type !== EQuestionType.FACT) continue
+      const check = state.facts.get(question.subject)
+      if (check?.status === 'unconfirmed' && !needsAnswer(question, current)) check.status = 'answered'
+    }
     action = reply.action
   }
 

@@ -2,42 +2,6 @@
 
 Claude Code 与 Codex 共用 `.claude-plugin/marketplace.json`，市场名与唯一插件名均为 `coding-flow`，插件根就是仓库根。三端（Claude Code、Codex、Antigravity）共享资产只维护一份；`.codex-plugin/plugin.json` 仅声明 Codex 的技能入口与角色派发 hook，`.antigravity-plugin/plugin.json` 声明 Antigravity 原生插件清单，均直接引用源文件，不生成另一套插件目录。
 
-## 目录
-
-```text
-coding-flow/
-├── .claude-plugin/
-│   ├── marketplace.json        # Claude Code 与 Codex 共用的市场清单，市场名 coding-flow，只有一个条目，source 为 "./"
-│   └── plugin.json             # Claude Code 插件清单，version 由 npm run version 从 package.json 同步
-├── .codex-plugin/plugin.json   # Codex 平台适配清单，直接引用共享资产和适配文件
-├── .antigravity-plugin/plugin.json # Antigravity 平台原生清单，直接复用共享资产
-├── agents/                     # 六个角色 agent，tech-leader 是主 agent
-├── settings.json               # 插件设置，agent 键把 tech-leader 提为主线程 agent
-├── skills/                     # flow-commit、flow-switch-branch、implement、update-file、write-file 等
-├── code/
-│   ├── index.ts                # 流程入口
-│   ├── agents/                 # 六个角色的逻辑定义
-│   ├── skills/                 # 各技能的逻辑代码
-│   └── types/                  # 公共类型与各技能的类型定义，flow.yaml 的在 common.ts
-├── templates/                  # flow.yaml 与五份文档模板
-├── hooks/                      # 插件 hook 入口
-├── scripts/                    # 插件运行时用到的脚本
-├── tests/                      # 回归测试与各组件的验证记录
-├── docs/                       # 方案、流程定义、可行性报告
-│   └── assets/                 # 配图与图的 HTML 源文件
-├── .changeset/                 # changesets 配置与待发版的 changeset
-├── .scripts/                   # 仓库检查与版本同步脚本，不属于插件功能
-├── adapters/codex/             # Codex 专属派发约定和插件 hook 配置
-├── .codex/config.toml           # 本仓库私有配置及开发 hook，忽略、不提交
-├── .githooks/                  # pre-commit 与 pre-push
-├── CHANGELOG.md                # changesets 生成，不手改
-├── package.json                # 版本号的来源；私有包，开发依赖是 changesets 和类型检查用的 typescript、@types/node
-├── tsconfig.json               # code/ 的类型检查配置
-├── README.md
-├── .prettierrc.json
-└── .editorconfig
-```
-
 - 仓库根下的 `skills/`、`agents/`、`hooks/`、`bin/`、`.mcp.json` 等会被当成插件组件加载，不要用这些名字放与插件无关的内容
 - 仓库根不放 `plugin.json`：Codex 会优先加载根 `plugin.json` 而跳过 `.codex-plugin/plugin.json`，导致 Codex 角色派发 hook 失效；Antigravity 清单固定放 `.antigravity-plugin/plugin.json`
 - 不把仓库根的 `AGENTS.md` 挪进 `rules/`：它是本仓库开发规则，挪进 `rules/` 会作为 Antigravity 插件规则注入业务项目
@@ -79,7 +43,8 @@ coding-flow/
 - 插件里不允许放任何团队或者用户个人专属内容，如团队工具使用、规范、API等等
 - 角色定义只维护 `agents/*.md`。Claude Code 与 Antigravity 原生读取 `agents/*.md`，无需角色注入 hook；Codex 通过共享市场安装插件，由 SessionStart 加载平台派发约定，SubagentStart 从当前子会话的已校验任务路径选择共享职责，不注册命名角色、不生成项目角色文件。角色任务使用原生 default、独立上下文和 `cf_<岗位标记>__<任务标识>`，具体约定在 `adapters/codex/dispatch.md`
 - Antigravity 通过 `.antigravity-plugin/plugin.json` 直接从仓库 URL 或本地目录安装，不在仓库维护自定义 `marketplace.json`；后续接入 Antigravity hook 时使用仓库根 `hooks.json` 与 `adapters/antigravity/`，与 Claude Code（`hooks/hooks.json`）及 Codex（`adapters/codex/hooks.json`）路径隔离
-- 不生成 `.agents/plugins/`，不直接复制资产到开发项目的识别目录代替插件安装；手动刷新已安装的本地插件使用 `npm run plugin:reload`
+- 不生成 `.agents/plugins/marketplace.json`，不直接复制资产到开发项目的识别目录代替插件安装；`npm run plugin:reload` 只刷新 Codex 已安装的本地缓存
+- Antigravity 本地验证只用 `plugins.json` 的 entries 直读源码，无需刷新：本仓库内写被忽略的 `.agents/plugins.json`，跨仓库写全局 `~/.gemini/config/plugins.json`；`agy plugin install` 只装到全局并复制一份，只作正式安装方式
 - 开发 hook 写在本仓库忽略的 `.codex/config.toml`，调用 `.scripts/refresh-codex-plugin-hook.mjs`，只刷新已安装且在当前项目启用的本地缓存；插件清单只注册 `adapters/codex/hooks.json` 中的 SessionStart 与 SubagentStart。开发缓存刷新在执行后异步检查，启动、输入和派发前同步检查；角色注入同步完成，不创建同步状态或锁。两类 hook 都须通过 Codex 的信任审核
 - `.scripts/` 的开发脚本可以提交；安装缓存中可能包含这些文件，但不得通过插件清单注册，不得在使用插件的项目中自动执行。`.codex/` 的本机配置全部忽略，不提交
 - 自动刷新使用临时 Codex 配置调用原生安装器，仅连接目标市场的安装缓存；用户级和项目级的启用配置均须保持原样。纯查询 Bash 跳过执行后刷新，未知命令先比较运行时文件；没有变化不调用安装器

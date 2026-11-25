@@ -1,25 +1,25 @@
 # 方案在 Antigravity 上的可行性
 
-结论：方案的各个模块在 Antigravity（反重力）里都有原生对应机制，适配成本低于 Codex。共享的 `skills/`、`agents/`、`templates/`、`scripts/`、`assets/` 均可直接复用，只需在仓库增加 `.antigravity-plugin/plugin.json`，无需像 Codex 那样写 `SubagentStart` 角色注入 hook，也不需要维护自定义 `marketplace.json`。主会话不常驻接管，留待后续流程入口按流程生命周期统一注入与释放 `tech-leader` 职责。依据来自 Antigravity 官方文档、内置定制规范和本机 `agy` CLI 实测，未确认的点单列在最后。
+结论：方案的各个模块在 Antigravity（反重力）里都有原生对应机制，适配成本低于 Codex。共享的 `skills/`、`agents/`、`templates/`、`scripts/`、`assets/` 均可直接复用，只需在仓库增加 `.antigravity-plugin/plugin.json`，无需像 Codex 那样写 `SubagentStart` 角色注入 hook，也不需要维护自定义 `marketplace.json`。主会话不常驻接管，调用 `start-flow` 时加载 `tech-leader` 职责，流程结束后由它释放。依据来自 Antigravity 官方文档、内置定制规范和本机 `agy` CLI 实测，未确认的点单列在最后。
 
 「Antigravity」覆盖共用同一插件体系的 Antigravity CLI（`agy`）、Antigravity 桌面端与 Antigravity IDE；旧版个人向 Gemini CLI 已被 Antigravity CLI 替代，方案不再单独做 Gemini CLI 扩展适配。
 
 ## 1. 逐项对照
 
-| 方案要点                         | Antigravity 机制                                                              | 可行性               | 说明                                                              |
-| -------------------------------- | ----------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------- |
-| tech-leader 是主会话身份         | 支持 `--agent tech-leader` / UI 切换；主路径走流程生命周期按需注入与释放      | 可行                 | 插件不能安装即强制接管默认主会话，正好避免影响日常对话；见 §3     |
-| 六种岗位角色定义                 | 插件原生加载 `agents/*.md`                                                    | 可行，已实测         | 现有仅含 `name`、`description` 的 6 份文件全部直接通过校验，见 §3 |
-| 后台任务派出不等、完工唤醒       | `invoke_subagent` 默认后台异步并发，完工自动唤醒父会话                        | 可行                 | 无 Codex「空闲主会话收不到回调」的限制                            |
-| 前台任务做完才往后               | 主会话自己执行，或派子代理后等通知返回再推进                                  | 可行                 | 与 Claude Code 口径一致                                           |
-| `ref` 等待：结果送达等待中的实例 | `send_message` 按 `conversationId` 续跑已有子代理                             | 可行                 | 保留子代理上下文，无需重派                                        |
-| 工作区共享与隔离                 | `invoke_subagent` 的 `Workspace` 支持 `inherit` / `share` / `branch`          | 可行                 | 写业务仓库与 `flow.yaml` 用 `inherit`                             |
-| 五个卡口向用户提问               | 主会话内置 `ask_question` 结构化提问工具                                      | 可行                 | 非交互 `-p` 模式下同样应停在卡口，见 §4                           |
-| 技能与模板相对路径               | 原生加载 `skills/*/SKILL.md` 并注入绝对路径                                   | 可行，已实测         | `../../templates/<名>.md` 可按技能目录解析，不用宿主变量          |
-| 数据边界 hook 改写入参           | 根 `hooks.json` 的 `PreToolUse` 返回 `{"decision":"allow","overwrite":{...}}` | 可行                 | 与 Claude / Codex 路径零冲突，当前暂未启用，见 §5                 |
-| 跨会话靠 `flow.yaml` 恢复        | 根 `hooks.json` 的 `SessionStart` 返回 `injectSteps`（`systemMessage`）       | 可行                 | 仅在当前分支存在活跃流程时注入恢复摘要与主会话职责，见 §5         |
-| 插件清单与分发                   | `.antigravity-plugin/plugin.json` + `agy plugin install <仓库URL或本地目录>`  | 可行，已实测         | 不放根 `plugin.json`、不建自定义 `marketplace.json`，见 §2        |
-| 编排引擎（`run_workflow`）       | Python 脚本编排 `agent` / `parallel` / `pipeline` / `phase`                   | 不适合核心，适合增强 | 定位同 Claude Code Dynamic Workflows，留给三期大规模并行，见 §6   |
+| 方案要点                         | Antigravity 机制                                                                            | 可行性               | 说明                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------- |
+| tech-leader 是主会话身份         | 调用 `start-flow` 时读取 `agents/tech-leader.md` 正文；可选 `--agent tech-leader` / UI 切换 | 可行                 | 插件不能安装即强制接管默认主会话，正好避免影响日常对话；见 §3     |
+| 六种岗位角色定义                 | 插件原生加载 `agents/*.md`                                                                  | 可行，已实测         | 现有仅含 `name`、`description` 的 6 份文件全部直接通过校验，见 §3 |
+| 后台任务派出不等、完工唤醒       | `invoke_subagent` 默认后台异步并发，完工自动唤醒父会话                                      | 可行                 | 无 Codex「空闲主会话收不到回调」的限制                            |
+| 前台任务做完才往后               | 主会话自己执行，或派子代理后等通知返回再推进                                                | 可行                 | 与 Claude Code 口径一致                                           |
+| `ref` 等待：结果送达等待中的实例 | `send_message` 按 `conversationId` 续跑已有子代理                                           | 可行                 | 保留子代理上下文，无需重派                                        |
+| 工作区共享与隔离                 | `invoke_subagent` 的 `Workspace` 支持 `inherit` / `share` / `branch`                        | 可行                 | 写业务仓库与 `flow.yaml` 用 `inherit`                             |
+| 五个卡口向用户提问               | 主会话内置 `ask_question` 结构化提问工具                                                    | 可行                 | 非交互 `-p` 模式下同样应停在卡口，见 §4                           |
+| 技能与模板相对路径               | 原生加载 `skills/*/SKILL.md` 并注入绝对路径                                                 | 可行，已实测         | `../../templates/<名>.md` 可按技能目录解析，不用宿主变量          |
+| 数据边界 hook 改写入参           | 根 `hooks.json` 的 `PreToolUse` 返回 `{"decision":"allow","overwrite":{...}}`               | 可行                 | 与 Claude / Codex 路径零冲突，当前暂未启用，见 §5                 |
+| 跨会话靠 `flow.yaml` 恢复        | 新会话里触发 `start-flow`，按当前分支找 `flow.yaml`                                         | 可行                 | 不用 hook，tech-leader 职责随 `start-flow` 一起加载，见 §3        |
+| 插件清单与分发                   | `.antigravity-plugin/plugin.json` + `agy plugin install <仓库URL或本地目录>`                | 可行，已实测         | 不放根 `plugin.json`、不建自定义 `marketplace.json`，见 §2        |
+| 编排引擎（`run_workflow`）       | Python 脚本编排 `agent` / `parallel` / `pipeline` / `phase`                                 | 不适合核心，适合增强 | 定位同 Claude Code Dynamic Workflows，留给三期大规模并行，见 §6   |
 
 ## 2. 插件清单、安装与开发加载
 
@@ -32,9 +32,9 @@ Antigravity 原生识别三个清单路径：仓库根 `plugin.json`、`.antigra
   - 本地安装：`agy plugin install /path/to/coding-flow`（统一拷贝安装到 `~/.gemini/config/plugins/<插件名>/` 并在 `~/.gemini/config/import_manifest.json` 登记；不支持 Claude 风格的 `--scope` 参数；本地安装会整目录拷贝，包括 `.git`、`node_modules` 等，与 Codex 行为一致）
 - **本地开发调试（已实测）**：
   - 在 `coding-flow` 本仓库内直接热验证：在仓库忽略的 `.agents/plugins.json` 中写 `{"entries": [{"path": "."}]}`，即可把当前仓库根直接作为工作区插件加载，只在当前项目生效、改源码实时生效、无需拷贝缓存；
-  - 在其他业务仓库试用本地源码：Antigravity 对**工作区级** `.agents/plugins.json` 和 `.agents/plugins/` 均强制限制路径不得越出当前工作区根（绝对路径、`~/`、`../` 与越界符号链接都会被静默忽略）；因此跨项目引用本地源码须改用全局 `~/.gemini/config/plugins.json` 或 `agy plugin install /path/to/coding-flow`；
+  - 在其他业务仓库试用本地源码：Antigravity 对**工作区级** `.agents/plugins.json` 和 `.agents/plugins/` 均强制限制路径不得越出当前工作区根（绝对路径、`~/`、`../` 与越界符号链接都会被静默忽略）；因此跨项目引用本地源码改用全局 `~/.gemini/config/plugins.json` 的 entries，写插件根的绝对路径，或写父目录加 `include_only: ["coding-flow"]`；`agy plugin install` 只装到全局并复制一份，改源码后要重装，不用于本地验证；
   - `agy plugin enable / disable` 修改的是全局 `~/.gemini/config/config.json`（按目录名匹配），当前不支持「全局禁用 + 单项目重新启用」覆盖；仅在单项目启用时应卸载全局副本、只在目标项目加载。
-  - 不需要像 Codex 那样写缓存刷新 hook，也不在仓库内生成 `.agents/plugins/` 目录。
+  - 不需要像 Codex 那样写缓存刷新 hook，也不在仓库内生成 `.agents/plugins/marketplace.json`。
 - **根 `AGENTS.md` 告警处理**：本机实测 `agy plugin validate` 会对仓库根的 `AGENTS.md` 报一条 warning（提示插件规则应放 `rules/AGENTS.md`）。本仓库根的 `AGENTS.md` 是仓库自身的开发规范，绝不能挪进 `rules/` 注入业务项目；校验脚本 `.scripts/validate-antigravity.mjs` 显式放行这一条预期 warning，对其余任何 error / warning 保持严格拦截。
 
 ## 3. 角色与多 Agent
@@ -43,13 +43,13 @@ Antigravity 原生识别三个清单路径：仓库根 `plugin.json`、`.antigra
 
 - **默认属性与命名（已实测）**：省略 `mainAgent` 与 `subagent` 时两者默认均为 `true`；省略 `tools` 时默认具备全部内置工具（含 `send_message`），不写宿主专属工具名即可读写文件、执行命令和调用技能。安装后 6 个角色在 `invoke_subagent` 的 `TypeName` 中直接以裸名注册（`tech-leader`、`pd-assistant`、`ui`、`engineer`、`tester`、`reviewer`），不带插件前缀。为保持三端共享资产纯净，不向 5 个后台角色添加 Antigravity 专属字段 `mainAgent: false`。
 - **后台角色派发**：由主会话直接通过 `invoke_subagent` 派出，独立上下文并发执行，完工自动唤醒父会话；上游产出就绪后用 `send_message` 按 `conversationId` 续跑等待中的子代理。涉及修改业务仓库与 `flow.yaml` 的任务保持默认 `Workspace: "inherit"`，避免改动落进隔离工作树。
-- **主会话职责（按流程生命周期激活与释放）**：Antigravity 插件不能像 Claude Code 的 `settings.json` 那样安装即全局接管所有默认会话。主路径采用与 Codex 一致的流程生命周期机制——平时保持默认主会话、不打扰日常编码；通过 `start-flow` 启动或恢复流程时加载共享的 `agents/tech-leader.md` 正文进入职责，流程结束或终止（`flow.yaml` 翻为 `finished` / `abandoned`）时显式释放；跨会话恢复由后续 `SessionStart` hook 仅在当前分支存在 `status: active` 的 `flow.yaml` 时补注入。过渡期或需要专属会话时，用户仍可主动通过 `agy --agent tech-leader` 或界面切换主 agent。
+- **主会话职责（随 `start-flow` 加载与释放）**：插件不安装即接管默认会话，三端做法一致——平时保持默认主会话、不打扰日常编码；调用 `start-flow` 即加载共享的 `agents/tech-leader.md` 正文进入职责，新会话里要继续流程时同样触发它，`flow.yaml` 变为 `finished` / `abandoned` 后由它输出释放声明，不用 hook。需要整场会话都按 tech-leader 跑时，用户可主动通过 `agy --agent tech-leader` 或界面切换主 agent。
 
 ## 4. 技能、模板与卡口
 
 - **技能发现与 frontmatter**：Antigravity 原生按渐进披露加载 `skills/*/SKILL.md`，本机实测对 `argument-hint`、`allowed-tools`、`disable-model-invocation` 均零报错零警告。Antigravity 不解析 Claude 风格的 `allowed-tools`，权限按用户自己的 Antigravity 策略与沙箱规则执行。
 - **技能互调命名**：Antigravity 注入技能清单时展示裸名与 `SKILL.md` 绝对路径（例如 `flow-switch-branch`），而技能正文里为兼容 Claude Code / Codex 使用了 `coding-flow:flow-switch-branch`。正文保持带前缀写法，模型按路径与技能名对应识别；实际稳定度列入安装后实测项。
-- **入口触发口径（已实测）**：`skills/start-flow/SKILL.md` 中的 `disable-model-invocation: true` 在 Antigravity 下实际生效——带该字段的技能不会出现在模型的自动触发技能列表里。后续编写 `start-flow` 正文时，若希望插件卡片的自然语言 `suggestedPrompts` 能自动触发流程入口，需移除或统一调整该字段的触发边界。
+- **入口触发口径（已实测）**：`disable-model-invocation: true` 在 Antigravity 下实际生效——带该字段的技能不会出现在模型的自动触发技能列表里。`start-flow` 已去掉该字段，允许按自然语言触发，触发边界写在 `description` 里，插件卡片的自然语言 `suggestedPrompts` 由此进入流程入口。
 - **模板引用**：技能正文不含 `${CLAUDE_PLUGIN_ROOT}` 等宿主变量，Antigravity 会在技能列表中给出 `SKILL.md` 的绝对路径，`../../templates/<名>.md` 可直接解析到插件根下的模板目录。
 - **卡口与终端沙箱**：`deep-discuss` 等技能要求使用结构化提问工具，Antigravity 原生提供 `ask_question`（支持单选、多选与推荐项），可直接承载五个固定卡口和轮次卡口；非交互 `-p` 模式下应停在卡口而不自动继续。`flow-commit` 等技能禁用的 `$?`、变量、`$(…)`、`xargs` 写法也天然契合 Antigravity 终端沙箱的前缀自动放行规则；联网 Git 命令（`ls-remote`、`fetch`、`push`）在默认沙箱下按需申请放行。
 
@@ -69,7 +69,7 @@ Antigravity 原生插件只加载**仓库根 `hooks.json`**（Claude Code 加载
 | `PreToolUse` 阻断     | 退出码 2 或 `permissionDecision: "deny"`         | `{"decision": "deny", "reason": "..."}`                          |
 | `SessionStart` 注入   | `hookSpecificOutput.additionalContext`           | `{"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]}` |
 
-Antigravity hook 当前仅支持 `type: "command"` 的同步执行，脚本须保持轻量并设置较短超时。当前三端的数据红线脱敏改写与 `SessionStart` 流程恢复均未启用，因此暂不创建仓库根 `hooks.json`，待后续三端统一接入时一并落地。
+Antigravity hook 当前仅支持 `type: "command"` 的同步执行，脚本须保持轻量并设置较短超时。当前三端的数据红线脱敏改写未启用，流程恢复由 `start-flow` 负责、不用 hook，因此暂不创建仓库根 `hooks.json`，待数据红线三端统一接入时一并落地。
 
 ## 6. 工作流引擎（`run_workflow`）
 
@@ -79,9 +79,8 @@ Antigravity 内置的 `run_workflow` 通过 Python 脚本编排 `agent`、`paral
 
 相对 Claude Code：
 
-1. 插件不能通过 `settings.json` 自动接管默认主会话，需由用户选 `--agent` 或由流程入口按需注入与释放职责。
-2. 原生插件 hook 放在仓库根 `hooks.json`，且输入输出协议与 Claude Code 不同，需单独包一层薄适配脚本。
-3. 不复用 `.claude-plugin/marketplace.json`，直接通过 GitHub URL 或本地目录安装。
+1. 原生插件 hook 放在仓库根 `hooks.json`，且输入输出协议与 Claude Code 不同，需单独包一层薄适配脚本。
+2. 不复用 `.claude-plugin/marketplace.json`，直接通过 GitHub URL 或本地目录安装。
 
 相对 Codex：
 
@@ -98,14 +97,16 @@ Antigravity 内置的 `run_workflow` 通过 Python 脚本编排 `agent`、`paral
 - 仓库根 `AGENTS.md` 触发预期 warning，`.scripts/validate-antigravity.mjs` 精确过滤该条并严格拦截其余错误与警告。
 - `.claude-plugin/marketplace.json` 无法被 Antigravity 解析；Antigravity `marketplace.json` 仅接受对象形式的 `archive` 源（`https://` + `sha256`）与条目 `version`，且 CLI 无自定义市场注册命令。
 - `agy plugin install https://github.com/huang-hee/coding-flow` 直接走 `git clone` 安装，无需市场清单；`agy plugin install ./` 整目录拷贝到 `~/.gemini/config/plugins/coding-flow/` 并登记到 `~/.gemini/config/import_manifest.json`，不支持 `--scope` 参数。
-- 安装后 6 个共享角色在 `invoke_subagent` 中直接以裸名（`engineer`、`tester` 等）加载；共享技能按裸名与绝对路径注入上下文；`disable-model-invocation: true` 实际生效，带该字段的 `start-flow` 不会进入自动触发技能列表。
+- 安装后 6 个共享角色在 `invoke_subagent` 中直接以裸名（`engineer`、`tester` 等）加载；共享技能按裸名与绝对路径注入上下文；`disable-model-invocation: true` 实际生效，带该字段的技能不会进入自动触发技能列表。
 - 工作区 `.agents/plugins.json` 仅允许工作区根内的相对路径（绝对路径、`~/`、`../` 及越界符号链接均会被静默忽略）；在本仓库 `.agents/plugins.json` 中写 `{"entries": [{"path": "."}]}` 可直接加载本仓库为工作区插件（仅当前项目生效，6 个角色与 8 个技能全部加载）。
+- 全局 `~/.gemini/config/plugins.json` 的 entries 写插件根绝对路径，或写父目录加 `include_only: ["coding-flow"]`，在任意目录都能加载 6 个共享角色，且直读源码，源目录新增文件后无需重装即可见；与本仓库的工作区 entries 同时存在时角色不重复。
+- 对已安装的副本重跑 `agy plugin install <目录>` 会整份替换，源码新增和删除的文件都会同步。
 - 临时副本验证仓库根 `hooks.json` 可被原生加载为 hook 组件。
 
 待实测：
 
 - 技能正文里 `coding-flow:flow-switch-branch` 写法在 Antigravity 技能互调时的命中稳定度。
-- 点击插件卡片的 `suggestedPrompts` 时能否稳定路由到 `start-flow`（需待 `start-flow` 完成并调整自动触发边界后验收）。
+- 点击插件卡片的 `suggestedPrompts` 时能否稳定路由到 `start-flow`（需待 `start-flow` 完成后验收）。
 - 多子代理通过 `Workspace: "inherit"` 并发编辑同一 `flow.yaml` 时的竞态表现与 `PreToolUse` `overwrite` 脱敏脚本的实际改写效果。
 
 ## 附录

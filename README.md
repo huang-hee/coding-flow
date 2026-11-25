@@ -12,7 +12,6 @@
 | `.claude-plugin/plugin.json`      | Claude Code 插件清单，版本号由 `package.json` 同步                                        |
 | `.codex-plugin/plugin.json`       | Codex 技能入口与角色派发 hook 的适配清单，直接引用源文件                                  |
 | `.antigravity-plugin/plugin.json` | Antigravity 平台原生清单，直接复用共享角色、技能、模板与脚本                              |
-| `settings.json`                   | Claude Code 的主会话设置，`agent` 键把 tech-leader 提为主线程 agent                       |
 | `agents/`                         | 六个角色的共享定义；Claude Code 与 Antigravity 直接加载，Codex 在子任务启动时读取正文     |
 | `skills/`                         | 插件的技能                                                                                |
 | `code/`                           | 角色和技能的逻辑代码、类型定义                                                            |
@@ -55,6 +54,14 @@ claude plugin uninstall coding-flow@coding-flow
 claude plugin marketplace remove coding-flow
 ```
 
+插件不接管默认主会话：调用 `start-flow` 时由它加载 tech-leader 职责，流程结束后释放。需要整场会话都按 tech-leader 跑时，手动指定：
+
+```bash
+claude --agent coding-flow:tech-leader
+```
+
+或在自己的 settings 里把 `agent` 设成同一个名字。
+
 ### Codex
 
 两端共用 `.claude-plugin/marketplace.json`，其中 `source: "./"` 直接指向仓库根。Codex 通过 `.codex-plugin/plugin.json` 引用共享技能和 `adapters/codex/` 下的派发约定、hook；安装器将插件安装到自己的缓存。不需要构建或提交另一套插件资产。
@@ -90,7 +97,7 @@ npm run plugin:reload
 
 提交前检查两端清单、版本和组件引用，不注册角色、不刷新安装缓存、不自动暂存；提交共享源文件与必要适配文件即可。
 
-两端通过技能按自然语言启动、恢复和释放主会话职责的机制留到一期之后设计；流程进度继续由既有 YAML 机制负责，不写入角色定义。
+主会话职责随 `start-flow` 加载：调用即生效，新会话里要继续流程时同样触发它，流程结束后由它释放，不用 hook。流程进度继续由既有 YAML 机制负责，不写入角色定义。
 
 ### Antigravity
 
@@ -108,7 +115,12 @@ agy plugin install https://github.com/huang-hee/coding-flow
 agy plugin install /path/to/coding-flow
 ```
 
-在本仓库内热调试插件，可在被 `.gitignore` 忽略的 `.agents/plugins.json` 中写入 `{"entries": [{"path": "."}]}`，即可仅在当前仓库生效且直读源码、无需拷贝缓存（工作区 `.agents/plugins.json` 限制路径不能越出当前工作区；跨业务仓库试用本地源码请使用 `agy plugin install /path/to/coding-flow` 或全局 `~/.gemini/config/plugins.json`）。安装后 6 个角色与共享技能自动可用；平时不接管默认主会话，如需单独使用 `tech-leader` 可执行 `agy --agent tech-leader` 或在界面切换，按流程生命周期自动激活与释放主会话职责随 `start-flow` 统一落地。
+本地验证不走安装命令：`agy plugin install` 只装到全局并复制一份，改源码后要重装。改用 `plugins.json` 的 entries 直读源码，改动实时生效：
+
+- 在本仓库内调试：在被 `.gitignore` 忽略的 `.agents/plugins.json` 中写入 `{"entries": [{"path": "."}]}`，仅当前仓库生效。
+- 跨业务仓库试用：工作区 `.agents/plugins.json` 不能指向工作区以外的路径，改在全局 `~/.gemini/config/plugins.json` 中写入 `{"entries": [{"path": "/path/to/coding-flow"}]}`，对所有项目生效。
+
+加载后 6 个角色与共享技能自动可用；平时不接管默认主会话，调用 `start-flow` 时由它加载 tech-leader 职责，流程结束后释放。需要整场会话都按 tech-leader 跑时，执行 `agy --agent tech-leader` 或在界面切换。
 
 检验清单与共享组件：
 
@@ -127,8 +139,8 @@ node .scripts/validate-antigravity.mjs
 | `flow-switch-branch` | 自动触发，或 `/coding-flow:flow-switch-branch [目标分支] [源分支] [要求]`                | 切到工作分支：本地或远端已有就直接切过去，都没有就从源分支（分支或标签，默认取默认分支）新建；不覆盖本地被忽略的文件，submodule 跟着切，返回带过去的没提交的文件                                              |
 | `implement`          | 自动触发，或 `/coding-flow:implement [场景类型] [内容] [工作分支] [要求] [最大自测轮次]` | 按场景类型（需求实现、联调、问题修复、CR 项处理）把内容改进项目并自测，自测不通过的修完再测，直到都通过或者到最大自测轮次；返回任务列表和做了、没做的记录，状态分完成、部分完成、中断                         |
 | `run-review`         | 自动触发，或 `/coding-flow:run-review [审查内容] [实现内容] [实现结果] [要求]`           | 按 CR 方案、实现要求和适用规范审查当前实现，必要时核实疑点；分别返回执行状态、审查结论、覆盖情况和带处理标记的意见，不修改被审查资产、不组织返修循环                                                          |
-| `run-test`           | 自动触发，或 `/coding-flow:run-test [测试内容] [要求]`                                   | 按传入边界执行已有用例，支持需求测试和修复后的回归；分别返回执行状态、测试结论、验收覆盖和缺陷记录，不补充测试方案、不修产品代码                                                                              |
-| `start-flow`         | 手动调用 `/coding-flow:start-flow`                                                       | 跟踪需求的流程进度，调度各节点，并处理执行结果和卡点                                                                                                                                                          |
+| `run-test`           | 自动触发，或 `/coding-flow:run-test [测试内容] [要求]`                                   | 提取验收标准、用例和测试方案，没有用例时按验收标准补设计；按业务链路逐条执行，支持修复后的回归；返回状态、用例结果、缺陷清单和验收覆盖，只测不修                                                              |
+| `start-flow`         | 按开发流程推进需求或继续流程时自动触发，或 `/coding-flow:start-flow`                     | 调用即让 tech-leader 主导会话；跟踪需求的流程进度，调度各节点，按 `references/` 下的同名文件处理各技能的返回，并处理卡点；流程结束后释放                                                                      |
 | `update-file`        | 处理 Markdown 文件时自动触发，或 `/coding-flow:update-file`                              | 按给定的改动内容修改已有文档，不补全、不修正参数本身                                                                                                                                                          |
 | `write-file`         | 自动触发，或 `/coding-flow:write-file`                                                   | 根据内容、模板和要求重新编排并生成文档（新建文档，或整份覆盖已有文件）                                                                                                                                        |
 
@@ -208,7 +220,7 @@ npm install                           # 安装 changesets，以及类型检查�
 
 插件尚未发布，所有分支（包括 main）的提交和推送均保持现有版本号。运行时改动不新增 changeset，不执行升版本命令，不生成发版 CHANGELOG 或版本 tag。`pre-push` 不进行发版检查；`pre-commit` 继续检查仓库和两端清单的一致性。
 
-本地开发通过 `npm run plugin:reload` 或开发 hook 刷新已安装缓存，无需升版本。
+本地开发时，Codex 通过 `npm run plugin:reload` 或开发 hook 刷新已安装缓存；Antigravity 用 `plugins.json` 的 entries 直读源码，无需刷新。两端都不需要升版本。
 
 磁盘缓存、桌面插件清单缓存与已有会话的配置快照分别更新。同版本、同安装路径更新后，运行中的桌面后端可能继续使用旧清单。在当前项目聊天中按 `⌘⇧P` 或 `⌘K` 打开命令菜单，执行「强制重新加载技能」可清除插件与技能清单缓存；这不是通过 `/`、`@` 或 `$` 调用的技能，普通 MCP 刷新也不能替代这一步。随后检查 Settings → Hooks 的信任状态。脚本或插件内容变化需要重新审核时，完成审核后再继续。
 

@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { refreshTimeoutMs, remainingTime, runWithRefreshLock } from './plugin-refresh-lock.mjs'
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const pluginId = 'coding-flow@coding-flow'
+export const pluginId = 'coding-flow@coding-flow'
 const runtimePaths = [
   '.claude-plugin',
   '.codex-plugin',

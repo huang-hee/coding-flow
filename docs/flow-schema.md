@@ -133,7 +133,7 @@ nodes:
 
 `ref` 就是等待：目标没 `done`，任务标 `waiting`；目标完成，结果送达，任务继续。`ref` 不影响任务是前台还是后台。要等谁，就引用谁的结果，比如 `commit` 的 `files` 列出全部要提交的产物，就自动等它们写完。
 
-**2. 条件不用自然语言**。检查类技能（`run-test`、`review`）和内部循环的技能（`implement`、`test-fix-loop`、`review-code-test-loop`）的返回统一带 `passed`。
+**2. 条件读取技能的结构化结果**。`run-test` 的 `success` 表示本次执行是否完成，`data.status` 表示整体测试状态。判断用例全部通过时读取 `data.status` 是否为 `passed`，判断提前中断时读取它是否为 `interrupted`。[测试结果约定](skills/run-test.md#状态成功与返回)
 
 ## 卡口
 
