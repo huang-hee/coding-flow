@@ -8,9 +8,9 @@ export interface ISkillResult<T> {
   success: boolean
   /** 执行结果数据 */
   data: T
-  /** 执行失败原因 */
+  /** 执行失败的原因或成功时需要说明的异常，没有就省略 */
   reason?: string
-  /** 模型信息：${Agent模型名}<${Effort值}><${技能名@插件名}>：尝试从执行这次技能的会话或运行时元数据获取实际模型名与 effort 档位；确认无法获取的段才可省略  */
+  /** 模型信息按 ${Agent模型名}<${Effort值}><${技能名@插件名}> 填写，各段取自本次会话或运行时元数据 */
   model?: string
   /** 额外需要补充的信息，没有就不返回 */
   extra?: unknown

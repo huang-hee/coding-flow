@@ -74,6 +74,6 @@ export interface IFlowBranchSwitchResult {
   to?: string
   /** 切换成功后新分支上没提交的文件，都是跟着带过来的，相对仓库根目录；没有则不返回 */
   uncommitted_files?: string[]
-  /** 切换前查到的目标分支在本地和远端 origin 的状态，切换成功且有 origin 时返回 */
+  /** 实际切换或新建成功且有 origin 时，返回操作前查到的目标状态 */
   remote_state?: IBranchStateInfo
 }

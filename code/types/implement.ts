@@ -22,7 +22,7 @@ export enum EImplementStatus {
   COMPLETED = 'completed',
   /** 部分完成：执行完了，有必须做的任务不是已完成，或者必须做的自测不是通过 */
   PARTIAL = 'partial',
-  /** 中断：参数缺失、分支检查不通过、读取内容异常、内容为空、没有要做的任务 */
+  /** 中断：场景类型不认识、内容为空、detached HEAD 未指定工作分支、分支检查不通过、读取内容异常、没有可执行的任务项 */
   INTERRUPTED = 'interrupted',
 }
 
@@ -44,7 +44,7 @@ export enum EImplementTaskType {
 
 /** 处置枚举：任务列表里每条非自测任务一个处置 */
 export enum EImplementTaskDisposition {
-  /** 已完成：执行完并且关联的自测任务里要做的都通过（结果为不做、跳过的不算要做）；没有关联自测的，基线验证通过就是已完成；按任务类型不改、记了依据的也算 */
+  /** 已完成：执行完并且关联的自测任务里要做的都通过（结果为不做、非本项目、跳过的不算要做）；没有关联要做的自测时，基线验证通过就是已完成；按任务类型不改、记了依据的也算 */
   DONE = 'done',
   /** 部分完成：执行完了，关联的自测里要做的有通过的也有没通过的 */
   PARTIAL = 'partial',
@@ -56,7 +56,7 @@ export enum EImplementTaskDisposition {
   OUT_OF_PROJECT = 'out-of-project',
   /** 跳过：可跳过评估后不做的，带原因 */
   SKIPPED = 'skipped',
-  /** 没做：前置没做成、卡点处理不了、复现不出来、CR 意见不符合、对接问题这些原因没做的，带原因 */
+  /** 没做：前置没做成、卡点处理不了、复现不出来、CR 意见误判（问题原本不存在）、对接问题这些原因没做的，带原因 */
   UNDONE = 'undone',
 }
 
@@ -108,46 +108,38 @@ export interface IImplementTaskItem {
   read_notes?: string
 }
 
-/** 返回的自测项：自测任务按返回表精简后的一条 */
+/** 返回的自测项：自测任务按返回表精简后的一条，按原编号逐项列出 */
 export interface IImplementResultSelfTestItem {
-  /** 自测任务编号，供任务的影响引用 */
+  /** 自测任务编号，按原编号逐项列出 */
   id: string
   /** 自测内容 */
   content: string
   /** 自测结果 */
   result: ESelfTestResult
-  /** 不通过的点：结果为不通过时带 */
-  failed_points?: string[]
-  /** 原因：结果为不通过、没做、跳过、不做时写明；没有时不返回 */
+  /** 原因：不通过的带不通过的点和原因，没做、跳过、不做的原因，没测的原因；没有时不返回 */
   reason?: string
 }
 
 /** 自测总结 */
 export interface ISelfTestSummary {
-  /** 自测了什么、结果怎样：自测任务列表按返回表精简后的列表 */
+  /** 自测列表：自测任务列表按返回表精简后的列表 */
   list: IImplementResultSelfTestItem[]
-  /** 改了什么：脚本、MOCK数据、SQL文件等自测过程对项目文件的改写；没有时不返回 */
+  /** 改动文件：脚本、MOCK数据、SQL文件等自测过程对项目文件的改写；没有时不返回 */
   changed?: string
-  /** 哪些没测到，带原因；没有时不返回 */
-  untested?: string
 }
 
-/** 返回的任务项：任务列表按返回表精简后的一条 */
+/** 返回的任务项：任务列表按返回表精简后的一条，按原编号逐项列出 */
 export interface IImplementResultTaskItem {
-  /** 任务编号 */
+  /** 任务编号，按原编号逐项列出 */
   id: string
   /** 任务内容 */
   content: string
   /** 处置 */
   disposition: EImplementTaskDisposition
-  /** 原因：处置为不做、非本项目、跳过、没做时写明，不改记了依据的写依据；没有时不返回 */
-  reason?: string
-  /** 去除可跳过标记的原因：被必须做的任务依赖，或者合并时有原任务必须做；没有去除时不返回 */
-  promote_reason?: string
-  /** 调整原因：补充、拆分、合并、去掉不归本项目的部分，写明怎么调整的、为什么；没有调整过的任务不返回 */
-  adjust_reason?: string
-  /** 影响：处置不是已完成时，影响到这条任务的、结果不是通过的自测任务编号；没有时不返回 */
+  /** 影响：处置不是已完成时，额外记录影响到这条任务的自测任务编号；没有时不返回 */
   affected_by?: string[]
+  /** 原因：不做、非本项目、跳过、没做的原因，不改的依据，调整的原因，去掉可跳过标记的原因；没有时不返回 */
+  reason?: string
 }
 
 /** 执行中维护的记录 */
@@ -198,8 +190,8 @@ export interface IImplementResult {
   changed_files?: string[]
   /** 原有问题：基线里原本就有、不在任务列表里的问题，以及执行中发现的任务以外的问题，不修，也不算在这次改动上，供调用者参考；没有时不返回 */
   existing_issues?: string[]
-  /** 任务列表：每条任务的编号、内容、处置、原因、调整原因、提升原因，处置不是已完成的带影响，见 IImplementResultTaskItem；中断时不返回 */
+  /** 任务列表：按原编号逐项列出，每条携带编号、内容、处置（不是已完成的额外记录影响到的自测任务编号）和合并后的原因，见 IImplementResultTaskItem；中断或无内容时不返回 */
   task_list?: IImplementResultTaskItem[]
-  /** 自测总结：每条自测任务的编号、内容、结果、不通过的点、原因，以及改了什么、哪些没测到；没执行到自测就中断的不返回 */
+  /** 自测总结：自测列表按原编号逐项列出（每条携带编号、内容、结果、原因）以及自测过程的改动文件，见 ISelfTestSummary；没执行到自测就中断或无内容时不返回 */
   self_test_summary?: ISelfTestSummary
 }

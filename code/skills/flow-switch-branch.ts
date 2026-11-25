@@ -47,7 +47,7 @@ declare function setUpstream(branch: string): { success: boolean; errors?: strin
 
 /**
  * 取标签在本地和远端 origin 的状态，源分支找不到同名分支时用：
- *  - 本地：git rev-parse --verify --quiet refs/tags/<标签>
+ *  - 本地：git show-ref --verify --quiet "refs/tags/<标签>"，退出码为 0 表示标签存在
  *  - 远端：没有 origin（git remote get-url origin 报错）时不查；有 origin 就 git ls-remote --tags origin refs/tags/<标签>，连不上时 unreachable 为 true
  *  - 本地没有、远端有时 git fetch origin refs/tags/<标签>:refs/tags/<标签>，把标签拉到本地
  * @param tag 标签名
@@ -102,24 +102,18 @@ function describeUnsynced(branch: string, state: IBranchStateInfo): string | und
  *          - unsynced: 源分支本地和远端不同步的说明
  */
 function resolveStartPoint(from?: string): { start_point?: string; error?: string; unsynced?: string } {
-  // 传了源分支：先按分支找
-  if (from) {
-    const state = getBranchState(from)
-    if (state.local) return { start_point: `refs/heads/${from}`, unsynced: describeUnsynced(from, state) }
-    if (state.remote) return { start_point: `refs/remotes/origin/${from}` }
-    // 分支都没有，再按标签找
+  const source_branch = from || getDefaultBranch()
+  for (const name of source_branch ? [source_branch] : FALLBACK_DEFAULT_BRANCHES) {
+    const state = getBranchState(name)
+    if (state.local) return { start_point: `refs/heads/${name}`, unsynced: describeUnsynced(name, state) }
+    if (state.remote) return { start_point: `refs/remotes/origin/${name}` }
+    // 只有显式给定的来源才回退到同名标签
+    if (!from) continue
     const tag_state = getTagState(from)
     if (tag_state.local) return { start_point: `refs/tags/${from}` }
     if (tag_state.remote) return { error: `无法获取来源分支信息：远端有${from}标签，拉取到本地失败` }
     const unreachable = state.unreachable || tag_state.unreachable
     return { error: unreachable ? `无法获取来源分支信息：本地没有${from}分支或标签，远端没连上` : `无法获取来源分支信息：本地和远端都没有${from}分支或标签` }
-  }
-  // 没传：取远端默认分支，取不到按顺序看 main、master
-  const default_branch = getDefaultBranch()
-  for (const name of default_branch ? [default_branch] : FALLBACK_DEFAULT_BRANCHES) {
-    const state = getBranchState(name)
-    if (state.local) return { start_point: `refs/heads/${name}`, unsynced: describeUnsynced(name, state) }
-    if (state.remote) return { start_point: `refs/remotes/origin/${name}` }
   }
   // 都找不到：空仓库没有能当起点的提交，在当前位置新建
   if (isUnbornBranch()) return {}
@@ -131,36 +125,18 @@ function resolveStartPoint(from?: string): { start_point?: string; error?: strin
  * - 规则约定，对整个执行过程持续生效：读 rules 得到规则（路径就读文件，读取异常记进异常信息，不阻断），和上下文里已加载的全局、项目、路径规则中与这次切分支相关的部分合并，冲突时按 rules>路径规则>项目规则>全局规则取优先级高的；下面每一步都是默认做法，规则与默认一致照常执行，不一致以规则为准并记进异常信息，无法判断的按默认执行并记进异常信息
  * - 先判断是否是git 仓库，不是则报错直接返回
  * - 判断切换的分支是否传入，不传入则报错返回
- * - 判断当前分支是否就是切换分支，是则返回数据：已切换，reason标记：无需切换
- * - 判断本地目标分支并切换
- *   - 有：直接切，再查询远端信息（不阻塞后续执行）
- *     - 远端信息查到了，本地是否有跟随的，没有则远端匹配同名分支作为跟随分支
- *       - 根据跟随分支状态记录对应远端信息
- *     - 远端信息没有（连不上/没远端），记录远端信息
- *   - 没有：查询远端是否有对应分支（不阻塞后续执行）
- *     - 远端有则把远端分支拉取到本地并切换。（前提是远端有并且连的上）
- *     - 远端信息没有（连不上或者没有）则先确定源分支，再根据源分支新建并切换本地分支，源分支分为以下2个情况：
- *       - 传入
- *         - 本地分支有则以本地为源分支
- *         - 本地没有，看远端是否有，有的话以远端作为源分支
- *         - 本地和远端都没有这个分支，再找同名的标签：本地有用本地的，本地没有、远端有就拉取到本地再用
- *         - 分支和标签都没有（连不上/远端没有），返回错误：无法获取来源分支信息
- *       - 没传入，获取默认分支作为源分支，取不到默认分支则看是否有 main｜master
- *         - 本地有，以本地默认分支作为源分支
- *         - 本地没有，远端有，以远端默认分支作为源分支
- *         - 远端和本地都没有：当前分支一个提交都没有（新建的空仓库）时，直接在当前位置新建并切换；否则返回错误：未提供来源分支也无法获取默认分支信息
- *       - 以本地分支为源分支时，远端也有同名分支且两边状态不同步（落后、超前、分叉），在reason里写清楚不同步的情况，不阻塞后续执行；远端连不上时比较不了，跳过
- *   - 切换时如果有未提交的文件（暂存的和工作区的），一并记录下返回
- *   - 切换操作执行成功则状态更新，其他信息一并返回
- *   - 过程中任何执行过程中异常，记录下来和结果一起返回
- *   - 返回只按字段给，不另写执行过程的叙述，补充（extra）最多一两句、没有就不给
+ * - 当前分支就是目标时，记已切换和无需切换的原因，直接返回。分支不同时才查目标的本地和远端状态
+ * - 目标已有时切换到该分支，仅在本地与远端都有且缺少跟随时补设 upstream
+ * - 本地无目标且远端无目标或不可达时，按 resolveStartPoint 确定起点并新建
+ * - 实际切换或新建成功后才列带过去的文件。失败时结果数据只保留状态与已知目标
+ * - 只按字段给，不另写执行过程。补充最多一两句，没有就省略
  * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param to 切换的新分支。必传，不传报错
  * @param from 切换的源分支，可以写分支或标签，同名时按分支；只在本地和远端都没有目标分支、需要新建时用到；默认当前仓库默认分支，没有默认分支，则判断是否是main｜master
  * @param rules 对这次切分支的要求，文件路径或内容，可以给多个；没有传入则只有上下文里已加载的规则参与
  * @returns 返回是否执行成功；结果数据里有切换状态、新建用的起点、目标分支、带过去的没提交的文件、切换前目标分支在本地和远端的状态
  */
-export default async function flowSwitchBranch(to: string, from?: string, rules?: string | string[]): Promise<ISkillResult<IFlowBranchSwitchResult>> {
+export default async function flowSwitchBranch(to: string, from?: string, rules?: string | string[]): Promise<ISkillResult<IFlowBranchSwitchResult> & { model: string }> {
   const res: IFlowBranchSwitchResult = { status: EFlowBranchSwitchStatus.NOT_SWITCHED }
   // 所有不阻塞的异常信息
   const all_errors: string[] = []
@@ -175,17 +151,16 @@ export default async function flowSwitchBranch(to: string, from?: string, rules?
   // 2、没给目标分支
   if (!to) return generateSkillResult(res, false, ['请提供要切换到哪个分支', ...all_errors].join('\n'))
   res.to = to
-  // 3、当前分支就在切换分支上，就不处理了
-  const current_branch = getCurrentBranch()
-  if (current_branch === to) {
+  // 3、已在目标分支时直接返回
+  if (getCurrentBranch() === to) {
     res.status = EFlowBranchSwitchStatus.SWITCHED
     return generateSkillResult(res, true, ['当前处于目标分支上，无需切换', ...all_errors].join('\n'))
   }
-  // 4、查目标分支在本地和远端的状态：远端有时已经 fetch 过；远端连不上不阻塞
+  // 4、查目标分支在切换前的状态
   const remote_url = getRemoteUrl()
   const state = getBranchState(to)
   if (!remote_url) all_errors.push('没有远端 origin，只按本地处理')
-  else if (state.unreachable) all_errors.push('远端没连上，无法获取远端分支状态')
+  else if (state.unreachable) all_errors.push('远端连不上，只按本地处理')
 
   if (state.local || state.remote) {
     // 5、目标分支已经有了，用不到源分支：本地有就切过去，本地没有就从 origin/<分支> 建本地分支并跟随它；不覆盖本地被忽略的文件，submodule 跟着切

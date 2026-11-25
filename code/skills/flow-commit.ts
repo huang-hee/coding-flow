@@ -60,12 +60,13 @@ declare function judgeCommitType(changes: IFileChangeItem[]): EImplementType | u
 declare function summarizeCommit(changes: IFileChangeItem[]): ICommitSummaryInfo
 
 /**
- * 模型判断：从给定的提交信息里整理出类型、简述和正文，不看分支名和改动内容
+ * 模型判断：从给定的提交信息里整理出类型、简述和正文，只有类型判不出时才看目标分支名，不读改动
  *  - 简述不超过 64 个字符，不含类型前缀；放不下的内容进正文
  * @param message 提交信息内容
+ * @param branch 目标分支名
  * @returns 类型，以及提交信息的简述和正文
  */
-declare function parseCommitMessage(message: string): { type: EImplementType } & ICommitSummaryInfo
+declare function parseCommitMessage(message: string, branch: string): { type: EImplementType } & ICommitSummaryInfo
 
 /**
  * 取提交人：git config user.name、git config user.email
@@ -174,13 +175,13 @@ function toWebUrl(remote: string): string | undefined {
  *  - 目标分支用远端默认分支；Gitee、Gitea 取不到时不给链接，GitHub、GitLab 由网页选择默认目标
  *  - 源、目标分支都按 URL 片段编码（encodeURIComponent），/ # + & % 都编：feat/order-export → feat%2Forder-export，fix#12 → fix%2312
  *  - 推送的是远端默认分支时不给；自定义域名、非默认网页端口、本地路径和 file 远端不给
- * @param branch 分支
+ * @param branch 本次推送的分支
+ * @param remote 仓库检查时取得的 origin 地址
  * @returns 合并请求链接；没有远端、无法生成或推送的是远端默认分支时返回 undefined
  */
-function getPullRequestLink(branch: string): string | undefined {
+function getPullRequestLink(branch: string, remote: string | undefined): string | undefined {
   const default_branch = getDefaultBranch()
   if (branch === default_branch) return undefined
-  const remote = getRemoteUrl()
   const web = remote && toWebUrl(remote)
   if (!web) return undefined
   const url = new URL(web)
@@ -224,7 +225,7 @@ function getPullRequestLink(branch: string): string | undefined {
  *    - 没给提交信息时，类型只会有一个，是EImplementType枚举中的一员，如果能根据分支名拿到则用分支上的类型，不能则根据改动内容推导，推导多个类型则以feat为准
  *    - 提交信息首行：`<类型>: <简述>`，简介不超过 64 个字符，64字符限制不包括`<类型>`文本
  *    - 正文可选，为本次改动做了什么
- *    - 给了提交信息（文件路径或内容）就从它整理出类型、简述和正文，不看分支名和改动；读不到按没给处理
+ *    - 给了提交信息（文件路径或内容）就从它整理出类型、简述和正文，只有类型判不出时才看目标分支名，不读改动；读不到按没给处理
  *  - 暂存要提交的未跟踪新文件，一次性暂存，不逐条add；已跟踪文件的修改、删除，带路径提交时直接按工作区提交，不用先暂存
  *  - 提交并返回结果，询问是否推送和提供PR链接
  *      - 没有 origin、远端连不上时不询问，按不推送处理
@@ -237,24 +238,32 @@ function getPullRequestLink(branch: string): string | undefined {
  * @param branch 需要提交的分支 没有传入则以当前分支作为提交的分支
  * @param message 提交信息，文件路径或内容；没有传入则按改动内容汇总
  * @param rules 对这次提交的要求，文件路径或内容，可以给多个；没有传入则只有上下文里已加载的规则参与
- * @returns 返回是否执行成功；结果数据里有完整的提交信息、状态、提交ID、异常信息、PR链接、以及过程中的异常信息
+ * @returns 成功、结果数据和模型信息。未提交时结果数据只有状态；本地提交成功后保留提交信息与提交号，推送成功后可附链接。异常汇总在外层原因中
  */
 export default async function flowCommit(
   files?: string[],
   branch?: string,
   message?: string,
   rules?: string | string[],
-): Promise<ISkillResult<IFlowCommitResult>> {
+): Promise<ISkillResult<IFlowCommitResult> & { model: string }> {
   const res: IFlowCommitResult = { status: EFlowCommitStatus.NOT_COMMITTED }
   // 所有异常信息
   const all_errors: string[] = []
+  function fail(...errors: string[]) {
+    return generateSkillResult(res, false, [...errors, ...all_errors].join('\n'))
+  }
   // 规则约定：定出规则列表并让它对后面的整个过程持续生效，读取异常不阻断
   const { rule_list, errors: rule_errors } = parseRuleList(rules)
   if (rule_errors.length) all_errors.push(...rule_errors)
   applyRuleList(rule_list, all_errors)
+  const { content: given_message, errors: message_errors } = resolveFileContent(message)
+  all_errors.push(...message_errors)
 
   // 1、不在 git 仓库里没有可提交的地方
-  if (!isGitRepo()) return generateSkillResult(res, false, '当前仓库不是git仓库，无法提交')
+  if (!isGitRepo()) return fail('当前仓库不是git仓库，无法提交')
+  const current = getCurrentBranch()
+  const remote = getRemoteUrl()
+  if (!remote) all_errors.push('没有远端 origin')
 
   // 2、获取全部改动：已跟踪文件的净改动，加上未跟踪的新文件
   const untracked = listUntracked()
@@ -273,30 +282,29 @@ export default async function flowCommit(
   // 范围里匹配不到任何改动的路径
   const unmatched = scope.filter((item) => !listChanged([item]).length && !listUntracked([item]).length)
   if (unmatched.length) all_errors.push(`以下文件没有改动，已跳过：${unmatched.join('、')}`)
-  if (!list.length) return generateSkillResult(res, false, ['没有要提交的改动', ...all_errors].join('\n'))
+  if (!list.length) return fail('没有要提交的改动')
 
   // 4、确认分支：没给目标分支就提交到当前分支
-  const current = getCurrentBranch()
-  if (!current) return generateSkillResult(res, false, '当前分支不存在（处于 detached HEAD），请先创建分支')
+  if (!current) return fail('当前分支不存在（处于 detached HEAD），请先创建分支')
   const target = branch || current
 
   // 5、判断目标分支在本地和远端的状态，切不切分支都要判断
-  const state = getBranchState(target)
+  const state = getBranchState(target, Boolean(remote))
   // 当前分支尚无提交：分支引用要第一次提交才建出来，本地查不到不算分支不存在
   const unborn = target === current && isUnbornBranch()
   // 远端已有这个分支，照常提交会和远端各起一段历史，推送被拒
-  if (unborn && state.remote) return generateSkillResult(res, false, `本地${target}分支尚无提交，远端已有这个分支，请先手动同步远端`)
+  if (unborn && state.remote) return fail(`本地${target}分支尚无提交，远端已有这个分支，请先手动同步远端`)
   if (!unborn && !state.local && !state.remote) {
     // 本地和远端都没有，不自动新建
     const reason = state.unreachable ? `本地没有${target}分支，远端没连上，确认不了远端有没有` : `${target}分支不存在，请先创建分支`
-    return generateSkillResult(res, false, reason)
+    return fail(reason)
   }
   if (state.behind) {
     // 已经分叉，合并可能冲突，冲突要看内容来解决，不自动处理
     if (state.ahead)
-      return generateSkillResult(res, false, `本地${target}分支落后远端 ${state.behind} 个提交，同时领先 ${state.ahead} 个，已经分叉，请先手动合并远端`)
+      return fail(`本地${target}分支落后远端 ${state.behind} 个提交，同时领先 ${state.ahead} 个，已经分叉，请先手动合并远端`)
     // 只落后，照常提交的话推送会被远端拒绝
-    return generateSkillResult(res, false, `本地${target}分支落后远端 ${state.behind} 个提交，请先手动同步远端`)
+    return fail(`本地${target}分支落后远端 ${state.behind} 个提交，请先手动同步远端`)
   }
   // 远端没连上不阻塞，提交是本地操作
   if (state.unreachable) all_errors.push('远端没连上，无法获取远端分支状态')
@@ -304,21 +312,19 @@ export default async function flowCommit(
   // 6、目标分支不是当前分支时切过去
   if (target !== current) {
     // 没给范围不切分支，全部改动都会被带过去
-    if (!has_scope) return generateSkillResult(res, false, `当前分支与要操作的分支不一致，请先手动提交当前分支相关的改动后切换到${target}分支`)
+    if (!has_scope) return fail(`当前分支与要操作的分支不一致，请先手动提交当前分支相关的改动后切换到${target}分支`)
     // 范围之外还有改动不切分支，切过去会一起带走
     if (all_changed.some((file) => !list.includes(file)))
-      return generateSkillResult(res, false, `当前分支存在其他待提交文件，请先提交当前分支相关的改动后切换到${target}分支`)
+      return fail(`当前分支存在其他待提交文件，请先提交当前分支相关的改动后切换到${target}分支`)
     // 切换出任何异常都直接返回
     const { success: switched, errors: switch_errors = [] } = switchBranch(target)
-    if (!switched) return generateSkillResult(res, false, [`切换到${target}分支失败`, ...switch_errors].join('\n'))
+    if (!switched) return fail(`切换到${target}分支失败`, ...switch_errors)
   }
 
   // 7、汇总提交信息：给了提交信息就从它整理类型、简述和正文，读不到按没给处理；没给时类型按分支名第一段、其次按改动内容判，都判不出用 feat，简述和正文按改动汇总
-  const { content: given_message, errors: message_errors } = resolveFileContent(message)
-  if (message_errors.length) all_errors.push(...message_errors)
   let commit_message: string
   if (given_message) {
-    const { type, ...summary } = parseCommitMessage(given_message)
+    const { type, ...summary } = parseCommitMessage(given_message, target)
     commit_message = buildMessage(type, summary)
   } else {
     const changes = readChanges(list)
@@ -330,23 +336,23 @@ export default async function flowCommit(
   const new_files = list.filter((file) => untracked.includes(file))
   if (new_files.length) {
     const { success: staged, errors: stage_errors = [] } = stageFiles(new_files)
-    if (!staged) return generateSkillResult(res, false, ['暂存失败', ...stage_errors, ...all_errors].join('\n'))
+    if (!staged) return fail('暂存失败', ...stage_errors)
   }
 
   // 9、只提交清单里的文件，失败时不扩大范围、不重试、不回退
   const { commit_id, errors: commit_errors = [] } = commit(commit_message, list)
-  if (!commit_id) return generateSkillResult(res, false, ['提交失败', ...commit_errors, ...all_errors].join('\n'))
+  if (!commit_id) return fail('提交失败', ...commit_errors)
   // 组装结果数据
   res.status = EFlowCommitStatus.COMMITTED
   res.message = commit_message
   res.commit_id = commit_id
 
   // 10、问用户要不要推送：没有 origin、远端连不上时不问；推送成功带上合并请求链接，推送失败不影响已经完成的提交
-  if (getRemoteUrl() && !state.unreachable && askPush(commit_message, commit_id)) {
+  if (remote && !state.unreachable && askPush(commit_message, commit_id)) {
     const { success: pushed, errors: push_errors = [] } = push(target)
     if (pushed) {
       res.status = EFlowCommitStatus.PUSHED
-      const pr_link = getPullRequestLink(target)
+      const pr_link = getPullRequestLink(target, remote)
       if (pr_link) res.pr_link = pr_link
     } else all_errors.push('推送失败', ...push_errors)
   }

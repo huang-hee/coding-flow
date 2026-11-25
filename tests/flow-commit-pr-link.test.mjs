@@ -15,10 +15,10 @@ const { outputText } = ts.transpileModule(functions.map((node) => node.getText(a
 })
 
 function link(remote, branch, default_branch) {
-  return runInNewContext(`${outputText}\ngetPullRequestLink(branch)`, {
+  return runInNewContext(`${outputText}\ngetPullRequestLink(branch, remote)`, {
     URL,
     branch,
-    getRemoteUrl: () => remote,
+    remote,
     getDefaultBranch: () => default_branch,
   })
 }

@@ -69,7 +69,7 @@ AskUserQuestion 在所有子代理里都被移除，即使写进 `tools` 也不�
 
 ## 7. 模板、hook、恢复、目录
 
-**模板引用**。`${CLAUDE_PLUGIN_ROOT}` 在插件技能正文里会被替换成安装目录，这是官方写法；它不是环境变量，Bash 进程里读不到。方案约束技能正文不用宿主变量，那就放插件根 `templates/`，技能正文写 `../../templates/<名>.md`；Claude Code 和 Codex 都把 SKILL.md 里的相对路径按它所在目录解析，穿出技能目录这一层文档没有单独写明，属于模型按路径读文件的常规行为。技能被调用时 Claude 看到的「Base directory for this skill」是观察到的行为，文档没写。
+**模板引用**。默认流程和五份文档模板随 `start-flow` 技能分发。Claude Code 调用技能时会提供技能基准目录，从这个目录可定位 `./templates/flow.yaml` 和 `./templates/<名>.md`，无需宿主变量。
 
 **数据边界 hook**。PreToolUse 返回 `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": {...}}}` 即可改写入参后放行，`updatedInput` 替换整个入参对象，没改的字段也要带上。用户配置的 deny 和 ask 规则仍然生效。插件的 `hooks/hooks.json` 对子代理的工具调用同样生效，输入里带 `agent_id` 和 `agent_type`。插件 agent 自己不能带 hooks，所以这道门只能挂在插件级。
 
@@ -115,7 +115,7 @@ workflow 脚本是纯 JavaScript，能做的是 `agent()`、`parallel()`、`pipe
 
 1. **前台任务**：交付总结改由 tech-leader 自己写之后，默认流程的前台任务全部是 tech-leader 自己做的，不存在「派出后等」的前台任务；「派出后等完工通知」只发生在两个循环技能内部。
 2. **加锁脚本保留**：执行者改 `status` 统一调 `scripts/flow-status.sh`，降低跨进程竞态，并把改动约束在一行。
-3. **模板放插件根 `templates/`**：技能正文用 `../../templates/<名>.md` 引用，不用 `${CLAUDE_PLUGIN_ROOT}`。
+3. **模板随 `start-flow` 分发**。仓库路径为 `skills/start-flow/templates/`，相对路径以 `start-flow/SKILL.md` 所在目录为基准。
 
 另加两条实现约束：入口技能先确认 AskUserQuestion 可用，不可用就停在卡口；tech-leader 的 `tools` 白名单写 `Agent(coding-flow:<agent名>)` 全名。
 

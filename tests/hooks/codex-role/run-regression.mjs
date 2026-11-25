@@ -85,7 +85,6 @@ function snapshot() {
     'agents',
     'scripts',
     'adapters',
-    'templates',
     'hooks',
     'mcp',
     'settings.json',

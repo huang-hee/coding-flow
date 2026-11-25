@@ -28,7 +28,6 @@ const runtimePaths = [
   '.codex-plugin',
   'agents',
   'skills',
-  'templates',
   'scripts',
   'hooks',
   'mcp',
@@ -76,7 +75,9 @@ const refreshContext = () => {
   const { version } = JSON.parse(readFileSync(join(repo, '.codex-plugin/plugin.json'), 'utf8'))
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Codex 插件版本必须是 x.y.z')
   const installedRoot = join(pluginCache, version)
-  const changed = () => !existsSync(installedRoot) || fingerprint(repo) !== fingerprint(installedRoot)
+  // 模板迁入 start-flow 后，旧目录可能是安装缓存与源码之间唯一的差别。
+  const hasOldTemplates = () => existsSync(join(installedRoot, 'templates')) && !existsSync(join(repo, 'templates'))
+  const changed = () => !existsSync(installedRoot) || hasOldTemplates() || fingerprint(repo) !== fingerprint(installedRoot)
   return { marketCache, changed }
 }
 

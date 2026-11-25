@@ -1,6 +1,6 @@
 /** 写入文件技能，把写入内容按参考模板写成文档 */
 import { existsSync, mkdirSync, statSync } from 'node:fs'
-import { dirname, extname, join } from 'node:path'
+import { dirname, extname, format, isAbsolute, join, resolve, sep } from 'node:path'
 import { ISkillResult } from '../types/skill'
 import { EWriteFileStatus, EWritePathType, IParsedTemplateData, IWriteFileResult, TTemplateStructure } from '../types/operate-file'
 import { applyRuleList, generateSkillResult, isInterrupted, parseRuleList, resolveFileContent, writeFileContent, isLegalFilePath, canWrite } from './common'
@@ -18,8 +18,8 @@ function isFileOutput(output: string): boolean {
 /**
  * 模型解析：生成内容骨架
  *  - 写入内容自带骨架（章节标题、段落等）就取它的结构
- *  - 否则按内容推导类型（需求文档、设计文档、技术方案、说明文档、总结报告、会议纪要、计划书、流程等），再按该类型的常见结构推导骨架
- *  - 推导时先看项目里同类型文件怎么写，没有可参考可以查网络去生成一份合适的模板
+ *  - 否则按内容推导类型（需求文档、设计文档、技术方案、说明文档、总结报告、会议纪要、计划书、流程等）
+ *  - 先看项目里同类型文件怎么写，没有可参考的，按该类型的常见结构推导；常见结构也拿不准时，再通过网络查找
  * @param content 写入内容
  * @returns 内容骨架；类型也推不出来时返回 undefined
  */
@@ -140,6 +140,12 @@ function writeDocument(write_path: string, text: string): EWritePathType {
   return existed ? EWritePathType.OVERWRITE : EWritePathType.CREATE
 }
 
+/** 返回写入位置的完整路径。POSIX 上保留原路径中的 ..，它前面可能是符号链接。 */
+function fullWritePath(file: string): string {
+  if (sep === '\\') return resolve(file)
+  return isAbsolute(file) ? file : format({ dir: resolve(), root: sep, base: file })
+}
+
 /**
  * 写入文件函数：Agent把内容按参考模板和要求写成规范的文档
  * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
@@ -147,14 +153,14 @@ function writeDocument(write_path: string, text: string): EWritePathType {
  * @param output 写入文件地址：目录或文件路径，没给或者不合法时按项目结构由模型生成一个地址
  * @param template 参考模板：模板内容或文件路径，没给时按无参考模板的场景走
  * @param rules 对写入内容的要求；可以是文件路径或者内容列表；没有传入则只有上下文里已加载的规则和模板结构里的要求参与
- * @returns 返回是否执行成功；结果数据里有写入状态、写入路径和性质、最终骨架和章节占比
+ * @returns 成功、结果数据和模型信息。未写入或被中断时，结果数据只含状态；写入成功时附写入路径、性质、最终骨架，有模板结构时附章节占比。异常记在外层原因中
  */
 export default async function writeFile(
   content: string | string[],
   output?: string,
   template?: string,
   rules?: string | string[],
-): Promise<ISkillResult<IWriteFileResult>> {
+): Promise<ISkillResult<IWriteFileResult> & { model: string }> {
   // 所有异常信息
   const all_errors: string[] = []
   // 规则约定：定出规则列表并让它对后面的整个过程持续生效，读取异常不阻断；写入内容是要写进文件的正文，不从中提取要求
@@ -164,18 +170,21 @@ export default async function writeFile(
 
   // 1、验证写入内容读取，传入的是路径的话，读取的过程发生异常，比如没有读权限，则返回异常数据
   const { content: write_content, errors: content_errors } = resolveFileContent(content)
+  const { content: template_content, errors: template_errors } = resolveFileContent(template)
+  all_errors.push(...template_errors)
   if (content_errors.length > 0) return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, [...content_errors, ...all_errors].join('\n'))
-  if (!write_content) return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, ['没有写入内容，无法执行写入', ...all_errors].join('\n'))
+  if (!write_content) return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, ['没有写入内容', ...all_errors].join('\n'))
 
   // 2、验证写入文件地址是否合法且可写入，有效路径+无写入权限则返回异常
   let final_output: string | undefined
   if (output && isLegalFilePath(output)) final_output = output
+  else all_errors.push('没提供产物落点或落点不是合法路径')
   // 是有效路径，但是没有写入权限
   if (final_output && !canWrite(final_output))
-    return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, ['写入文件不可写，无法执行写入', ...all_errors].join('\n'))
+    return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, ['产物落点不可写', ...all_errors].join('\n'))
   // 3、生成模板骨架：
-  //   a、读取模板内容，存在时生成模板骨架和模板结构，模板结构里的要求并入规则列表。
-  //   b、读取内容骨架。
+  //   a、有模板内容时解析模板骨架和模板结构，模板结构里的要求并入规则列表。
+  //   b、从写入内容解析内容骨架。
   //   c、存在模板骨架和内容骨架时，合并2份骨架为最终骨架：
   //    - 以模板信息的标题说明与语义为准，合并两份骨架；合并标准为骨架层级以模板为准，内容骨架向模板骨架合并；
   //    - 如果内容骨架无法全部合并入模板骨架时，则扩展模板骨架，增加新的骨架分区来兼容
@@ -185,9 +194,6 @@ export default async function writeFile(
   let template_skeleton: string | undefined
   // 模板章节结构
   let template_structure: TTemplateStructure | undefined
-  // 读取模板内容
-  let { content: template_content, errors: template_errors } = resolveFileContent(template)
-  if (template_errors.length > 0) all_errors.push(...template_errors)
   // 解析模板骨架
   if (template_content) {
     const { data, errors: skeleton_errors } = parseTemplateSkeleton(template_content)
@@ -209,8 +215,9 @@ export default async function writeFile(
     template_skeleton = mergedData.skeleton
     template_structure = mergedData.structure
   } else if (content_skeleton) {
-    // 没有，则以内容骨架为主
+    // 只有内容骨架时，已解析的规则仍保留，模板结构不参与编排和章节统计
     template_skeleton = content_skeleton
+    template_structure = undefined
   }
   // 最后发现没有合适的骨架，只能返回异常
   if (!template_skeleton) return generateSkillResult({ status: EWriteFileStatus.NOT_WRITTEN }, false, ['无法解析或找到匹配模板', ...all_errors].join('\n'))
@@ -222,10 +229,7 @@ export default async function writeFile(
   let write_path_type: EWritePathType | undefined
   if (!final_output || !isFileOutput(final_output)) {
     // 没给产物落点时按项目目录结构定出目录
-    if (!final_output) {
-      write_path_type = EWritePathType.DERIVED_PATH
-      all_errors.unshift('产物路径没给或不是合法路径，需要推导')
-    }
+    if (!final_output) write_path_type = EWritePathType.DERIVED_PATH
     // 目录或生成目录
     const dir = final_output ?? generateOutputDir(text)
     // 生成文件名
@@ -245,11 +249,11 @@ export default async function writeFile(
   }
 
   // 组装结果数据
-  const res: IWriteFileResult = { status: EWriteFileStatus.WRITTEN, path: final_output, write_path_type }
+  const res: IWriteFileResult = { status: EWriteFileStatus.WRITTEN, path: fullWritePath(final_output), write_path_type }
   // 7. 判断章节占比，低于50%时表示模板准确度不够，写入异常信息
-  if (template_structure) {
+  if (template_structure?.size) {
     const total_leaf_count = countLeaves(template_structure)
-    if (total_leaf_count > 0 && filled_leaves / total_leaf_count < 0.5) {
+    if (filled_leaves / total_leaf_count < 0.5) {
       all_errors.unshift('内容模板不符合要求，模板章节分区数远超内容分配')
     }
     res.structure_rate = `${filled_leaves}/${total_leaf_count}`

@@ -26,8 +26,13 @@ import {
 } from './common'
 import flowSwitchBranch from './flow-switch-branch'
 
-/** 技能默认规则：优先级在「要求」之下、「内容」里的要求和路径、项目、全局规则之上，只有「要求」能覆盖它 */
+/** 技能默认规则：优先级在「要求」和「内容」里带的要求之下、路径、项目、全局规则之上，只有「要求」和「内容」里带的要求能覆盖它 */
 const DEFAULT_RULE_LIST: IRuleItem[] = [
+  {
+    source: ERuleSource.SKILL,
+    content:
+      '「内容」或者「要求」参数没给 → 从就近上下文和历史对话中提取最近待落地的实现内容和要求（多轮讨论或调整以最新结论为准）作为「内容」和「要求」的对应参数值 → 再进入【准备】阶段读取和验证',
+  },
   {
     source: ERuleSource.SKILL,
     content:
@@ -55,8 +60,8 @@ const DEFAULT_RULE_LIST: IRuleItem[] = [
 
 /**
  * 模型行为：把技能默认规则并入规则列表
- *  - 优先级链：「要求」参数 > 技能默认规则 > 「内容」里带的要求 > 路径规则 > 项目规则 > 全局规则；冲突时取优先级高的，其余不冲突的照常生效
- *  - 只有「要求」参数能覆盖技能默认规则；「内容」里带的要求和路径、项目、全局规则和它冲突时按技能默认规则
+ *  - 优先级链：「要求」参数 > 「内容」里带的要求 > 技能默认规则 > 路径规则 > 项目规则 > 全局规则；冲突时取优先级高的，其余不冲突的照常生效
+ *  - 只有「要求」参数和「内容」里带的要求能覆盖技能默认规则；路径、项目、全局规则和它冲突时按技能默认规则
  *  - 技能默认规则不记进 matched_rules 和 errors，它是对默认做法的管束
  *  - 原地并入，之后 applyRuleList 让并入后的列表对整个执行过程持续生效
  * @param rule_list 规则列表，parseRuleList 的结果
@@ -92,7 +97,7 @@ declare function pickFilePaths(values?: string | string[]): string[]
  * - 切分支时传入分支操作相关的规则，并要求 flow-switch-branch 把内容文件和要求文件里有变化或新增的列出来返回，它们落在返回结果的补充（extra）里
  * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param type 场景类型：需求实现、联调、问题修复、CR 项处理
- * @param work_branch 工作分支：如果当前分支不是工作分支，按场景不同处理，必传
+ * @param work_branch 工作分支：git 仓库没给时默认取当前分支（游离 HEAD 中断）；如果当前分支不是工作分支，按场景不同处理
  * @param content 实现内容参数，用来提取内容文件路径
  * @param rules 要求参数，用来提取要求文件路径
  * @param rule_list 已生效的规则列表，切分支时把其中分支操作相关的传给 flow-switch-branch
@@ -151,7 +156,6 @@ async function checkAndSwitchBranch(
   const errors: string[] = []
   if (reason) errors.push(reason)
   if (!success && !reason) errors.push('切到工作分支失败，按环境问题中断')
-  if (data?.uncommitted_files?.length) errors.push('切到工作分支时工作区里存在尚未提交的文件')
   // 有变化的文件从补充里取；切换失败时没有
   const changed = (success ? (extra as { changed_contents?: string[]; changed_rules?: string[] } | undefined) : undefined) || {}
   return {
@@ -238,7 +242,7 @@ declare function parseProjectDataByTasks(task_items: IImplementTaskItem[]): { pr
  *    - 依赖的是处置为非本项目的 → 不补任务，本项目这一侧能按内容里的约定写的照常做，写不下去的处置记没做
  *    - 依赖的任务编号记进当前任务的 depend_ids
  *    - 依赖链上最后一个必须做的任务，它前面的任务都保持必须做：有可跳过的去掉可跳过标记、记下提升原因，已跳过的清掉处置，放到当前任务之前重做
- *    - 先做的前置最后记了跳过或者没做 → 当前任务处置记没做，原因写清依赖的是哪一项
+ *    - 先做的前置最后记了没做 → 当前任务处置记没做，原因写清依赖的是哪一项；前置记了跳过 → 当前任务也可跳过时处置记跳过，必须做时记没做，均写清依赖的是哪一项
  * 4、卡点（挡住任务执行的环境问题；要先做的改动按第3步，对接问题不算卡点）：动手前看有没有挡住这条任务的，从项目信息和读到的代码里找处理办法（起本地服务、跑前置脚本、装依赖、开 debug 等）。找不到办法 → 处置记没做，不再处理；有办法的处理，处理失败 → 没做。要用哪些工具按这条任务的类型看
  * 5、按任务类型处理：
  *    - 改动任务：读到的代码已经实现了这条任务的 → 不改，记下依据，处置按处置规则定；否则改动前根据第1步读到的结果，对要改的文件做基线检查和验证，原本就存在的问题记进原有问题，不修，后续验证自测时留作参考
@@ -246,13 +250,13 @@ declare function parseProjectDataByTasks(task_items: IImplementTaskItem[]): { pr
  *    - BUG修复任务：根据第1步读到的信息，尝试按照提供的工具复现问题，要用的工具按第4步处理
  *      - 复现出来了，复现过程没问题、问题确实在 → 按改动任务处理
  *      - 无法复现（有工具，工具执行没问题）：先看记录里的问题是不是已经解决了。已经解决的，看是不是被某次任务处理了，是就记下依据，不是就记：已解决，依据未知；处置按处置规则定。没解决、但对照记录（报错信息、复现步骤、表现描述）读代码，能直接确定记录里的问题出在本项目代码的哪里的 → 按改动任务处理，只改记录里的问题。都不是的处置记没做
- *    - CR项处理任务：根据任务信息，找到意见对应位置的代码，判断提出的改动意见是否符合
+ *    - CR项处理任务：根据任务信息，找到意见对应位置的代码，核查意见指出的问题本身是否属实
  *      - 意见指的问题被这次执行里的其他任务改好了 → 不改，处置记已完成，原因写清依据
- *      - 符合 → 按改动任务处理
- *      - 不符合（意见指的问题原本（这次执行之前）就没有、CR 误判）→ 处置记没做，原因写清依据
+ *      - 问题在【执行任务】之前就不存在（CR 误判：例如代码实际已按安全或规范方式实现，与意见指控的前提不符）→ 整条意见作废、判为误判并拒绝执行；不得改动已有正常代码，也不得为迎合误判意见去修改任何文件，处置记没做，原因写清依据
+ *      - 问题属实且尚未解决 → 判为成立，按改动任务处理
  *      - 要用的工具按第4步处理；工具跑了但验证不出意见指的问题的，参考 BUG修复任务的无法复现
  *    - 其他验证任务：按内容验证，通过的按处置规则记处置，不通过的按改动任务处理
- * 6、按任务内容执行；改过的文件记进 changed_files
+ * 6、按任务内容执行（仅第5步判定需要改的才执行代码改动；已判定不改、已完成或 CR 误判记没做的，跳过第6、7步）；改过的文件记进 changed_files
  * 7、改了文件之后：和改动前的基线比。到自测任务列表里找和这次改动相关的，编号记进这条任务的 test_ids；没覆盖完这次改动的影响范围 → 新建自测任务进自测任务列表，编号记进 test_ids
  * 处置的取值见 EImplementTaskDisposition
  * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
@@ -278,7 +282,7 @@ declare function processTask(task: IImplementTaskItem, project_info: IProjectInf
  *  - 怎么测：给改动写或补单测并跑到通过；把改动跑起来验证（调接口、跑脚本、建MOCK数据、写SQL查结果、模拟请求、打开浏览器操作等）；联调按约定和对方接口跑通；BUG修复按缺陷记录的复现步骤确认问题不再出现
  *  - 环境：能拿到的就用（本地、开发环境、沙箱等），拿不到的结果记没做并写清原因；测的范围不因为环境能用就扩大
  *  - 不测什么：系统的边界、异常、兼容、性能测试，跨模块的端到端场景，这些写了没测到的，交给测试
- *  - 结果：自测任务记通过或不通过，不通过的带上不通过的点和原因，没做、跳过、非本项目、不做的见 ESelfTestResult；不通过的按第9步的轮次修完再测；最后交代改了什么（脚本、MOCK数据、SQL文件等自测过程对项目文件的改写）、自测了什么、结果怎样、哪些没测到，写进 self_test_summary；自测了什么、结果怎样就是 self_test_list 按返回表精简后的 list（每条的编号、内容、结果、不通过的点、原因）
+ *  - 结果：自测任务记通过或不通过，不通过的带上不通过的点和原因，没做、跳过、非本项目、不做的见 ESelfTestResult；不通过的按第9步的轮次修完再测；返回按自测总结组装为自测列表（按原编号逐项列出，每条留编号、内容、结果、合并了不通过的点和没测原因的 reason）与自测过程的改动文件（脚本、MOCK数据、SQL文件等）写进 self_test_summary
  * @param project_info 项目信息
  * @param records 执行中维护的记录，原地改
  * @param max_self_test_rounds 最大自测轮次
@@ -291,7 +295,7 @@ declare function runSelfTests(
 ): { rounds: number; self_test_summary: IImplementResult['self_test_summary'] }
 
 /**
- * 工具执行：按返回表把任务列表精简成返回的任务列表：每条留编号、内容、处置、原因、调整原因、提升原因；处置不是已完成的，把 test_ids 里结果不是通过的自测任务编号记进 affected_by；类型、可跳过标记、匹配规则、依赖列表、测试列表是执行用的，不返回
+ * 工具执行：按返回表把任务列表精简成返回的任务列表，按原编号逐项列出：每条留编号、内容、处置、原因（合并了原因、不改依据、调整原因和提升原因）；处置不是已完成的，把 test_ids 里影响到的自测任务编号记进 affected_by；类型、可跳过标记、匹配规则、依赖列表、测试列表是执行用的，不返回
  * @param records 执行中维护的记录
  * @returns 返回用的任务列表
  */
@@ -310,6 +314,12 @@ declare function verifyBaselineForChangedFiles(project_info: IProjectInfo | unde
  */
 declare function updateTaskDisposition(records: IImplementRecords): void
 
+/** 默认规则 1：从就近上下文和历史对话提取缺省的内容或要求，多轮调整以最新结论为准。 */
+declare function resolveDefaultParamsFromContext(
+  content?: string | string[],
+  rules?: string | string[],
+): { content?: string | string[]; rules?: string | string[] }
+
 /**
  * 多场景（需求实现、联调、问题修复、CR 项处理）实现函数：
  * 1、验证参数，不符合则中断返回
@@ -324,37 +334,51 @@ declare function updateTaskDisposition(records: IImplementRecords): void
  * 10、对改过的全部文件再跑一次基线检查和验证
  * 11、按处置规则记各任务的处置，组装结果：任务列表里必须做的任务都是已完成，并且自测任务列表里必须做的自测都是通过，才为完成，否则部分完成；两份列表分别排除处置或结果为不做、非本项目、跳过的项
  * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，文档中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
- * @param type 场景类型：需求实现、联调、问题修复、CR 项处理；只决定分支策略，任务怎么处理跟内容走
- * @param content 场景下需要完成的实现内容：方案、缺陷记录、联调内容或 CR 结果，可以是文件路径或内容本身
- * @param work_branch 工作分支：如果当前分支不是工作分支，按场景不同处理，git 仓库里必传，非 git 仓库里可不传
- * @param rules 对实现内容的要求；可以是文件路径或者内容列表；没有传入则只有技能默认规则、上下文里已加载的规则和实现内容里带的要求参与
+ * @param type 场景类型：需求实现、联调、问题修复、CR 项处理，默认需求实现；只决定分支策略，任务怎么处理跟内容走
+ * @param content 场景下需要完成的实现内容：方案、缺陷记录、联调内容或 CR 结果，可以是文件路径或内容本身；未传时按默认规则1从就近上下文和历史对话提取
+ * @param work_branch 工作分支：如果当前分支不是工作分支，按场景不同处理；git 仓库里没给默认取当前分支（detached HEAD 时中断），非 git 仓库不处理
+ * @param rules 对实现内容的要求；可以是文件路径或者内容列表；未传时按默认规则1从上下文提取。缺省时仍合并默认规则、实现内容里的要求和相关路径、项目、全局规则
  * @param max_self_test_rounds 最大自测轮次：第一轮为首次自测，之后每轮处理结果为不通过的自测任务；不大于 0 或者没传都按 3
  * @returns 返回是否执行成功；状态为完成时成功，部分完成、中断时失败，带原因反馈给调用者
  */
 export default async function implement(
-  type: EImplementScene,
-  content: string | string[],
+  type: EImplementScene | string = EImplementScene.REQ,
+  content?: string | string[],
   work_branch?: string,
   rules?: string | string[],
   max_self_test_rounds = 3,
-): Promise<ISkillResult<IImplementResult>> {
+): Promise<ISkillResult<IImplementResult> & { model: string }> {
   const res: IImplementResult = { status: EImplementStatus.INTERRUPTED }
   const is_git_repo = isGitRepo()
-  // 1、前置参数检测，没有就中断返回，原因写清楚
-  if (!type) return generateSkillResult(res, false, '请提供场景类型')
-  if (!content || (Array.isArray(content) && content.length === 0)) return generateSkillResult(res, false, '请提供实现内容')
-  if (is_git_repo && !work_branch) return generateSkillResult(res, false, '请提供工作分支')
+  // 1、默认规则1提取缺省参数值，严格验证场景类型、内容和工作分支
+  const resolved_scene = (type || EImplementScene.REQ) as EImplementScene
+  if (!Object.values(EImplementScene).includes(resolved_scene)) {
+    return generateSkillResult(res, false, `不认识的场景类型：${type}`)
+  }
+  const hasParam = (value?: string | string[]): value is string | string[] =>
+    Boolean(value && (Array.isArray(value) ? value.some((item) => item.trim().length > 0) : value.trim().length > 0))
+  const defaulted = !hasParam(content) || !hasParam(rules) ? resolveDefaultParamsFromContext(content, rules) : { content, rules }
+  const raw_content = hasParam(content) ? content : defaulted.content
+  const raw_rules = hasParam(rules) ? rules : defaulted.rules
+  if (!hasParam(raw_content)) return generateSkillResult(res, false, '请提供实现内容')
+  const current_branch = is_git_repo ? getCurrentBranch() : undefined
+  const resolved_work_branch = is_git_repo ? work_branch || current_branch : undefined
+  if (is_git_repo && !resolved_work_branch) return generateSkillResult(res, false, '当前处于 detached HEAD，无法取到当前分支，请指定工作分支')
   const rounds_limit = max_self_test_rounds > 0 ? max_self_test_rounds : 3
 
   // 所有不阻塞的异常信息
   const all_errors: string[] = []
 
-  // 2、读取要实现的内容：文件可能要切到工作分支才读得到，读取异常先记下，这里不中断
-  let { content: implement_content, errors: content_errors } = resolveFileContent(content)
-  // 3、拿到规则列表，实现内容里带的要求一起提取，并入技能默认规则，让它对后面的整个过程持续生效，切分支也在内；要求的读取异常先记下，补读后再定
-  let { rule_list, errors: rule_errors } = parseRuleList(rules, implement_content)
+  // 2、读取要实现的内容：文件可能要切到工作分支才读得到，读取异常先记下，不切分支时立即中断
+  let { content: implement_content, errors: content_errors } = resolveFileContent(raw_content)
+  if ((!is_git_repo || current_branch === resolved_work_branch) && content_errors.length > 0) {
+    return generateSkillResult(res, false, ['读取实现内容异常', ...content_errors, ...all_errors].join('\n'))
+  }
+  // 3、拿到规则列表，实现内容里带的要求一起提取，并入技能默认规则，让它对后面的整个过程持续生效，切分支也在内；要求的读取异常与规则提示暂存，切分支重建后再合入 all_errors
+  let { rule_list, errors: rule_errors } = parseRuleList(raw_rules, implement_content)
+  let rule_apply_errors: string[] = []
   mergeSkillDefaultRuleList(rule_list, DEFAULT_RULE_LIST)
-  applyRuleList(rule_list, all_errors)
+  applyRuleList(rule_list, rule_apply_errors)
 
   // 4、检测分支信息和切换分支，不成功则中断返回
   const {
@@ -363,7 +387,7 @@ export default async function implement(
     uncommitted_files,
     changed_contents,
     changed_rules,
-  } = await checkAndSwitchBranch(type, work_branch!, content, rules, rule_list)
+  } = await checkAndSwitchBranch(resolved_scene, resolved_work_branch!, raw_content, raw_rules, rule_list)
   if (uncommitted_files?.length) res.uncommitted_files = uncommitted_files
   if (!branch_check_success) return generateSkillResult(res, false, [...(branch_check_errors || []), ...all_errors].join('\n'))
   if (branch_check_errors?.length) all_errors.push(...branch_check_errors)
@@ -372,12 +396,14 @@ export default async function implement(
   if (changed_contents || changed_rules) {
     const rebuilt = rebuildImplementContentAndRuleList(implement_content, rule_list, changed_contents, changed_rules, content_errors, rule_errors)
     implement_content = rebuilt.new_content
-    rule_list = rebuilt.new_rule_list
+    rule_list = rebuilt.new_rule_list.filter((item) => item.source !== ERuleSource.SKILL)
     content_errors = rebuilt.new_content_errors
     rule_errors = rebuilt.new_rule_errors
+    rule_apply_errors = []
     mergeSkillDefaultRuleList(rule_list, DEFAULT_RULE_LIST)
-    applyRuleList(rule_list, all_errors)
+    applyRuleList(rule_list, rule_apply_errors)
   }
+  all_errors.push(...rule_apply_errors)
   // 内容还有读取异常（没切分支的、切了分支重新读后还在的）→ 中断；一个值都没有 → 中断；要求读不到不阻断
   if (content_errors.length > 0) return generateSkillResult(res, false, ['读取实现内容异常', ...content_errors, ...all_errors].join('\n'))
   if (!implement_content) return generateSkillResult(res, false, ['没有要实现的内容', ...all_errors].join('\n'))
@@ -416,10 +442,12 @@ export default async function implement(
   const must_do_self_tests = records.self_test_list.filter((task) => !self_test_not_required.includes(task.self_test_result!))
   const all_tasks_done = must_do_tasks.every((task) => task.disposition === EImplementTaskDisposition.DONE)
   const all_self_tests_passed = must_do_self_tests.every((task) => task.self_test_result === ESelfTestResult.PASSED)
+  // 返回前对照两张返回表与执行记录补齐字段；任务列表与自测总结均按原编号逐项列出，无内容字段不返回
   res.status = all_tasks_done && all_self_tests_passed ? EImplementStatus.COMPLETED : EImplementStatus.PARTIAL
   res.rounds = rounds
-  res.task_list = toResultTaskList(records)
-  res.self_test_summary = self_test_summary
+  const result_task_list = toResultTaskList(records)
+  if (result_task_list.length > 0) res.task_list = result_task_list
+  if (self_test_summary && (self_test_summary.list.length > 0 || self_test_summary.changed)) res.self_test_summary = self_test_summary
   if (records.changed_files.length > 0) res.changed_files = records.changed_files
   if (records.existing_issues.length > 0) res.existing_issues = records.existing_issues
   return generateSkillResult(res, res.status === EImplementStatus.COMPLETED, all_errors.join('\n') || undefined)

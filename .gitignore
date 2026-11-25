@@ -8,3 +8,4 @@ package-lock.json
 /.codex/
 /skills-lock.json
 .playwright-mcp/
+/.netlify/

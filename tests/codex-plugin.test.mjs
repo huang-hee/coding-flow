@@ -67,7 +67,6 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
     'adapters',
     'agents',
     'skills',
-    'templates',
     'scripts',
     'hooks',
     'package.json',
@@ -115,6 +114,18 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
     assert.equal(existsSync(join(installed, 'scripts/sync-codex-agents.mjs')), false)
     assert.equal(readFileSync(join(installed, 'scripts/codex-role-hook.mjs'), 'utf8'), readFileSync(join(source, 'scripts/codex-role-hook.mjs'), 'utf8'))
     assert.equal(existsSync(join(installed, '.agents/plugins')), false)
+
+    // 即使新位置的模板已经齐全，缓存单独残留的旧目录也要随原生刷新移除。
+    const templates = 'skills/start-flow/templates'
+    const templateNames = ['flow.yaml', 'requirement.md', 'spec-tech.md', 'spec-test.md', 'spec-ui.md', 'summary.md']
+    const oldTemplates = join(installed, 'templates')
+    cpSync(join(source, templates), oldTemplates, { recursive: true })
+    assert.equal(reload().refreshed, true)
+    assert.equal(existsSync(oldTemplates), false)
+    for (const name of templateNames) {
+      assert.deepEqual(readFileSync(join(installed, templates, name)), readFileSync(join(source, templates, name)))
+    }
+    assert.equal(reload().refreshed, false)
 
     // 从旧缓存升级时，安装器也必须移除已从源目录删除的初始化组件。
     const obsoleteSetup = join(installed, 'adapters/codex/skills/setup-codex')

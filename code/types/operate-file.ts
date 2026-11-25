@@ -132,9 +132,9 @@ export interface IParsedTemplateData {
 export interface IWriteFileResult {
   /** 写入状态 */
   status: EWriteFileStatus
-  /** 写入的完整路径，没写入就不返回 */
+  /** 实际写入文件的绝对路径，没写入就不返回 */
   path?: string
-  /** 写入章节数对比总章节数,格式 filled_leaves/total_leaf_count */
+  /** 生效的模板有最末级分区时，返回 filled_leaves/total_leaf_count */
   structure_rate?: string
   /** 采用的内容骨架 */
   skeleton?: string

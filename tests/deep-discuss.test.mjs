@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
@@ -13,6 +14,13 @@ function compile(file) {
 const logic = compile('../code/skills/deep-discuss.ts')
 const types = {}
 runInNewContext(compile('../code/types/deep-discuss.ts'), { exports: types })
+const shared = {}
+runInNewContext(compile('../code/skills/common.ts'), {
+  exports: shared,
+  require: createRequire(import.meta.url),
+  getModelInfo: () => 'deep-discuss',
+  getSkillExecutedExtraData: () => undefined,
+})
 
 const channel = '生产使用的存储渠道'
 const limit = '甲网关单文件上限'
@@ -54,7 +62,7 @@ async function discuss(fixture = {}, args = ['tech', '讨论导出']) {
     resolveFileContent: (value) => (value.startsWith('/missing') ? { errors: ['文件不存在 ' + value] } : { content: value, errors: [] }),
     parseRuleList: (rules) => ({ rule_list: rules ? [{ content: rules, source: 'param' }] : [], errors: [] }),
     applyRuleList() {},
-    generateSkillResult: (data, success, reason) => ({ data, success, reason }),
+    generateSkillResult: shared.generateSkillResult,
   }
   const host = {
     require: (id) => (id === './common' ? common : types),
@@ -123,6 +131,10 @@ for (const known of [false, true]) {
     assert.deepEqual(result.local, [required(channel), required(limit)])
     assert.deepEqual(result.prompts, [['Q1=每卷大小']])
     assert.equal(result.success, true)
+    assert.equal(result.model, 'deep-discuss')
+    assert.deepEqual(result.data.scenes, ['tech'])
+    assert.deepEqual(Object.keys(result.data.conclusion_list[0]), ['id', 'title', 'content', 'source', 'note'])
+    assert.equal(result.data.conclusion_list[0].note, '')
     assert.deepEqual(
       result.data.conclusion_list.map((item) => item.content),
       ['沿用已批准的生产渠道', '每卷 90 MB'],
@@ -300,6 +312,7 @@ test('补问话题时同时中断，保留中断步骤和两个文件错误', as
   const result = await discuss({ topic: { action: 'interrupt', content: '/missing-topic.md' } }, ['tech', undefined, '/missing-rules.md'])
   assert.equal(result.success, false)
   assert.deepEqual(result.data, {})
+  assert.equal(result.model, 'deep-discuss')
   assert.equal(result.reason, '确定讨论内容中断：用户主动要求中断\n读取讨论内容异常\n文件不存在 /missing-topic.md\n文件不存在 /missing-rules.md')
 })
 

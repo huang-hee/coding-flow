@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>组件验证看板</title>
+  <style><!-- STYLE --></style>
+</head>
+<body>
+  <header class="topbar"><div class="frame topinner"><span class="brand"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>coding-flow</span><nav aria-label="页面目录"><a href="#explorer">判定</a><a href="#scenarios">覆盖</a><a href="#runs">明细</a><a href="#comparison" data-paired>对照</a><a href="#findings">总结</a></nav></div></header>
+  <main class="frame">
+    <section class="overview"><div><div class="asset"><span class="keydot"></span><span id="asset"></span></div><h1 id="title"></h1><p class="lead" id="scope"></p></div><div class="scoreboard" id="metrics"></div></section>
+    <section id="explorer"><div class="sectionhead"><h2>按场景查判定</h2></div><div class="case-explorer" id="cases"></div></section>
+    <section id="scenarios"><div class="sectionhead"><h2>01 / 场景与覆盖</h2></div><div class="panel"><table id="scenarios-table"></table></div></section>
+    <section id="runs"><div class="sectionhead"><h2>逐轮细节</h2></div><div class="panel"><div class="filters">
+      <label>判定维度 <select id="dimension"><option value="business">业务</option><option value="delivery">交付</option></select></label>
+      <label><input type="checkbox" value="use" checked> 使用组件</label><label data-control><input type="checkbox" value="plain" checked> 不使用组件</label>
+      <label><input type="checkbox" value="pass" checked> 符合</label><label><input type="checkbox" value="fail" checked> 不符合</label>
+      <span id="count" aria-live="polite"></span></div><table id="detail-table"></table></div></section>
+    <section id="comparison" data-paired><div class="sectionhead"><h2>同轮对照</h2></div><div class="panel"><table id="comparison-table"></table></div></section>
+    <section id="findings"><div class="sectionhead"><h2>验证总结</h2></div><div class="summarygrid" id="summary"></div></section>
+  </main>
+  <dialog id="detail-dialog" aria-labelledby="dialog-title"><header class="modal-head"><div><div class="asset" id="dialog-label"></div><h2 id="dialog-title"></h2></div><button type="button" id="close">关闭 ×</button></header><div id="dialog-body" class="reading"></div></dialog>
+  <script type="application/json" id="report"><!-- DATA --></script>
+  <script><!-- ANSWER --></script>
+  <script><!-- BOARD --></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # 方案在 Antigravity 上的可行性
 
-结论：方案的各个模块在 Antigravity（反重力）里都有原生对应机制，适配成本低于 Codex。共享的 `skills/`、`agents/`、`templates/`、`scripts/`、`assets/` 均可直接复用，只需在仓库增加 `.antigravity-plugin/plugin.json`，无需像 Codex 那样写 `SubagentStart` 角色注入 hook，也不需要维护自定义 `marketplace.json`。主会话不常驻接管，调用 `start-flow` 时加载 `tech-leader` 职责，流程结束后由它释放。依据来自 Antigravity 官方文档、内置定制规范和本机 `agy` CLI 实测，未确认的点单列在最后。
+结论：方案的各个模块在 Antigravity（反重力）里都有原生对应机制，适配成本低于 Codex。共享的 `skills/`（含流程与文档模板）、`agents/`、`scripts/`、`assets/` 均可直接复用，只需在仓库增加 `.antigravity-plugin/plugin.json`，无需像 Codex 那样写 `SubagentStart` 角色注入 hook，也不需要维护自定义 `marketplace.json`。主会话不常驻接管，调用 `start-flow` 时加载 `tech-leader` 职责，流程结束后由它释放。依据来自 Antigravity 官方文档、内置定制规范和本机 `agy` CLI 实测，未确认的点单列在最后。
 
 「Antigravity」覆盖共用同一插件体系的 Antigravity CLI（`agy`）、Antigravity 桌面端与 Antigravity IDE；旧版个人向 Gemini CLI 已被 Antigravity CLI 替代，方案不再单独做 Gemini CLI 扩展适配。
 
@@ -15,7 +15,7 @@
 | `ref` 等待：结果送达等待中的实例 | `send_message` 按 `conversationId` 续跑已有子代理                                           | 可行                 | 保留子代理上下文，无需重派                                        |
 | 工作区共享与隔离                 | `invoke_subagent` 的 `Workspace` 支持 `inherit` / `share` / `branch`                        | 可行                 | 写业务仓库与 `flow.yaml` 用 `inherit`                             |
 | 五个卡口向用户提问               | 主会话内置 `ask_question` 结构化提问工具                                                    | 可行                 | 非交互 `-p` 模式下同样应停在卡口，见 §4                           |
-| 技能与模板相对路径               | 原生加载 `skills/*/SKILL.md` 并注入绝对路径                                                 | 可行，已实测         | `../../templates/<名>.md` 可按技能目录解析，不用宿主变量          |
+| 技能与模板相对路径               | 原生加载 `skills/*/SKILL.md` 并注入绝对路径                                                 | 可行                 | `start-flow` 的文档模板相对路径为 `./templates/<名>.md`          |
 | 数据边界 hook 改写入参           | 根 `hooks.json` 的 `PreToolUse` 返回 `{"decision":"allow","overwrite":{...}}`               | 可行                 | 与 Claude / Codex 路径零冲突，当前暂未启用，见 §5                 |
 | 跨会话靠 `flow.yaml` 恢复        | 新会话里触发 `start-flow`，按当前分支找 `flow.yaml`                                         | 可行                 | 不用 hook，tech-leader 职责随 `start-flow` 一起加载，见 §3        |
 | 插件清单与分发                   | `.antigravity-plugin/plugin.json` + `agy plugin install <仓库URL或本地目录>`                | 可行，已实测         | 不放根 `plugin.json`、不建自定义 `marketplace.json`，见 §2        |
@@ -50,7 +50,7 @@ Antigravity 原生识别三个清单路径：仓库根 `plugin.json`、`.antigra
 - **技能发现与 frontmatter**：Antigravity 原生按渐进披露加载 `skills/*/SKILL.md`，本机实测对 `argument-hint`、`allowed-tools`、`disable-model-invocation` 均零报错零警告。Antigravity 不解析 Claude 风格的 `allowed-tools`，权限按用户自己的 Antigravity 策略与沙箱规则执行。
 - **技能互调命名**：Antigravity 注入技能清单时展示裸名与 `SKILL.md` 绝对路径（例如 `flow-switch-branch`），而技能正文里为兼容 Claude Code / Codex 使用了 `coding-flow:flow-switch-branch`。正文保持带前缀写法，模型按路径与技能名对应识别；实际稳定度列入安装后实测项。
 - **入口触发口径（已实测）**：`disable-model-invocation: true` 在 Antigravity 下实际生效——带该字段的技能不会出现在模型的自动触发技能列表里。`start-flow` 已去掉该字段，允许按自然语言触发，触发边界写在 `description` 里，插件卡片的自然语言 `suggestedPrompts` 由此进入流程入口。
-- **模板引用**：技能正文不含 `${CLAUDE_PLUGIN_ROOT}` 等宿主变量，Antigravity 会在技能列表中给出 `SKILL.md` 的绝对路径，`../../templates/<名>.md` 可直接解析到插件根下的模板目录。
+- **模板引用**：技能正文不含 `${CLAUDE_PLUGIN_ROOT}` 等宿主变量，Antigravity 会在技能列表中给出 `SKILL.md` 的绝对路径，以 `start-flow/SKILL.md` 所在目录为基准，默认流程位于 `./templates/flow.yaml`，文档模板位于 `./templates/<名>.md`。
 - **卡口与终端沙箱**：`deep-discuss` 等技能要求使用结构化提问工具，Antigravity 原生提供 `ask_question`（支持单选、多选与推荐项），可直接承载五个固定卡口和轮次卡口；非交互 `-p` 模式下应停在卡口而不自动继续。`flow-commit` 等技能禁用的 `$?`、变量、`$(…)`、`xargs` 写法也天然契合 Antigravity 终端沙箱的前缀自动放行规则；联网 Git 命令（`ls-remote`、`fetch`、`push`）在默认沙箱下按需申请放行。
 
 ## 5. Hooks 与数据边界

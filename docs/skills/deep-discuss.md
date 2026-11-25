@@ -34,10 +34,10 @@ deep-discuss 围绕一件事逐步确定结论，按所选场景约束讨论范�
 
 | 正文位置 | 处理内容 | 逻辑代码位置 |
 | --- | --- | --- |
-| 入参、规则约定 | 读取路径或内容，合并相关要求，记录规则及读取异常 | `readInput`、`parseRuleList`、`applyRuleList` |
-| 参数验证 | 缺内容时询问，逐个校验场景，合并所选范围 | `requestTopic`、`inferScenes`、`SCENE_SCOPE` |
+| 入参、[规则约定](../../skills/deep-discuss/references/rule.md) | 读取路径或内容，合并相关要求，记录规则及读取异常 | `readInput`、`parseRuleList`、`applyRuleList` |
+| 参数验证、[场景和题型定义](../../skills/deep-discuss/references/concept-define.md) | 缺内容时询问，逐个校验场景，合并所选范围 | `requestTopic`、`inferScenes`、`SCENE_SCOPE` |
 | 方法论 | 梳理事项、重聊范围和已有内容，分批组织问题 | `identifyMatters`、`applyDiscussContent`、`buildBatch`、`IDiscussion` |
-| 查事实 | 识别新增和改变前提的依据，查明时写记忆、重判事项并登记需要批准的事实项 | `syncFactRequirements`、`resolveFacts`、`onVerified`、`updateDiscussionFact` |
+| [查事实](../../skills/deep-discuss/references/fact-check.md) | 识别新增和改变前提的依据，查明时写记忆、重判事项并登记需要批准的事实项 | `syncFactRequirements`、`resolveFacts`、`onVerified`、`updateDiscussionFact` |
 | 提问及答复 | 复核原题和提前批准是否仍有必要，按本轮规则取题，采纳有效答复 | `outstanding`、`needsEarlyApproval`、`takeRound`、`applyConclusions` |
 | 确认轮 | 按拟定、事实、推断各出一道批准题，按适用于确认轮的题数分轮展示 | `confirmationRound`、`CONFIRM_GROUPS`、`takeRound` |
 | 返回 | 取当前有效结论，核对完成条件，按确认顺序编排五列表格，汇总中断步骤及全部异常 | `currentDiscussion`、`isDiscussionComplete`、`TConclusionRow`、`finish` |
@@ -111,15 +111,21 @@ deep-discuss 围绕一件事逐步确定结论，按所选场景约束讨论范�
 
 ## 返回与异常
 
+每次返回成功（`success`）、结果数据（`data`）和模型信息（`model`）。原因（`reason`）和补充（`extra`）有内容时返回。
+
 | 字段 | 内容 |
 | --- | --- |
 | 成功 | 参数验证失败或用户主动中断时为否；其他情况下，问题已回答且必要结论都有着落时为是 |
-| 场景 | 本次实际讨论的一个或多个场景。在确定场景之前退出时省略 |
-| 结论清单 | 本次范围内已生效的结论，按确认顺序排成五列表格。表头依次为编号、标题、内容、来源、备注。编号从 1 连续排列，内容写生效的结论，备注可填额外信息或未处理原因。无数据或参数验证失败时省略 |
-| 其他场景内容 | 当前场景以外、可供其他场景参考的内容；无数据或参数验证失败时省略 |
+| 结果数据 | 见下表。参数验证失败或确定场景前退出时为 `{}` |
 | 原因 | 中断时写明所在步骤和原因。异常列表中的每条记录都随结果返回，讨论成功时也保留。有中断原因或异常时才给出此字段 |
 | 模型信息 | 始终给出技能名，能确认时分别填写模型名、推理强度和插件名 |
 | 补充 | 对使用者或后续任务有用、其他字段尚未包含的信息 |
+
+| 结果数据字段 | 内容 |
+| --- | --- |
+| 场景（`scenes`） | 确定的一个或多个场景 |
+| 结论清单（`conclusion_list`） | 本次范围内已生效的结论，按确认顺序排成五列表格。表头依次为编号、标题、内容、来源、备注。编号从 1 连续排列。备注可填额外信息或未处理原因，没有备注也保留该列。没有结论时省略清单 |
+| 其他场景内容（`other_scene_content`） | 当前范围以外、可供其他场景参考的内容。有内容时返回 |
 
 例如本轮有 Q1、Q2，用户答“Q1 选 A，其余先中断”，结果保留 A，成功为否，原因写明在普通提问时中断。若用户只答“Q1 选 A”，仍需回答的 Q2 沿用原号继续问。若用户要求直接返回时恰好查明了一个须核对的上限，结果保留此前已定结论，成功为否。用户已批准的结论也只在其依据仍适用时返回。
 

@@ -2,9 +2,10 @@
 
 | 验证时间         | 验证详情                                                                       | 验证资产                | 场景数 | 结果概览 |
 | ---------------- | ------------------------------------------------------------------------------ | ----------------------- | ------ | -------- |
+| 2026-11-25 09:46 | [全场景验证（含复验与最终判定）](https://coding-flow-flow-commit-validation.calmcrane.chatgpt.site/flow-commit-final.html) | coding-flow:flow-commit | 75 | 225/225 |
 | 2026-11-15 19:51 | [线上看板](https://coding-flow-flow-commit-pr-link-verify.calmcrane.chatgpt.site/) | coding-flow:flow-commit | 3      | 9/9      |
 | 2026-11-15 17:29 | [线上看板](https://coding-flow-flow-commit-opus5-r2.calmcrane.chatgpt.site/) | coding-flow:flow-commit | 15     | 15/15    |
-| 2026-11-15 12:47 | [线上看板](https://coding-flow-flow-commit-validation.calmcrane.chatgpt.site/) | coding-flow:flow-commit | 15     | 45/45    |
+| 2026-11-15 12:47 | [线上看板](https://coding-flow-flow-commit-validation.calmcrane.chatgpt.site/legacy-15-scenarios.html) | coding-flow:flow-commit | 15     | 45/45    |
 | 2026-11-10 21:40 | [看板](https://claude.ai/artifact/YGUuuxcYJyg6NnVRFDJBQp)                      | coding-flow:flow-commit | 15     | 45/45    |
 | 2026-11-08 20:35 | [看板](https://claude.ai/artifact/VcZ5x1zCGK1Re37AUrpdTy)                      | coding-flow:flow-commit | 2      | 6/6      |
 | 2026-11-08 20:17 | [看板](https://claude.ai/artifact/UQBCZbKUtQ23JYQAU2JW5Q)                      | coding-flow:flow-commit | 15     | 45/45    |

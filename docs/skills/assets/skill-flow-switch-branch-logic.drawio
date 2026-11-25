@@ -67,7 +67,7 @@
         <mxCell id="v16" value="读图要点 · 条件与处理" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=16;fontColor=#33384A;fontStyle=1;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="810.0" width="1114" height="26" />
         </mxCell>
-        <mxCell id="v17" value="当前分支与目标状态同次查询；已在目标上 → 已切换，已取得状态按条件返回，不补查。detached HEAD 本身不阻断。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+        <mxCell id="v17" value="当前分支就是目标 → 直接返回已切换和原因，跳过远端查询。detached HEAD 继续查目标状态。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="848.0" width="1114" height="24" />
         </mxCell>
         <mxCell id="v18" value="目标已有时不使用源分支，也不因领先、落后或分叉而要求先同步。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
@@ -88,13 +88,13 @@
         <mxCell id="v23" value="改动冲突 → 拒绝切换；保护被忽略文件，submodule 随目标提交切换、有未提交改动时拒绝、未初始化时跳过；嵌套独立仓库不跟随。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="1040.0" width="1114" height="24" />
         </mxCell>
-        <mxCell id="v24" value="成功后在仓库根列文件：有 HEAD 取已跟踪净改动，无 HEAD 取全部已跟踪，再加未跟踪；按新分支忽略规则、NUL 分隔并去重。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+        <mxCell id="v24" value="实际切换或新建成功后在仓库根列文件：有 HEAD 取已跟踪净改动，无 HEAD 取全部已跟踪，再加未跟踪；按新分支忽略规则、NUL 分隔并去重。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="1072.0" width="1114" height="24" />
         </mxCell>
         <mxCell id="v25" value="切换反馈、设置跟随提示与 echo 不进入文件清单；补跟随失败不阻断列文件。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="1104.0" width="1114" height="24" />
         </mxCell>
-        <mxCell id="v26" value="成功且有 origin 时附带已取得的目标状态；失败时仅结果数据保留状态与已知目标，成功=否、原因等仍按返回约定给出。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+        <mxCell id="v26" value="实际切换或新建成功且有 origin 时附带切换前的目标状态。失败时结果数据仅保留状态与已知目标。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="1136.0" width="1114" height="24" />
         </mxCell>
         <mxCell id="v27" value="" style="rounded=1;arcSize=4;absoluteArcSize=1;fillColor=#3B6FC2;strokeColor=#3B6FC2;" vertex="1" parent="1">

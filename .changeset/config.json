@@ -23,6 +23,8 @@
     "!README.md",
     "!AGENTS.md",
     "!CHANGELOG.md",
+    "!.venv/**",
+    "!.netlify/**",
     "!package.json",
     "!package-lock.json",
     "!.changeset/**",

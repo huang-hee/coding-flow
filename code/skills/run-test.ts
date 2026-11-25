@@ -29,7 +29,7 @@ const DEFAULT_RULE_LIST: IRuleItem[] = [
   },
   {
     source: ERuleSource.SKILL,
-    content: '建链后先测主流程。除卡点造成的无法验证和阻塞外，其余冒烟部分全部通过才继续执行剩余用例，否则中断并记录「冒烟未通过」',
+    content: '建链后，有主流程时对主流程及其必需前置用例执行冒烟；没有主流程时直接逐项测试。除卡点造成的无法验证和阻塞外，其余冒烟部分全部通过才继续执行剩余用例，否则中断并记录「冒烟未通过」',
   },
 ]
 
@@ -283,8 +283,8 @@ declare function removeFiles(paths: string[], errors: string[]): void
 
 /**
  * 按排好的顺序执行测试用例清单中尚无结果的用例：
- * 1、执行遇到卡点按 resolveBlocker 处理；处理好后执行被卡的部分；处理不了 → 结果先标无法验证，原因记录无法验证的内容和原因 → 判断卡点是否影响整个用例 → 不是 → 继续按第 2 步执行不受卡点影响的部分，结果是这部分的执行结果，和无法验证组合；进入第 3 步
- * 2、对比执行结果和预期标记结果，不符合预期的部分写进缺陷清单，见 runCase
+ * 1、按 resolveBlocker 处理卡点，记录仍无法验证的部分和原因。整个用例被卡住时直接处理后续用例
+ * 2、用 runCase 判定可执行部分的结果，与无法验证的部分组合，将不符合预期的部分写进缺陷清单
  * 3、看以当前用例为前置用例的后续用例，见 blockNextCases
  * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，正文中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param cases 本阶段的用例，引用同一测试用例清单中的记录
@@ -407,8 +407,8 @@ function buildAcceptanceCoverage(records: IRunTestRecords): IAcceptanceCoverageI
  * @param rules 对测试的要求；可以是文件路径或者内容列表；没有传入则只有技能默认规则、上下文里已加载的规则和测试内容里带的要求参与
  * @returns 返回是否执行成功；除了不测、非本项目的用例都有结果并且没有阻塞时成功，有阻塞或者中断时失败
  */
-export default async function runTest(content?: string | string[], rules?: string | string[]): Promise<ISkillResult<IRunTestResult>> {
-  // 准备阶段中断时，只返回中断状态和原因
+export default async function runTest(content?: string | string[], rules?: string | string[]): Promise<ISkillResult<IRunTestResult> & { model: string }> {
+  // 准备阶段中断时，结果数据只有状态
   const res: IRunTestResult = { status: ERunTestStatus.INTERRUPTED }
   // 所有不阻塞的异常信息
   const all_errors: string[] = []

@@ -15,7 +15,7 @@
 | `agents/`                         | 六个角色的共享定义；Claude Code 与 Antigravity 直接加载，Codex 在子任务启动时读取正文     |
 | `skills/`                         | 插件的技能                                                                                |
 | `code/`                           | 角色和技能的逻辑代码、类型定义                                                            |
-| `templates/`                      | 默认流程 `flow.yaml` 与五份文档模板                                                       |
+| `skills/start-flow/templates/`    | 默认流程 `flow.yaml` 与五份文档模板                                                       |
 | `hooks/`、`scripts/`              | 数据红线的 hook 入口与扫描脚本、Codex 角色注入脚本                                        |
 | `tests/`                          | 脚本回归测试，以及技能、角色的验证记录                                                    |
 | `docs/`                           | 方案文档、流程文件定义、各平台可行性报告、分享用的图和 PPT                                |
@@ -101,7 +101,7 @@ npm run plugin:reload
 
 ### Antigravity
 
-Antigravity CLI（`agy`）、桌面端与 IDE 共用同一套插件加载体系。仓库通过 `.antigravity-plugin/plugin.json` 声明原生插件，直接复用 `skills/`、`agents/`、`templates/`、`scripts/` 与 `assets/`，不需要维护自定义 `marketplace.json`，也不需要角色注入 hook。
+Antigravity CLI（`agy`）、桌面端与 IDE 共用同一套插件加载体系。仓库通过 `.antigravity-plugin/plugin.json` 声明原生插件，直接复用 `skills/`（含流程与文档模板）、`agents/`、`scripts/` 与 `assets/`，不需要维护自定义 `marketplace.json`，也不需要角色注入 hook。
 
 直接从 GitHub 安装：
 
@@ -136,15 +136,15 @@ node .scripts/validate-antigravity.mjs
 | -------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `deep-discuss`       | 自动触发，或 `/coding-flow:deep-discuss [场景] [讨论主体] [要求]`                        | 按场景（需求、技术、UI、测试、CR 方案）把一件事聊清楚：列出需要的事项，明确的往下细化、模糊的先框范围再问细节，分批提问聊，直到场景要的结论都有着落；返回结论清单。变更就是带着上一次的结论再进一次同一个场景 |
 | `flow-commit`        | 自动触发，或 `/coding-flow:flow-commit [文件范围] [目标分支] [提交信息] [要求]`          | 只提交给定范围的改动：先查分支状态，生成带署名的提交信息（也可以传入），按清单提交；提交后问要不要推送                                                                                                        |
-| `flow-switch-branch` | 自动触发，或 `/coding-flow:flow-switch-branch [目标分支] [源分支] [要求]`                | 切到工作分支：本地或远端已有就直接切过去，都没有就从源分支（分支或标签，默认取默认分支）新建；不覆盖本地被忽略的文件，submodule 跟着切，返回带过去的没提交的文件                                              |
-| `implement`          | 自动触发，或 `/coding-flow:implement [场景类型] [内容] [工作分支] [要求] [最大自测轮次]` | 按场景类型（需求实现、联调、问题修复、CR 项处理）把内容改进项目并自测，自测不通过的修完再测，直到都通过或者到最大自测轮次；返回任务列表和做了、没做的记录，状态分完成、部分完成、中断                         |
+| `flow-switch-branch` | 自动触发，或 `/coding-flow:flow-switch-branch [目标分支] [源分支] [要求]`                | 切到工作分支，本地或远端已有就切换，否则从源分支或标签新建，省略来源时取默认分支。保护本地被忽略的文件，submodule 随目标切换。已在目标分支时直接返回，跳过远端查询，实际切换后列出带过去的未提交文件                                              |
+| `implement`          | 自动触发，或 `/coding-flow:implement [场景类型] [内容] [工作分支] [要求] [最大自测轮次]` | 按场景类型（默认需求实现、联调、问题修复、CR 项处理）把内容（未传时从上下文提取）实现到当前或指定工作分支项目中并自测，不通过的修完再测到最大自测轮次；返回任务列表和自测总结，状态分完成、部分完成、中断     |
 | `run-review`         | 自动触发，或 `/coding-flow:run-review [审查内容] [实现内容] [实现结果] [要求]`           | 按 CR 方案、实现要求和适用规范审查当前实现，必要时核实疑点；分别返回执行状态、审查结论、覆盖情况和带处理标记的意见，不修改被审查资产、不组织返修循环                                                          |
-| `run-test`           | 自动触发，或 `/coding-flow:run-test [测试内容] [要求]`                                   | 提取验收标准、用例和测试方案，没有用例时按验收标准补设计；按业务链路逐条执行，支持修复后的回归；返回状态、用例结果、缺陷清单和验收覆盖，只测不修                                                              |
+| `run-test`           | 自动触发，或 `/coding-flow:run-test [测试内容] [要求]`                                   | 按验收标准补全用例并建立链路，有主流程时先做冒烟，满足继续条件后执行剩余用例；没有主流程时直接逐项测试，支持修复后的回归。返回状态、用例结果、缺陷和验收覆盖，只测不修                                                              |
 | `start-flow`         | 按开发流程推进需求或继续流程时自动触发，或 `/coding-flow:start-flow`                     | 调用即让 tech-leader 主导会话；跟踪需求的流程进度，调度各节点，按 `references/` 下的同名文件处理各技能的返回，并处理卡点；流程结束后释放                                                                      |
 | `update-file`        | 处理 Markdown 文件时自动触发，或 `/coding-flow:update-file`                              | 按给定的改动内容修改已有文档，不补全、不修正参数本身                                                                                                                                                          |
 | `write-file`         | 自动触发，或 `/coding-flow:write-file`                                                   | 根据内容、模板和要求重新编排并生成文档（新建文档，或整份覆盖已有文件）                                                                                                                                        |
 
-两端共用上述技能目录；Codex 的角色派发由插件 hook 适配，不另设初始化技能。
+Claude Code、Codex 和 Antigravity 共用上述技能目录。Codex 通过插件 hook 派发角色。
 
 ## 其他组件
 
@@ -154,7 +154,7 @@ node .scripts/validate-antigravity.mjs
 | `scripts/data-redline-lib.sh`  | 凭证模式表，guard 与扫描器共用                                                                         | 可用                                      |
 | `scripts/data-redline-scan.sh` | 在内容进入 Git 之前逐文件扫描真实凭证                                                                  | 可用                                      |
 | `code/types/`                  | 公共类型和各技能的类型定义，`flow.yaml` 的在 `common.ts`                                               | 可用                                      |
-| `templates/`                   | 默认流程 `flow.yaml`，以及需求、UI 方案、技术方案、测试方案、交付总结五份文档模板                      | 可用                                      |
+| `skills/start-flow/templates/` | 默认流程 `flow.yaml`，以及需求、UI 方案、技术方案、测试方案、交付总结五份文档模板                      | 可用                                      |
 | `code/index.ts`                | 流程入口                                                                                               | 空壳                                      |
 | `tests/`                       | 数据红线模式的正反例回归，`bash tests/data-redline.test.sh`；`skills/`、`agents/` 下是各组件的验证记录 | 可用                                      |
 
@@ -189,7 +189,7 @@ node .scripts/validate-antigravity.mjs
 
 ## 当前状态
 
-方案已定稿，插件在搭建中。已有的部分：六个角色 agent，`deep-discuss`、`implement`、`write-file`、`update-file`、`flow-commit`、`flow-switch-branch` 六份技能，流程文件类型、默认流程模板与五份文档模板，Claude Code / Codex / Antigravity 三端清单与校验，数据红线的扫描脚本、hook 入口和回归测试。其余技能、入口技能、hooks 配置逐步补齐。
+方案已定稿，插件在搭建中。已有的部分：六个角色 agent、[技能索引](#技能)中列出的技能，流程文件类型、默认流程模板与五份文档模板，Claude Code / Codex / Antigravity 三端清单与校验，数据红线的扫描脚本、hook 入口和回归测试。其余技能与 hooks 配置逐步补齐。
 
 路线：
 

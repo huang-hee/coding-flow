@@ -368,7 +368,7 @@ export default async function deepDiscuss(
   scene: EDiscussScene | EDiscussScene[] = [],
   content?: string | string[],
   rules?: string | string[],
-): Promise<ISkillResult<IDiscussResult>> {
+): Promise<ISkillResult<IDiscussResult> & { model: string }> {
   // 1、先让要求及相关上下文规则生效，缺话题时的提问也受约束。讨论内容只用来确定要聊的事。
   const requirements = readInput(rules, '要求')
   const parsed = parseRuleList(requirements.content || undefined)

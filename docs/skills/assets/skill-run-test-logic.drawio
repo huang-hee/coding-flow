@@ -76,7 +76,7 @@
         <mxCell id="v19" value="链路与排序：按用户完成的一件事串用例，前一条是后一条的前置；业务功能、回归、设计还原随链走，场景边界、安全、性能、兼容排最后；修复缺陷的用例排最前。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="912.0" width="1114" height="24" />
         </mxCell>
-        <mxCell id="v20" value="从清单提取主流程做冒烟。只排除卡点造成的无法验证和阻塞部分，其余全部通过才继续。已执行的冒烟用例跳过。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+        <mxCell id="v20" value="没有主流程就直接逐项测试。有主流程时，对主流程及其必需前置用例做冒烟。只排除卡点造成的无法验证和阻塞部分，其余全部通过才继续。已执行的冒烟用例跳过。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="944.0" width="1114" height="24" />
         </mxCell>
         <mxCell id="v21" value="卡点：同一卡点最多试 2 次，处理过的先确认仍有效；前置是不测或非本项目时缺的前置条件也按卡点处理，造不出记无法验证。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">

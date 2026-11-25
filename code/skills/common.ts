@@ -3,7 +3,7 @@
  */
 
 import { dirname } from 'node:path'
-import { accessSync, existsSync, PathLike, readFileSync, writeFileSync, constants } from 'node:fs'
+import { accessSync, existsSync, PathLike, readFileSync, statSync, writeFileSync, constants } from 'node:fs'
 import { IRuleItem } from '../types/common'
 import { ISkillResult } from '../types/skill'
 import { IBranchStateInfo } from '../types/operate-git'
@@ -60,9 +60,9 @@ export function canWrite(value: string): boolean {
     if (parent === target) return false
     target = parent
   }
-  // 文件看文件的写权限，目录看目录的写权限，没有写权限时 accessSync 抛错
   try {
-    accessSync(target, constants.W_OK)
+    if (target !== value && !statSync(target).isDirectory()) return false
+    accessSync(target, target === value ? constants.W_OK : constants.W_OK | constants.X_OK)
     return true
   } catch {
     return false
@@ -108,7 +108,7 @@ export function resolveFileContent(file?: string | string[]): { content?: string
 export declare function isInterrupted(err: unknown): boolean
 
 /**
- * 生成模型信息：尝试从执行当前技能的会话或运行时元数据中获取实际模型名和 effort 档位
+ * 生成模型信息：从执行当前技能的会话或运行时元数据获取模型名、effort、技能名和插件名
  *  - 确认无法获取的部分才省略，不用猜测值补齐
  * @returns 返回模型执行相关信息,按照格式${Agent模型名}<${Effort值}><${技能名@插件名}>返回
  *          - opus5.5<xhigh><update-file@coding-flow>
@@ -164,7 +164,7 @@ export let skill_execution_context: unknown = undefined
  * @param reason 执行过程异常数据，一般在执行失败返回，偶尔执行成功也会返回过程中的非阻塞异常数据
  * @returns 统一格式的结果数据，后续任务需要时根据data类型获取自己需要的数据
  */
-export function generateSkillResult<T>(data: T, success: boolean, reason?: string): ISkillResult<T> {
+export function generateSkillResult<T>(data: T, success: boolean, reason?: string): ISkillResult<T> & { model: string } {
   return { success, data, reason, model: getModelInfo(), extra: getSkillExecutedExtraData(skill_execution_context) }
 }
 
@@ -231,9 +231,10 @@ export declare function getDefaultBranch(): string | undefined
  *  - 两边都有时 git rev-list --left-right --count refs/heads/<分支>...refs/remotes/origin/<分支>，左边是本地领先数，右边是本地落后数
  *  - fetch 和 rev-list 都写全名：远端或本地有和分支同名的 tag 时，只写分支名 git 会取到 tag，fetch 拉的是 tag、跟踪分支不更新，rev-list 报引用有歧义
  * @param branch 分支名称
+ * @param has_origin 已检查过 origin 时传入结果，省略时查询 origin 地址
  * @returns 分支状态
  */
-export declare function getBranchState(branch: string): IBranchStateInfo
+export declare function getBranchState(branch: string, has_origin?: boolean): IBranchStateInfo
 
 // 下面列文件的命令输出的都是相对仓库根目录的路径；都加 -z 按 NUL 分隔，配合 core.quotepath=false 让非 ASCII 路径原样输出，文件名里有空格、引号、换行也不会被转义或拆错
 
