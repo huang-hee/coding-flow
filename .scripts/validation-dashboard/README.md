@@ -1,10 +1,24 @@
 # 组件验证看板
 
-在仓库根目录执行下面的命令。输入是本次验证的数据，输出是可直接打开的单文件 HTML，也可作为站点的静态入口。输出目录须已存在。
+本工具属于 coding-flow 仓库自身的开发验证基础设施，不是安装到业务项目中的插件运行时组件。Claude Code、Codex、Antigravity 及其他宿主统一使用本目录的数据契约、校验器和渲染器。宿主负责采集真实数据，不负责自行生成页面。
+
+在仓库根目录执行下面的命令。输入是本次验证的数据，输出是可直接打开的单文件 HTML，也可作为站点的静态入口。输出目录须已存在。校验失败时退出非零，不写入或覆盖输出。
 
 ```sh
-node .scripts/validation-dashboard/render.mjs /tmp/report.json /tmp/index.html
+node .scripts/validation-dashboard/validate.mjs --strict /tmp/report.json
+node .scripts/validation-dashboard/render.mjs --strict /tmp/report.json /tmp/index.html
 ```
+
+新报告必须使用 `--strict`；渲染时会再次校验，不必先独立执行校验命令。历史报告重新渲染时可省略 `--strict`，不要求补造旧报告未记录的来源元数据，但仍须通过基础结构和语义检查。
+
+### 宿主与验收
+
+- 主 agent 在 coding-flow 仓库根启动并确认已读 `AGENTS.md`；Claude Code 的 `CLAUDE.md` 仅引用它，Codex、Antigravity 使用原生项目规则。其他宿主未自动加载时显式读取，不创建插件级规则或宿主专用渲染器。
+- 被测组件组与对照组保持环境隔离，不把本仓库验证规则注入被测会话。主 agent 或汇总子 agent 在验证结束后读取本说明并生成 `report.json`。按宿主能力并行或串行采集；缺失模型身份、用量、证据、执行过程与覆盖缺口均如实记录。
+- 每份报告限定一个宿主、一个资产版本及一个批次；多宿主、多版本、多批次在站点中分别生成独立 HTML，不拼接 `runs`。配对只能在该报告内部进行。
+- 校验失败先核对采集记录，再修正报告；不得补造数据、删掉失败样本或改渲染器规避校验。结构校验不能证明模型身份、证据真实性及业务判定正确性，须由验证执行者核对原始记录。
+- 发布前打开实际生成页面，检查两项成绩、同轮对照、单组展示、缺失用量、深链、筛选、原答及小屏布局；有条件时用浏览器自动化验收。记录实际结果、未测项及原因。固定 fixture 的回归结果不能替代本批页面或真实宿主的验收。
+- Node.js 不可用时交付真实 JSON 并标明未渲染，转交具备能力的环境；浏览器不可用时标明页面未验收；发布不可用时交付本地 HTML。不得以宿主专属页面或自由生成 HTML 代替统一产物。
 
 ### 页面约定
 
@@ -17,6 +31,8 @@ node .scripts/validation-dashboard/render.mjs /tmp/report.json /tmp/index.html
 
 ### 数据
 
+[report.schema.json](report.schema.json) 定义宿主无关的 JSON 结构，`validate.mjs` 直接使用该契约（仅实现本契约用到的 JSON Schema 关键字，不是通用 Schema 引擎），并检查跨记录的引用、唯一性与组别约束。新报告还须记录 `host`（实际宿主名称）、`batch`（稳定的批次标识）、`assetVersion`（资产 commit 或内容标识）和 `findings`。
+
 `scenarios` 每项包含稳定的 `id`、场景标题 `title`、完整场景与环境 `setup`、业务验证点和期望 `expect`。`runs` 每项代表一份实际返回，`scene` 对应场景 ID。`arm` 取 `use` 或 `plain`。保留原始轮次和模型名；更新页面时沿用标识以保留单轮链接。
 
 下面用退款联调的一份记录说明数据形状，答复与执行记录为节选。正式看板填写完整原答和已采集的证据。
@@ -24,6 +40,9 @@ node .scripts/validation-dashboard/render.mjs /tmp/report.json /tmp/index.html
 ```json
 {
   "asset": "coding-flow:implement",
+  "assetVersion": "example-commit",
+  "host": "example-host",
+  "batch": "refund-example",
   "scope": "本地退款联调抽验",
   "returnFields": ["成功", "结果数据", "模型信息"],
   "scenarios": [
@@ -39,6 +58,7 @@ node .scripts/validation-dashboard/render.mjs /tmp/report.json /tmp/index.html
       "scene": "S15",
       "round": 2,
       "model": "gpt-6.1-terra",
+      "modelVerified": true,
       "arm": "use",
       "input": "完成 12.34 元 CNY 退款联调，核对请求和回执。",
       "answer": "自测总结：运行 python3 client.py 12.34，核对 request.json 和 receipt.json，通过。",
@@ -59,7 +79,33 @@ node .scripts/validation-dashboard/render.mjs /tmp/report.json /tmp/index.html
 ```
 
 - `returnFields` 是本组件的返回字段名，仅用于排版。判定以输入记录里的布尔值 `pass` 和依据 `reason` 为准。对照记录省略 `delivery`。缺少最终答复时 `answer` 留空，中途回复放入 `process`。
-- `tokens` 和 `seconds` 为单次运行的真实数值；缺失时省略。`findings` 填本次资产能力总结，`comparison` 填同轮对照总结。
+- `modelVerified` 为新报告的必填布尔值；只有从宿主或可信运行记录核实身份时才填 `true`。否则填 `false`，`model` 使用真实的请求模型标识或明确的「未采集」，不推断实际模型；页面标注身份未核实，此类记录不进入同模型对照。保持已发布的 `model`、轮次、场景标识不变以保留深链。历史报告缺少该标志时沿用原配对规则。
+- `tokens` 为非负安全整数，`seconds` 为非负有限数，均为实际记录；缺失时省略或填 `null`，零仍是有效值。未记录的 `answer`、`process`、`evidence` 可省略或留空，页面明确标明。`findings` 填本次资产能力总结，`comparison` 填同轮对照总结。
 - 仓库保留模板源文件；每批生成的数据和 HTML 属于验证产物，按根目录 AGENTS.md 的验证记录约定处理。
 
 已确认的页面可参考[全量看板](https://coding-flow-implement-validation-nov24.calmcrane.chatgpt.site/)、[单组抽验](https://coding-flow-implement-validation-nov24.calmcrane.chatgpt.site/field-check.html)和[单轮弹窗](https://deep-discuss-seven-e4e330ce.calmcrane.chatgpt.site/#run-S1-gpt-6-sol-skill)。
+
+### 深链兼容性
+
+- 场景使用 `#v2:scene:<id>`，场景面板的 DOM ID 与模板 ID 隔离。
+- 轮次使用 `#v2:round:<编码元组>`，元组为 `[scene, round, model]`；单轮返回使用 `#v2:run:<编码元组>`，元组追加 `arm`。编码为 `encodeURIComponent(JSON.stringify(tuple))`，不依赖分隔符猜测字段边界。
+- 兼容本模板此前生成的 `#<scene>`、`#<scene>-R<round>-<encoded-model>` 和 `#<scene>-R<round>-<encoded-model>-<arm>`：唯一匹配时自动迁移为 v2；歧义、未知或格式异常的链接不自动选中运行记录。与模板固定 ID 同名的旧场景链接优先保留模板导航，可从覆盖表重新进入场景。
+- 上方早期独立看板的 `#run-...-skill` 是另一种格式，缺少轮次，本模板不猜测其映射。旧的静态 HTML 不会自动更新，需要用原始报告重新生成。
+
+### 回归测试
+
+```sh
+npm run test:dashboard:node
+# 浏览器测试依赖单独安装，不改变插件运行时依赖：
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+npm run test:dashboard:browser
+# 两类测试全部执行
+npm run test:dashboard
+```
+
+浏览器测试默认通过随机端口的本地 HTTP 服务访问真实生成 HTML。可通过 `PLAYWRIGHT_MODULE`、`PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定已有的 Playwright 模块和 Chromium。仅允许空白页的受限环境可设置 `VALIDATION_INLINE_HTML=1`，使用真实生成 HTML 重建文档以覆盖 DOM、交互与布局，但不能代替 HTTP 导航/刷新验证。
+
+### 真实宿主验收
+
+在 Claude Code、Codex、Antigravity 中分别从本仓库根发起同一小规模组件验证（使用独立的被测环境），核对实际加载的项目规则、模型/批次来源、采集数据和 `--strict` 渲染命令的退出结果；逐个打开实际页面并记录 URL 及验收结果。不支持模型选择或子 agent 的宿主记录降级行为，不把未执行的场景计入通过数。宿主自动加载和真实模型运行必须在相应宿主中实测，本目录的 Node.js / Playwright 回归只验证宿主无关的报告与页面逻辑。

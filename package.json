@@ -6,6 +6,9 @@
   "scripts": {
     "plugin:reload": "node .scripts/refresh-codex-plugin.mjs",
     "test:codex": "node --test tests/codex-plugin.test.mjs tests/codex-role-hook.test.mjs",
+    "test:dashboard:node": "node --test tests/validation-dashboard.test.mjs",
+    "test:dashboard:browser": "node --test tests/validation-dashboard.playwright.test.mjs",
+    "test:dashboard": "npm run test:dashboard:node && npm run test:dashboard:browser",
     "changeset": "changeset",
     "version": "changeset version && node .scripts/sync-plugin-version.mjs"
   },

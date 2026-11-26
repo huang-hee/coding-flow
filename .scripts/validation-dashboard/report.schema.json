@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "coding-flow 组件验证报告",
+  "description": "共享结构契约；跨记录与新报告的来源约束由 validate.mjs 补充。",
+  "type": "object",
+  "required": ["asset", "scenarios", "runs"],
+  "properties": {
+    "asset": { "$ref": "#/$defs/nonblank" },
+    "assetVersion": { "$ref": "#/$defs/nonblank" },
+    "host": { "$ref": "#/$defs/nonblank" },
+    "batch": { "$ref": "#/$defs/nonblank" },
+    "title": { "type": "string" },
+    "scope": { "type": "string" },
+    "findings": { "type": "string" },
+    "comparison": { "type": "string" },
+    "returnFields": { "type": "array", "items": { "$ref": "#/$defs/nonblank" } },
+    "scenarios": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/scenario" } },
+    "runs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/run" } }
+  },
+  "$defs": {
+    "nonblank": { "type": "string", "pattern": "\\S" },
+    "optionalText": { "type": ["string", "null"] },
+    "scenario": {
+      "type": "object",
+      "required": ["id", "title", "setup", "expect"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+        "title": { "$ref": "#/$defs/nonblank" },
+        "setup": { "$ref": "#/$defs/nonblank" },
+        "expect": { "$ref": "#/$defs/nonblank" }
+      }
+    },
+    "verdict": {
+      "type": "object",
+      "required": ["pass", "reason"],
+      "properties": {
+        "pass": { "type": "boolean" },
+        "reason": { "$ref": "#/$defs/nonblank" },
+        "expect": { "$ref": "#/$defs/optionalText" },
+        "actual": { "$ref": "#/$defs/optionalText" }
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["scene", "round", "model", "arm", "input", "actual", "business"],
+      "properties": {
+        "scene": { "type": "string" },
+        "round": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "model": { "$ref": "#/$defs/nonblank" },
+        "modelVerified": { "type": "boolean" },
+        "arm": { "enum": ["use", "plain"] },
+        "input": { "$ref": "#/$defs/nonblank" },
+        "actual": { "$ref": "#/$defs/nonblank" },
+        "answer": { "$ref": "#/$defs/optionalText" },
+        "evidence": { "$ref": "#/$defs/optionalText" },
+        "process": { "$ref": "#/$defs/optionalText" },
+        "business": { "$ref": "#/$defs/verdict" },
+        "delivery": { "$ref": "#/$defs/verdict" },
+        "tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 },
+        "seconds": { "type": ["number", "null"], "minimum": 0 }
+      }
+    }
+  }
+}
