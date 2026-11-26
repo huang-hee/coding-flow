@@ -29,18 +29,20 @@ test.before(async () => {
   unverifiedReport.runs[0].evidence = null
   unverified = await render(unverifiedReport, { strict: true })
   assert.equal(unverified.status, 0, unverified.stderr)
-  const pages = new Map([['/index.html', await readFile(generated.output)], ['/single.html', await readFile(single.output)], ['/unverified.html', await readFile(unverified.output)]])
-  server = createServer((req, res) => {
-    const body = pages.get(req.url)
-    res.writeHead(body ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8' })
-    res.end(body)
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const origin = `http://127.0.0.1:${server.address().port}`
-  generated.url = origin + '/index.html'
-  single.url = origin + '/single.html'
-  unverified.url = origin + '/unverified.html'
+  if (!inline) {
+    const pages = new Map([['/index.html', await readFile(generated.output)], ['/single.html', await readFile(single.output)], ['/unverified.html', await readFile(unverified.output)]])
+    server = createServer((req, res) => {
+      const body = pages.get(req.url)
+      res.writeHead(body ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8' })
+      res.end(body)
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const origin = `http://127.0.0.1:${server.address().port}`
+    generated.url = origin + '/index.html'
+    single.url = origin + '/single.html'
+    unverified.url = origin + '/unverified.html'
+  }
   browser = await chromium.launch(opts)
 })
 test.after(async () => {
@@ -66,11 +68,13 @@ async function load(p, url) {
   if (!inline) return p.goto(url)
   // Exercise the actual generated HTML in environments that permit only about:blank.
   // This mode tests fresh-document restoration, not HTTP navigation or HTTP reload.
-  const { hash, pathname } = new URL(url)
+  const file = new URL(url)
+  const hash = file.hash
+  file.hash = ''
   await p.goto('about:blank')
   await p.reload()
   await p.evaluate(h => history.replaceState(null, '', h || '#'), hash)
-  await p.setContent(await readFile(pathname === '/single.html' ? single.output : pathname === '/unverified.html' ? unverified.output : generated.output, 'utf8'))
+  await p.setContent(await readFile(file, 'utf8'))
 }
 async function reload(p) {
   if (!inline) return p.reload()
@@ -129,7 +133,7 @@ test('legacy aliases, template ID priority, unique DOM ids, hashchange', async t
   assert.equal(await p.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map(e => e.id); return new Set(ids).size === ids.length }), true)
   const link = rows(p, 'scenarios-table').nth(2).locator('a')
   await link.click(); await hashIs(p,'v2:scene:metrics')
-  assert.equal(await p.locator('[id="v2:scene:metrics"]').evaluate(e => e.open), true)
+  await p.locator('details[id="v2:scene:metrics"][open]').waitFor({ state: 'visible' })
   await p.evaluate(h => { location.hash = h }, oldRun(a)); await hashIs(p,oldRun(a)); await waitClosed(p)
   await p.evaluate(h => { location.hash = h }, oldRound(a)); await hashIs(p,oldRound(a)); await waitClosed(p)
   await p.evaluate(h => { location.hash = h }, oldRound(unique)); await hashIs(p,roundKey(unique))

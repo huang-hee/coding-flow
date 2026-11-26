@@ -18,7 +18,6 @@ const shared = {}
 runInNewContext(compile('../code/skills/common.ts'), {
   exports: shared,
   require: createRequire(import.meta.url),
-  getModelInfo: () => 'deep-discuss',
   getSkillExecutedExtraData: () => undefined,
 })
 
@@ -131,7 +130,7 @@ for (const known of [false, true]) {
     assert.deepEqual(result.local, [required(channel), required(limit)])
     assert.deepEqual(result.prompts, [['Q1=每卷大小']])
     assert.equal(result.success, true)
-    assert.equal(result.model, 'deep-discuss')
+    assert.equal('model' in result, false)
     assert.deepEqual(result.data.scenes, ['tech'])
     assert.deepEqual(Object.keys(result.data.conclusion_list[0]), ['id', 'title', 'content', 'source', 'note'])
     assert.equal(result.data.conclusion_list[0].note, '')
@@ -312,7 +311,7 @@ test('补问话题时同时中断，保留中断步骤和两个文件错误', as
   const result = await discuss({ topic: { action: 'interrupt', content: '/missing-topic.md' } }, ['tech', undefined, '/missing-rules.md'])
   assert.equal(result.success, false)
   assert.deepEqual(result.data, {})
-  assert.equal(result.model, 'deep-discuss')
+  assert.equal('model' in result, false)
   assert.equal(result.reason, '确定讨论内容中断：用户主动要求中断\n读取讨论内容异常\n文件不存在 /missing-topic.md\n文件不存在 /missing-rules.md')
 })
 

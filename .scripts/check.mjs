@@ -68,7 +68,23 @@ if (plugin) {
   if (!semver.test(plugin.version ?? '')) errors.push(`plugin.json：version 必须是 x.y.z，现在是 ${JSON.stringify(plugin.version)}`)
 }
 
-// ---------- 2. 技能：目录名与 SKILL.md 的 name 一致，description 必填 ----------
+// ---------- 2. 技能与角色：name 与路径一致，description 必填 ----------
+const checkFrontmatter = (rel, name, source) => {
+  const fm = readFileSync(at(rel), 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1]
+  if (!fm) {
+    errors.push(`${rel}：缺少 frontmatter`)
+    return
+  }
+  const field = (key) =>
+    fm
+      .match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'))?.[1]
+      .trim()
+      .replace(/^['"]|['"]$/g, '')
+      .trim()
+  if (field('name') !== name) errors.push(`${rel}：frontmatter 的 name "${field('name')}" 与${source} "${name}" 不一致`)
+  if (!field('description')) errors.push(`${rel}：description 不能为空`)
+}
+
 // 从文件清单里取 skills/<名>/... 的第二段作为技能名，Set 去重后转回数组
 const skillRoots = ['skills']
 const skillDirs = skillRoots.flatMap((root) => [
@@ -82,20 +98,26 @@ for (const dir of skillDirs) {
     errors.push(`${rel}：文件不存在`)
     continue
   }
-  // frontmatter 是文件开头两行 --- 之间的内容；[\s\S]*? 是「任意字符、尽量少匹配」，?.[1] 取第一个捕获组，没匹配到就是 undefined
-  const fm = readFileSync(at(rel), 'utf8').match(/^---\n([\s\S]*?)\n---/)?.[1]
-  if (!fm) {
-    errors.push(`${rel}：缺少 frontmatter`)
+  checkFrontmatter(rel, name, '目录名')
+}
+
+// Antigravity 会自动注册仓库根 agents/ 中的角色，共享定义统一放 roles/。
+if (existsSync(at('agents'))) errors.push('仓库根不得保留 agents/，共享角色须放在 roles/')
+const expectedRolePaths = new Set()
+for (const rel of new Set(files.filter((file) => file.startsWith('roles/')))) {
+  if (!/^roles\/[^/]+\.md$/.test(rel)) {
+    errors.push(`${rel}：角色文件须为 roles/ 下的单层 .md 文件`)
     continue
   }
-  // 取某个字段的值：m 标志让 ^ $ 按行匹配；去掉首尾空白和包裹的引号
-  const field = (key) =>
-    fm
-      .match(new RegExp(`^${key}:\\s*(.*)$`, 'm'))?.[1]
-      .trim()
-      .replace(/^['"]|['"]$/g, '')
-  if (field('name') !== name) errors.push(`${rel}：frontmatter 的 name "${field('name')}" 与目录名 "${name}" 不一致`)
-  if (!field('description')) errors.push(`${rel}：description 不能为空`)
+  expectedRolePaths.add(`./${rel}`)
+  checkFrontmatter(rel, rel.slice('roles/'.length, -'.md'.length), '文件名')
+}
+if (plugin && (expectedRolePaths.size > 0 || plugin.agents !== undefined)) {
+  const paths = plugin.agents === undefined ? [] : [plugin.agents].flat()
+  for (const path of paths) {
+    if (!expectedRolePaths.delete(path)) errors.push(`.claude-plugin/plugin.json：agents 路径无效或重复：${JSON.stringify(path)}`)
+  }
+  for (const path of expectedRolePaths) errors.push(`.claude-plugin/plugin.json：agents 漏列 ${path}`)
 }
 
 // ---------- 3. README 的「## 技能」一节要列全所有技能，增删技能时容易漏改 ----------
@@ -157,13 +179,14 @@ if (files.includes('package.json')) {
 const codex = readJson('.codex-plugin/plugin.json')
 if (codex) {
   if (codex.name !== plugin?.name || codex.version !== plugin?.version) errors.push('Codex 清单的 name、version 必须与共享插件一致')
-  const paths = [...[codex.skills].flat(), ...[codex.hooks].flat(), ...[codex.extensions?.['com.openai']?.onboardingSkill].filter((path) => path !== undefined)]
+  const hookPaths = codex.hooks === undefined ? [] : [codex.hooks].flat()
+  const paths = [...[codex.skills].flat(), ...hookPaths, ...[codex.extensions?.['com.openai']?.onboardingSkill].filter((path) => path !== undefined)]
   for (const path of paths) {
     if (typeof path !== 'string' || !path.startsWith('./') || path.split('/').includes('..') || !inRepo(path.slice(2).replace(/\/$/, ''))) {
       errors.push(`Codex 清单引用的组件路径无效：${JSON.stringify(path)}`)
     }
   }
-  for (const path of [codex.hooks].flat().filter((p) => typeof p === 'string')) {
+  for (const path of hookPaths.filter((p) => typeof p === 'string')) {
     const config = readJson(path.replace(/^\.\//, ''))
     for (const value of strings(config)) {
       for (const [, relative] of value.matchAll(/\$\{(?:CLAUDE_)?PLUGIN_ROOT\}\/([^"'\s]+)/g)) {

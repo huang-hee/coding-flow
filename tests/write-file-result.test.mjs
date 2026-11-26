@@ -20,7 +20,6 @@ runInNewContext(compile('../code/skills/common.ts'), {
   exports: common,
   require,
   isLegalFilePath: isAbsolute,
-  getModelInfo: () => 'write-file@coding-flow',
   getSkillExecutedExtraData: () => undefined,
 })
 const logic = compile('../code/skills/write-file.ts')
@@ -49,8 +48,10 @@ function tempDir(t) {
 
 test('相对落点返回实际写入文件的绝对路径', async (t) => {
   const file = join(tempDir(t), 'guide.md')
-  const { success, data } = await loadWrite()('正文', relative(process.cwd(), file))
+  const result = await loadWrite()('正文', relative(process.cwd(), file))
+  const { success, data } = result
   assert.equal(success, true)
+  assert.equal('model' in result, false)
   assert.equal(isAbsolute(data.path), true)
   assert.equal(realpathSync(data.path), realpathSync(file))
   assert.equal(readFileSync(file, 'utf8'), '正文')

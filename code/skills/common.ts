@@ -108,14 +108,6 @@ export function resolveFileContent(file?: string | string[]): { content?: string
 export declare function isInterrupted(err: unknown): boolean
 
 /**
- * 生成模型信息：从执行当前技能的会话或运行时元数据获取模型名、effort、技能名和插件名
- *  - 确认无法获取的部分才省略，不用猜测值补齐
- * @returns 返回模型执行相关信息,按照格式${Agent模型名}<${Effort值}><${技能名@插件名}>返回
- *          - opus5.5<xhigh><update-file@coding-flow>
- */
-export declare function getModelInfo(): string
-
-/**
  * 模型解析：得到本次要遵循的规则列表，每条标上来源；
  * 由上下文里已加载的规则文件（全局、项目、路径加载）、传入的rules参数里的内容、content里带的要求中和这次执行相关的部分合并得到；和这次执行无关的不并入也不记录，不算无法判断；
  * 存在冲突时按以下优先级覆盖，只返回生效的：rules参数内容>content里带的要求>路径加载规则>项目规则>全局规则
@@ -164,8 +156,8 @@ export let skill_execution_context: unknown = undefined
  * @param reason 执行过程异常数据，一般在执行失败返回，偶尔执行成功也会返回过程中的非阻塞异常数据
  * @returns 统一格式的结果数据，后续任务需要时根据data类型获取自己需要的数据
  */
-export function generateSkillResult<T>(data: T, success: boolean, reason?: string): ISkillResult<T> & { model: string } {
-  return { success, data, reason, model: getModelInfo(), extra: getSkillExecutedExtraData(skill_execution_context) }
+export function generateSkillResult<T>(data: T, success: boolean, reason?: string): ISkillResult<T> {
+  return { success, data, reason, extra: getSkillExecutedExtraData(skill_execution_context) }
 }
 
 /**

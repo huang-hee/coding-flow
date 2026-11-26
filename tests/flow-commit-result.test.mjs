@@ -29,7 +29,7 @@ function loadCommit(commonOverrides, operations = {}) {
     listUntracked: () => [],
     getBranchState: () => ({ local: true, remote: true, ahead: 0, behind: 0 }),
     isUnbornBranch: () => false,
-    generateSkillResult: (data, success, reason) => ({ data, success, reason, model: 'flow-commit@coding-flow' }),
+    generateSkillResult: (data, success, reason) => ({ data, success, reason }),
     ...commonOverrides,
   }
   const exports = {}

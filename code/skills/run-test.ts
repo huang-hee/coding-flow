@@ -407,7 +407,7 @@ function buildAcceptanceCoverage(records: IRunTestRecords): IAcceptanceCoverageI
  * @param rules 对测试的要求；可以是文件路径或者内容列表；没有传入则只有技能默认规则、上下文里已加载的规则和测试内容里带的要求参与
  * @returns 返回是否执行成功；除了不测、非本项目的用例都有结果并且没有阻塞时成功，有阻塞或者中断时失败
  */
-export default async function runTest(content?: string | string[], rules?: string | string[]): Promise<ISkillResult<IRunTestResult> & { model: string }> {
+export default async function runTest(content?: string | string[], rules?: string | string[]): Promise<ISkillResult<IRunTestResult>> {
   // 准备阶段中断时，结果数据只有状态
   const res: IRunTestResult = { status: ERunTestStatus.INTERRUPTED }
   // 所有不阻塞的异常信息

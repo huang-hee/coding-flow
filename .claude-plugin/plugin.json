@@ -5,5 +5,13 @@
   "author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/coding-flow" },
   "displayName": "Coding Flow",
   "keywords": ["workflow", "develop", "agent", "skills"],
-  "icon": "./assets/coding-flow-icon.png"
+  "icon": "./assets/coding-flow-icon.png",
+  "agents": [
+    "./roles/engineer.md",
+    "./roles/pd-assistant.md",
+    "./roles/reviewer.md",
+    "./roles/tech-leader.md",
+    "./roles/tester.md",
+    "./roles/ui.md"
+  ]
 }

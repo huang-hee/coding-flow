@@ -9,18 +9,17 @@
 | 路径                              | 内容                                                                                      |
 | --------------------------------- | ----------------------------------------------------------------------------------------- |
 | `.claude-plugin/marketplace.json` | Claude Code 与 Codex 共用的市场清单，市场名与唯一插件名均为 `coding-flow`，插件根即仓库根 |
-| `.claude-plugin/plugin.json`      | Claude Code 插件清单，版本号由 `package.json` 同步                                        |
-| `.codex-plugin/plugin.json`       | Codex 技能入口与角色派发 hook 的适配清单，直接引用源文件                                  |
-| `.antigravity-plugin/plugin.json` | Antigravity 平台原生清单，直接复用共享角色、技能、模板与脚本                              |
-| `agents/`                         | 六个角色的共享定义；Claude Code 与 Antigravity 直接加载，Codex 在子任务启动时读取正文     |
+| `.claude-plugin/plugin.json`      | Claude Code 插件清单，显式声明共享角色，版本号由 `package.json` 同步                                        |
+| `.codex-plugin/plugin.json`       | Codex 技能入口与展示信息，直接引用共享技能                                  |
+| `.antigravity-plugin/plugin.json` | Antigravity 平台原生清单，直接复用共享技能、模板与脚本                              |
+| `roles/`                          | 六个角色的共享定义，Claude Code 通过清单注册命名角色                                  |
 | `skills/`                         | 插件的技能                                                                                |
 | `code/`                           | 角色和技能的逻辑代码、类型定义                                                            |
 | `skills/start-flow/templates/`    | 默认流程 `flow.yaml` 与五份文档模板                                                       |
-| `hooks/`、`scripts/`              | 数据红线的 hook 入口与扫描脚本、Codex 角色注入脚本                                        |
+| `hooks/`、`scripts/`              | 数据红线的 hook 入口与扫描脚本                                        |
 | `tests/`                          | 脚本回归测试，以及技能、角色的验证记录                                                    |
 | `docs/`                           | 方案文档、流程文件定义、各平台可行性报告、分享用的图和 PPT                                |
 | `.scripts/`                       | 仓库自己的检查与校验脚本，不属于插件功能                                                  |
-| `adapters/codex/`                 | Codex 专属派发约定与插件 hook 配置                                                        |
 | `.codex/config.toml`              | 本仓库私有配置及开发 hook，忽略、不提交                                                   |
 | `AGENTS.md`                       | 给 AI 编码工具看的仓库规则，Claude Code 也直接读它                                        |
 
@@ -54,7 +53,7 @@ claude plugin uninstall coding-flow@coding-flow
 claude plugin marketplace remove coding-flow
 ```
 
-插件不接管默认主会话：调用 `start-flow` 时由它加载 tech-leader 职责，流程结束后释放。需要整场会话都按 tech-leader 跑时，手动指定：
+清单在 `agents` 数组逐项列出 `roles/*.md`，注册为 `coding-flow:<角色名>`。默认主会话在调用 `start-flow` 时加载 tech-leader 职责，流程结束后释放。需要整场会话都按 tech-leader 跑时，手动指定：
 
 ```bash
 claude --agent coding-flow:tech-leader
@@ -64,7 +63,7 @@ claude --agent coding-flow:tech-leader
 
 ### Codex
 
-两端共用 `.claude-plugin/marketplace.json`，其中 `source: "./"` 直接指向仓库根。Codex 通过 `.codex-plugin/plugin.json` 引用共享技能和 `adapters/codex/` 下的派发约定、hook；安装器将插件安装到自己的缓存。不需要构建或提交另一套插件资产。
+两端共用 `.claude-plugin/marketplace.json`，其中 `source: "./"` 直接指向仓库根。Codex 通过 `.codex-plugin/plugin.json` 引用共享技能，安装器直接把插件源文件放入本地缓存。
 
 在本仓库注册本地市场并安装：
 
@@ -75,19 +74,13 @@ codex plugin add coding-flow@coding-flow
 
 也可以在 Codex 插件界面选择 `coding-flow` 本地市场安装。远端市场使用 `codex plugin marketplace add huang-hee/coding-flow`。市场路径和安装机制见 [官方插件文档](https://developers.openai.com/plugins/build/plugins#how-local-marketplaces-work)。
 
-安装并启用后，在 **Settings → Hooks** 或 CLI 的 `/hooks` 中审核并信任插件 hook，再新开会话。无需运行设置技能，也不生成 `.codex/agents/*.toml` 或角色同步状态。hook 变更后需要重新审核，见 [官方 Hooks 文档](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)。
+安装并启用后，新开会话即可使用共享技能。角色职责仍存放在 `roles/`，`start-flow` 调起时直接读取 tech-leader 正文。
 
-SessionStart 只加载 Codex 的派发约定，不设置主会话角色。需要某个岗位时，主会话派出独立上下文的原生默认子 agent，并使用 `cf_engineer__login` 这样的任务名。SubagentStart 校验该子会话的身份和任务路径，再从**已安装插件**的 `agents/*.md` 读取对应正文，注入 developer 上下文。普通任务不使用角色标记，不注入职责。具体规则在 `adapters/codex/dispatch.md`，调用者无需手动加载技能。
+若旧版在已有项目生成过 `.codex/agents/*.toml`，迁移时先用 `.codex/.coding-flow-agents.json` 核对归属与内容哈希，只清理未被手改的受管文件及旧状态。项目自定义角色继续由项目维护。
 
-每个子任务从自身会话记录匹配岗位，多个角色并发、同岗位多任务和跨主会话同名任务不共享匹配状态。已安装缓存、宿主加载的插件清单和 hook 信任均更新后，新派发的任务读取更新后的正文；已经运行的任务保留原职责。停用或卸载插件不会留下本方案生成的项目角色文件。
+本地开发可在本仓库私有的 `.codex/config.toml` 中配置 hook，调用 `.scripts/refresh-codex-plugin-hook.mjs`，无需常驻监听：启动和输入时检查已安装且在当前项目启用的本地插件，有运行时文件变化才刷新缓存；编辑或 shell 执行后的检查异步执行，明确的纯查询 Bash 直接跳过。未安装或当前项目禁用时不自动安装、启用。外部编辑器保存后在下一次上述事件同步；仅选中侧边栏项目不会触发。新增组件或安装后使用新会话验收。
 
-此适配依赖本地会话记录内部格式，要求宿主提供带 `task_name` 与独立上下文的派发工具。元数据缺失或不一致时不注入职责；任务消息同时要求未收到匹配的加载标识时返回 `coding-flow-role-unavailable`。这属于任务启动约定，SubagentStart 本身不能硬阻断子 agent 启动；当前不承诺其他客户端、远端会话或共享上下文派发兼容。
-
-旧方案生成的项目 TOML 不会被新 hook 自动删除。已有项目若保留这些文件，迁移时先核对 `.codex/.coding-flow-agents.json` 的归属与内容哈希，只移除未被手改的受管文件及旧状态；自定义角色保留。新安装不需要此步骤。
-
-本地开发可在本仓库私有的 `.codex/config.toml` 中配置 hook，调用 `.scripts/refresh-codex-plugin-hook.mjs`，无需常驻监听：启动、输入、派发前检查已安装且在当前项目启用的本地插件，有运行时文件变化才刷新缓存；编辑或 shell 执行后的检查异步执行，明确的纯查询 Bash 直接跳过。未安装或当前项目禁用时不自动安装、启用。外部编辑器保存后在下一次上述事件同步；仅选中侧边栏项目不会触发。新增组件或安装后使用新会话验收。
-
-刷新使用临时 Codex 配置调用原生安装器，仅连接目标市场的真实缓存。安装器对 `enabled` 的写入留在临时配置中，用户级与项目级配置保持原样。开发脚本可以随仓库提交，`.codex/` 本机配置全部忽略。安装缓存中可能包含开发脚本，但插件清单不注册它们；使用插件的项目只加载派发约定与角色注入 hook。仓库开发 hook 与插件 hook 是独立来源；关闭插件不会移除开发 hook，但刷新脚本会按当前项目的有效启用状态决定是否更新缓存。
+刷新使用临时 Codex 配置调用原生安装器，仅连接目标市场的真实缓存。安装器对 `enabled` 的写入留在临时配置中，用户级与项目级配置保持原样。开发脚本可以随仓库提交，`.codex/` 本机配置全部忽略。开发 hook 由本仓库私有配置注册，按当前项目的有效启用状态决定是否更新缓存。
 
 手动刷新已安装的本地插件：
 
@@ -95,13 +88,13 @@ SessionStart 只加载 Codex 的派发约定，不设置主会话角色。需要
 npm run plugin:reload
 ```
 
-提交前检查两端清单、版本和组件引用，不注册角色、不刷新安装缓存、不自动暂存；提交共享源文件与必要适配文件即可。
+提交前检查三端清单、版本和组件引用，不注册角色、不刷新安装缓存、不自动暂存；提交共享源文件与必要适配文件即可。
 
 主会话职责随 `start-flow` 加载：调用即生效，新会话里要继续流程时同样触发它，流程结束后由它释放，不用 hook。流程进度继续由既有 YAML 机制负责，不写入角色定义。
 
 ### Antigravity
 
-Antigravity CLI（`agy`）、桌面端与 IDE 共用同一套插件加载体系。仓库通过 `.antigravity-plugin/plugin.json` 声明原生插件，直接复用 `skills/`（含流程与文档模板）、`agents/`、`scripts/` 与 `assets/`，不需要维护自定义 `marketplace.json`，也不需要角色注入 hook。
+Antigravity CLI（`agy`）、桌面端与 IDE 共用同一套插件加载体系。仓库通过 `.antigravity-plugin/plugin.json` 声明原生插件，直接复用 `skills/`（含流程与文档模板）、`scripts/` 与 `assets/`。角色正文存放在 `roles/`，避开 Antigravity 对根 `agents/` 的自动注册。
 
 直接从 GitHub 安装：
 
@@ -120,7 +113,7 @@ agy plugin install /path/to/coding-flow
 - 在本仓库内调试：在被 `.gitignore` 忽略的 `.agents/plugins.json` 中写入 `{"entries": [{"path": "."}]}`，仅当前仓库生效。
 - 跨业务仓库试用：工作区 `.agents/plugins.json` 不能指向工作区以外的路径，改在全局 `~/.gemini/config/plugins.json` 中写入 `{"entries": [{"path": "/path/to/coding-flow"}]}`，对所有项目生效。
 
-加载后 6 个角色与共享技能自动可用；平时不接管默认主会话，调用 `start-flow` 时由它加载 tech-leader 职责，流程结束后释放。需要整场会话都按 tech-leader 跑时，执行 `agy --agent tech-leader` 或在界面切换。
+加载后可直接使用共享技能。调用 `start-flow` 时，它从 `roles/tech-leader.md` 读取职责，流程结束后释放。Antigravity 的内置 `self` 子代理可继承父会话的工具集。
 
 检验清单与共享组件：
 
@@ -144,7 +137,7 @@ node .scripts/validate-antigravity.mjs
 | `update-file`        | 处理 Markdown 文件时自动触发，或 `/coding-flow:update-file`                              | 按给定的改动内容修改已有文档，不补全、不修正参数本身                                                                                                                                                          |
 | `write-file`         | 自动触发，或 `/coding-flow:write-file`                                                   | 根据内容、模板和要求重新编排并生成文档（新建文档，或整份覆盖已有文件）                                                                                                                                        |
 
-Claude Code、Codex 和 Antigravity 共用上述技能目录。Codex 通过插件 hook 派发角色。
+Claude Code、Codex 和 Antigravity 共用上述技能目录。
 
 ## 其他组件
 
@@ -156,9 +149,9 @@ Claude Code、Codex 和 Antigravity 共用上述技能目录。Codex 通过插�
 | `code/types/`                  | 公共类型和各技能的类型定义，`flow.yaml` 的在 `common.ts`                                               | 可用                                      |
 | `skills/start-flow/templates/` | 默认流程 `flow.yaml`，以及需求、UI 方案、技术方案、测试方案、交付总结五份文档模板                      | 可用                                      |
 | `code/index.ts`                | 流程入口                                                                                               | 空壳                                      |
-| `tests/`                       | 数据红线模式的正反例回归，`bash tests/data-redline.test.sh`；`skills/`、`agents/` 下是各组件的验证记录 | 可用                                      |
+| `tests/`                       | 数据红线模式的正反例回归，`bash tests/data-redline.test.sh`；`tests/skills/`、`tests/agents/` 下是各组件的验证记录 | 可用                                      |
 
-角色 agent 在 `agents/`，六个：tech-leader 是主 agent，和用户对话、派任务；pd-assistant、ui、engineer、tester、reviewer 在后台跑。
+`roles/` 定义六个岗位。tech-leader 主导流程和任务派发，pd-assistant、ui、engineer、tester、reviewer 承担后台任务。
 
 ## coding-flow 方案速览
 
@@ -214,17 +207,17 @@ git config core.hooksPath .githooks   # 启用 pre-commit 和 pre-push
 npm install                           # 安装 changesets，以及类型检查用的 TypeScript
 ```
 
-`pre-commit` 运行仓库一致性检查和本机可用的 Claude / Antigravity 清单校验。`npm run test:codex` 验证共享市场安装、刷新前后启用范围保持不变，以及角色注入、并发身份隔离和异常输入保护；安装验证需要本机有 Codex CLI。真实模型的并发配对结果见 [角色注入验证记录](tests/hooks/codex-role.md)。
+`pre-commit` 运行仓库一致性检查和本机可用的 Claude / Antigravity 清单校验。`npm run test:codex` 使用本机 Codex CLI 验证共享市场安装、启用范围、旧缓存清理与并发刷新。
 
 ### 未发布阶段的提交与推送
 
-插件尚未发布，所有分支（包括 main）的提交和推送均保持现有版本号。运行时改动不新增 changeset，不执行升版本命令，不生成发版 CHANGELOG 或版本 tag。`pre-push` 不进行发版检查；`pre-commit` 继续检查仓库和两端清单的一致性。
+插件尚未发布，所有分支（包括 main）的提交和推送均保持现有版本号。运行时改动不新增 changeset，不执行升版本命令，不生成发版 CHANGELOG 或版本 tag。`pre-push` 不进行发版检查；`pre-commit` 继续检查仓库和三端清单的一致性。
 
 本地开发时，Codex 通过 `npm run plugin:reload` 或开发 hook 刷新已安装缓存；Antigravity 用 `plugins.json` 的 entries 直读源码，无需刷新。两端都不需要升版本。
 
-磁盘缓存、桌面插件清单缓存与已有会话的配置快照分别更新。同版本、同安装路径更新后，运行中的桌面后端可能继续使用旧清单。在当前项目聊天中按 `⌘⇧P` 或 `⌘K` 打开命令菜单，执行「强制重新加载技能」可清除插件与技能清单缓存；这不是通过 `/`、`@` 或 `$` 调用的技能，普通 MCP 刷新也不能替代这一步。随后检查 Settings → Hooks 的信任状态。脚本或插件内容变化需要重新审核时，完成审核后再继续。
+磁盘缓存、桌面插件清单缓存与已有会话的配置快照分别更新。同版本、同安装路径更新后，运行中的桌面后端可能继续使用旧清单。在当前项目聊天中按 `⌘⇧P` 或 `⌘K` 打开命令菜单，执行「强制重新加载技能」可清除插件与技能清单缓存；这不是通过 `/`、`@` 或 `$` 调用的技能，普通 MCP 刷新也不能替代这一步。本仓库的开发 hook 若显示待审核，在 Settings → Hooks 中确认其刷新脚本后再信任。
 
-强制重新加载技能不保证替换已有会话保留的配置或 hook 状态，独立上下文的子代理也会继承父会话的配置。若仍返回 `coding-flow-role-unavailable`，先保留该结果，在同项目新开桌面会话检查；需要继续原会话时，可重新启动桌面并恢复会话后复测。以桌面原生子代理收到匹配的角色加载标识为恢复依据，单独的 CLI 验证或新会话验证通过不代表原桌面会话已恢复。
+新开会话可核对更新后的插件与技能。已有会话及其子代理可能继续使用启动时的配置快照。
 
 ### 首次发布
 

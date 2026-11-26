@@ -6,8 +6,8 @@
 
 | 方案要点                                                | Claude Code 机制                                                                                     | 可行性               | 说明                                                                                                                                                                                                              |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| tech-leader 是主会话身份                                | 调用 `start-flow` 时读取 `agents/tech-leader.md` 正文；可选 `claude --agent coding-flow:tech-leader` | 可行                 | 不用 hook，流程结束后由 `start-flow` 释放；插件根 `settings.json` 的 `agent` 键已被 `validate` 提示弃用且后续将停止应用，插件不再提供；职责以消息注入方式生效，不替换系统提示，遵循程度在验证 `start-flow` 时确认 |
-| 五种后台角色                                            | 插件 `agents/<name>.md`                                                                              | 可行                 | 字段见 §2                                                                                                                                                                                                         |
+| tech-leader 是主会话身份                                | 调用 `start-flow` 时读取 `roles/tech-leader.md` 正文；可选 `claude --agent coding-flow:tech-leader` | 可行                 | 不用 hook，流程结束后由 `start-flow` 释放；插件根 `settings.json` 的 `agent` 键已被 `validate` 提示弃用且后续将停止应用，插件不再提供；职责以消息注入方式生效，不替换系统提示，遵循程度在验证 `start-flow` 时确认 |
+| 五种后台角色                                            | 清单显式引用 `roles/<name>.md`                                                                              | 可行                 | 字段见 §2                                                                                                                                                                                                         |
 | 后台任务派出不等                                        | Agent 工具 + 完工通知                                                                                | 可行                 | 交互会话里子代理默认全在后台                                                                                                                                                                                      |
 | 前台任务做完才往后                                      | tech-leader 派出后等完工通知再继续                                                                   | 可行，改口径         | 见 §3                                                                                                                                                                                                             |
 | `ref` 等待：目标完成后结果送达                          | SendMessage 续跑已停下的子代理                                                                       | 可行                 | 运行中送达时序未确认，见 §4                                                                                                                                                                                       |
@@ -75,7 +75,7 @@ AskUserQuestion 在所有子代理里都被移除，即使写进 `tools` 也不�
 
 **跨会话恢复**。不用 hook：新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `coding-flow/<需求名>/flow.yaml` 接着推进，tech-leader 职责随它一起加载。插件根的 CLAUDE.md 不会被加载，`.claude/rules` 也没有插件来源，别走这条路。
 
-**目录与校验**。`skills/`、`agents/`、`hooks/hooks.json`、`workflows/`、`bin/`、`settings.json` 是被识别的；`scripts/`、`templates/`、`tests/` 只是约定，不被识别也不被拒绝，`validate --strict` 本地通过。注意 `agents/` 下的子目录会递归加载成 agent，模板不要放在那里。
+**目录与校验**。角色定义放在 `roles/`。在 `.claude-plugin/plugin.json` 的 `agents` 中列出每个 `./roles/<name>.md`，宿主按 `coding-flow:<name>` 注册。严格校验要求路径以 `.md` 结尾。角色省略 `tools` 时使用默认工具集。
 
 **插件下发不了的东西**。插件 `settings.json` 只认 `agent` 和 `subagentStatusLine`（且 `agent` 键已被 `validate` 提示弃用、后续将停止应用，不能作为长期接管主会话的依赖），不能下发环境变量和权限 allow 规则。子代理写文件、调脚本需要的授权，由用户在自己的 settings 里配，或者用 auto 权限模式。README 要写清。
 
@@ -102,6 +102,8 @@ workflow 脚本是纯 JavaScript，能做的是 `agent()`、`parallel()`、`pipe
 ## 9. 已实测与待实测
 
 已实测（`-p` 非交互、本机）：主会话按插件 agent 跑；非标准目录过 `validate --strict`；同名实例共享 `memory` 且启动时是快照；同会话 6 个子代理并发 Edit 不丢更新，跨进程不加锁会丢；`-p` 下 AskUserQuestion 不存在且会话照常 success；`tools` 白名单要写 `Agent(<插件>:<agent>)` 全名；validate 提示插件 agent 键已弃用（--strict 下仍通过）。
+
+清单的 `agents` 数组逐项引用 `./roles/<name>.md` 时，隔离插件通过 `claude plugin validate --strict`，会话初始化按 `coding-flow:<name>` 列出角色。
 
 待实测：
 

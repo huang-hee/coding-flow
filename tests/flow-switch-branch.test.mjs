@@ -20,7 +20,7 @@ function loadSwitchBranch(overrides) {
     applyRuleList() {},
     isGitRepo: () => true,
     getRepoRoot: () => '/repo',
-    generateSkillResult: (data, success, reason) => ({ data, success, reason, model: 'flow-switch-branch@coding-flow' }),
+    generateSkillResult: (data, success, reason) => ({ data, success, reason }),
     ...overrides,
   }
   const exports = {}

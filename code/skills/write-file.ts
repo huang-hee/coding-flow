@@ -153,14 +153,14 @@ function fullWritePath(file: string): string {
  * @param output 写入文件地址：目录或文件路径，没给或者不合法时按项目结构由模型生成一个地址
  * @param template 参考模板：模板内容或文件路径，没给时按无参考模板的场景走
  * @param rules 对写入内容的要求；可以是文件路径或者内容列表；没有传入则只有上下文里已加载的规则和模板结构里的要求参与
- * @returns 成功、结果数据和模型信息。未写入或被中断时，结果数据只含状态；写入成功时附写入路径、性质、最终骨架，有模板结构时附章节占比。异常记在外层原因中
+ * @returns 成功和结果数据。未写入或被中断时，结果数据只含状态；写入成功时附写入路径、性质、最终骨架，有模板结构时附章节占比。异常记在外层原因中
  */
 export default async function writeFile(
   content: string | string[],
   output?: string,
   template?: string,
   rules?: string | string[],
-): Promise<ISkillResult<IWriteFileResult> & { model: string }> {
+): Promise<ISkillResult<IWriteFileResult>> {
   // 所有异常信息
   const all_errors: string[] = []
   // 规则约定：定出规则列表并让它对后面的整个过程持续生效，读取异常不阻断；写入内容是要写进文件的正文，不从中提取要求

@@ -238,14 +238,14 @@ function getPullRequestLink(branch: string, remote: string | undefined): string 
  * @param branch 需要提交的分支 没有传入则以当前分支作为提交的分支
  * @param message 提交信息，文件路径或内容；没有传入则按改动内容汇总
  * @param rules 对这次提交的要求，文件路径或内容，可以给多个；没有传入则只有上下文里已加载的规则参与
- * @returns 成功、结果数据和模型信息。未提交时结果数据只有状态；本地提交成功后保留提交信息与提交号，推送成功后可附链接。异常汇总在外层原因中
+ * @returns 成功和结果数据。未提交时结果数据只有状态；本地提交成功后保留提交信息与提交号，推送成功后可附链接。异常汇总在外层原因中
  */
 export default async function flowCommit(
   files?: string[],
   branch?: string,
   message?: string,
   rules?: string | string[],
-): Promise<ISkillResult<IFlowCommitResult> & { model: string }> {
+): Promise<ISkillResult<IFlowCommitResult>> {
   const res: IFlowCommitResult = { status: EFlowCommitStatus.NOT_COMMITTED }
   // 所有异常信息
   const all_errors: string[] = []

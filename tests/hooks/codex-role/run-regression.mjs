@@ -10,6 +10,9 @@ import { observationSummary } from './judgment.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repo = resolve(here, '../../..')
+if (!existsSync(join(repo, 'adapters/codex/hooks.json'))) {
+  throw new Error('此回归针对旧版 Codex 角色注入，请在包含旧插件 hook 的历史检出中运行。')
+}
 const runId =
   new Date()
     .toISOString()

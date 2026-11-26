@@ -52,7 +52,7 @@ const holdRefreshLock = async (path) => {
   }
 }
 
-test('共享市场安装、保留启用范围的刷新、免初始化的职责注入', async (t) => {
+test('共享市场安装、保留启用范围的刷新与旧缓存清理', async (t) => {
   const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'coding-flow-plugin-test-')))
   t.after(() => rmSync(temporary, { recursive: true, force: true }))
   const source = join(temporary, 'source')
@@ -64,8 +64,7 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
     '.claude-plugin',
     '.codex-plugin',
     '.scripts',
-    'adapters',
-    'agents',
+    'roles',
     'skills',
     'scripts',
     'hooks',
@@ -93,6 +92,7 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
 
   // 未安装时的后台检查不调用安装命令，也不改动源清单。
   const manifestPath = join(source, '.codex-plugin/plugin.json')
+  assert.equal(Object.hasOwn(JSON.parse(readFileSync(manifestPath, 'utf8')), 'hooks'), false)
   const before = statSync(manifestPath).mtimeMs
   assert.equal(
     run('node', ['.scripts/refresh-codex-plugin-hook.mjs'], {
@@ -104,15 +104,14 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
   assert.equal(statSync(manifestPath).mtimeMs, before)
 
   const codexAvailable = spawnSync('codex', ['--version'], { env, encoding: 'utf8' }).status === 0
-  let installed = source
   if (codexAvailable) {
     run('git', ['init', '--quiet'])
     run('codex', ['plugin', 'marketplace', 'add', source, '--json'], { cwd: consumer })
-    installed = JSON.parse(run('codex', ['plugin', 'add', 'coding-flow@coding-flow', '--json'], { cwd: consumer })).installedPath
+    const installed = JSON.parse(run('codex', ['plugin', 'add', 'coding-flow@coding-flow', '--json'], { cwd: consumer })).installedPath
     assert.notEqual(installed, source)
     assert.equal(existsSync(join(installed, 'adapters/codex/skills/setup-codex/SKILL.md')), false)
     assert.equal(existsSync(join(installed, 'scripts/sync-codex-agents.mjs')), false)
-    assert.equal(readFileSync(join(installed, 'scripts/codex-role-hook.mjs'), 'utf8'), readFileSync(join(source, 'scripts/codex-role-hook.mjs'), 'utf8'))
+    assert.deepEqual(readFileSync(join(installed, 'roles/engineer.md')), readFileSync(join(source, 'roles/engineer.md')))
     assert.equal(existsSync(join(installed, '.agents/plugins')), false)
 
     // 即使新位置的模板已经齐全，缓存单独残留的旧目录也要随原生刷新移除。
@@ -127,6 +126,18 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
     }
     assert.equal(reload().refreshed, false)
 
+    // 每个旧目录单独残留时也会触发刷新，即使当前运行时文件已一致。
+    const oldRoles = join(installed, 'agents')
+    cpSync(join(source, 'roles'), oldRoles, { recursive: true })
+    assert.equal(reload().refreshed, true)
+    assert.equal(existsSync(oldRoles), false)
+    const oldAdapter = join(installed, 'adapters/codex')
+    mkdirSync(oldAdapter, { recursive: true })
+    writeFileSync(join(oldAdapter, 'hooks.json'), '{}\n')
+    assert.equal(reload().refreshed, true)
+    assert.equal(existsSync(oldAdapter), false)
+    assert.equal(reload().refreshed, false)
+
     // 从旧缓存升级时，安装器也必须移除已从源目录删除的初始化组件。
     const obsoleteSetup = join(installed, 'adapters/codex/skills/setup-codex')
     mkdirSync(obsoleteSetup, { recursive: true })
@@ -138,7 +149,14 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
     assert.equal(existsSync(join(installed, 'scripts/sync-codex-agents.mjs')), false)
     assert.equal(existsSync(join(installed, 'scripts/codex-agents-hook.mjs')), false)
 
-    // 从实际宿主目录确认共享技能与两个插件 hook 都由安装缓存提供。
+    // 已移除的角色注入脚本单独残留时，也应触发缓存清理。
+    const oldRoleHook = join(installed, 'scripts/codex-role-hook.mjs')
+    writeFileSync(oldRoleHook, '// obsolete role hook fixture\n')
+    assert.equal(reload().refreshed, true)
+    assert.equal(existsSync(oldRoleHook), false)
+    assert.equal(reload().refreshed, false)
+
+    // 从实际宿主目录确认安装缓存提供共享技能，插件未注册 hook。
     const server = spawn('codex', ['app-server', '--stdio'], { cwd: consumer, env, stdio: ['pipe', 'pipe', 'ignore'] })
     t.after(() => server.kill())
     const pending = new Map()
@@ -177,36 +195,7 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
         pluginName: 'coding-flow',
       })
       assert.ok(!plugin.onboardingSkill)
-      assert.equal(plugin.hooks.length, 2)
-      const { data } = await rpc(4, 'hooks/list', { cwds: [source] })
-      const roleHook = data[0].hooks.find((hook) => hook.pluginId === 'coding-flow@coding-flow' && hook.eventName === 'subagentStart')
-      assert.equal(roleHook?.enabled, true)
-      assert.equal(roleHook?.trustStatus, 'untrusted')
-
-      const checkDispatch = (taskName) => {
-        const output = run('node', ['.scripts/refresh-codex-plugin-hook.mjs'], {
-          input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: source, tool_name: 'spawn_agent', tool_input: { task_name: taskName } }),
-        })
-        return JSON.parse(output.trim() || '{}').hookSpecificOutput
-      }
-      const untrusted = checkDispatch('cf_engineer__login')
-      assert.equal(untrusted?.permissionDecision, 'deny')
-      assert.match(untrusted.permissionDecisionReason, /\/hooks/)
-      assert.equal(checkDispatch('ordinary_task'), undefined)
-
-      // 仅在临时配置中模拟已审核的版本；修改技能后，第一次派发就应发现审核已失效。
-      const [declarationHash, contentHash] = roleHook.currentHash.split('/')
-      appendFileSync(
-        userConfig,
-        `\n[hooks.state.${JSON.stringify(roleHook.key)}]\ntrusted_hash = ${JSON.stringify(declarationHash)}\ntrusted_content_hash = ${JSON.stringify(contentHash)}\n`,
-      )
-      assert.equal(checkDispatch('cf_engineer__login'), undefined)
-      const skillPath = join(source, 'skills/implement/SKILL.md')
-      appendFileSync(skillPath, '\n待审核的技能正文\n')
-      const modified = checkDispatch('cf_engineer__login')
-      assert.equal(modified?.permissionDecision, 'deny')
-      assert.match(modified.permissionDecisionReason, /modified/)
-      assert.equal(checkDispatch('cf_engineer__login')?.permissionDecision, 'deny')
+      assert.deepEqual(plugin.hooks, [])
     } finally {
       server.kill()
       lines.close()
@@ -234,13 +223,13 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
         configure(globalEnabled, projectEnabled)
         const userBefore = readFileSync(userConfig)
         const projectBefore = readFileSync(projectConfig)
-        const cachedRole = join(installed, 'agents/engineer.md')
+        const cachedRole = join(installed, 'roles/engineer.md')
         const cacheBefore = readFileSync(cachedRole)
-        appendFileSync(join(source, 'agents/engineer.md'), `\n刷新场景 ${globalEnabled}/${projectEnabled}\n`)
+        appendFileSync(join(source, 'roles/engineer.md'), `\n刷新场景 ${globalEnabled}/${projectEnabled}\n`)
         assert.equal(reload().refreshed, expected)
         assert.deepEqual(readFileSync(userConfig), userBefore)
         assert.deepEqual(readFileSync(projectConfig), projectBefore)
-        assert.deepEqual(readFileSync(cachedRole), expected ? readFileSync(join(source, 'agents/engineer.md')) : cacheBefore)
+        assert.deepEqual(readFileSync(cachedRole), expected ? readFileSync(join(source, 'roles/engineer.md')) : cacheBefore)
       })
     }
     configure(false, true)
@@ -255,8 +244,8 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
     const releaseLock = await holdRefreshLock(lock)
     try {
       assert.equal(reload({ timeout: 2000 }).refreshed, false)
-      appendFileSync(join(source, 'agents/engineer.md'), '\n外部编辑\n')
-      const cachedBeforeQuery = readFileSync(join(installed, 'agents/engineer.md'))
+      appendFileSync(join(source, 'roles/engineer.md'), '\n外部编辑\n')
+      const cachedBeforeQuery = readFileSync(join(installed, 'roles/engineer.md'))
       assert.equal(
         run('node', ['.scripts/refresh-codex-plugin-hook.mjs'], {
           input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'git status --short' } }),
@@ -264,14 +253,14 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
         }),
         '',
       )
-      assert.deepEqual(readFileSync(join(installed, 'agents/engineer.md')), cachedBeforeQuery)
+      assert.deepEqual(readFileSync(join(installed, 'roles/engineer.md')), cachedBeforeQuery)
     } finally {
       await releaseLock()
     }
     const userBefore = readFileSync(userConfig)
     assert.equal(run('node', ['.scripts/refresh-codex-plugin-hook.mjs'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit' }) }), '')
     assert.deepEqual(readFileSync(userConfig), userBefore)
-    assert.deepEqual(readFileSync(join(installed, 'agents/engineer.md')), readFileSync(join(source, 'agents/engineer.md')))
+    assert.deepEqual(readFileSync(join(installed, 'roles/engineer.md')), readFileSync(join(source, 'roles/engineer.md')))
 
     // 安装器失败时不触碰用户配置和既有缓存，下一次仍能重试。
     const nativeManifest = readFileSync(manifestPath)
@@ -281,43 +270,17 @@ test('共享市场安装、保留启用范围的刷新、免初始化的职责�
     assert.deepEqual(readFileSync(userConfig), userBefore)
     assert.deepEqual(readFileSync(join(installed, '.codex-plugin/plugin.json')), cachedManifest)
     writeFileSync(manifestPath, nativeManifest)
-  } else t.diagnostic('未安装 Codex CLI，跳过市场安装与缓存刷新；直接验证职责注入脚本。')
 
-  // 子任务从安装缓存读取职责；使用项目不需要任何初始化文件。
-  const transcript = join(temporary, 'child.jsonl')
-  const meta = {
-    id: 'child-1',
-    session_id: 'root-1',
-    parent_thread_id: 'root-1',
-    agent_path: '/root/cf_engineer__login',
-    source: { subagent: { thread_spawn: { parent_thread_id: 'root-1', agent_path: '/root/cf_engineer__login', agent_role: null } } },
-  }
-  writeFileSync(transcript, JSON.stringify({ type: 'session_meta', payload: meta }) + '\n')
-  const hook = (event) =>
-    JSON.parse(
-      run('node', [join(installed, 'scripts/codex-role-hook.mjs')], {
-        cwd: consumer,
-        input: JSON.stringify({
-          hook_event_name: event,
-          cwd: consumer,
-          agent_type: 'default',
-          agent_id: 'child-1',
-          session_id: 'root-1',
-          transcript_path: transcript,
-        }),
-      }),
+    const role = 'roles/engineer.md'
+    appendFileSync(join(source, role), '\n插件更新验证\n')
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => promisify(execFile)('node', ['.scripts/refresh-codex-plugin.mjs'], { cwd: source, env, timeout: 10000 })),
     )
-  const instructions = () => hook('SubagentStart').hookSpecificOutput.additionalContext
-  assert.match(hook('SessionStart').hookSpecificOutput.additionalContext, /cf_<岗位标记>/)
-  assert.match(instructions(), /"role":"engineer"/)
-  assert.equal(existsSync(join(consumer, '.codex')), false)
-  appendFileSync(join(source, 'agents/engineer.md'), '\n插件更新验证\n')
-  await Promise.all(Array.from({ length: 6 }, () => promisify(execFile)('node', ['.scripts/refresh-codex-plugin.mjs'], { cwd: source, env, timeout: 10000 })))
-  assert.match(instructions(), /插件更新验证/)
-  assert.equal(existsSync(join(consumer, '.codex')), false)
-  if (codexAvailable) assert.equal(reload().refreshed, false)
-  if (codexAvailable) {
+    assert.equal(results.filter(({ stdout }) => JSON.parse(stdout).refreshed).length, 1)
+    assert.deepEqual(readFileSync(join(installed, role)), readFileSync(join(source, role)))
+    assert.equal(existsSync(join(consumer, '.codex')), false)
+    assert.equal(reload().refreshed, false)
     run('codex', ['plugin', 'remove', 'coding-flow@coding-flow', '--json'], { cwd: consumer })
     assert.equal(existsSync(installed), false)
-  }
+  } else t.diagnostic('未安装 Codex CLI，跳过市场安装与缓存刷新。')
 })

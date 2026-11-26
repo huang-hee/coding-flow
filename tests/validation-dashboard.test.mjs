@@ -81,6 +81,20 @@ test('strict reports from three host labels share one contract and renderer', as
   assert.throws(() => validateReport(fixture(), { strict: true }), /\$\.host/)
 })
 
+test('strict validation rejects conflicting run provenance in either arm', () => {
+  const report = strictFixture()
+  for (const index of [0, 2]) {
+    const run = report.runs[index]
+    for (const field of ['host', 'batch', 'assetVersion']) {
+      run[field] = 'different'
+      assert.throws(() => validateReport(report, { strict: true }), error =>
+        error.message.includes(`$.runs[${index}].${field}`))
+      run[field] = report[field]
+    }
+  }
+  assert.equal(validateReport(report, { strict: true }), report)
+})
+
 test('schema rejects malformed structures, labels, answers and usage with precise paths', () => {
   for (const [mutate, path] of [
     [r => { r.scenarios = 'S' }, /\$\.scenarios/],

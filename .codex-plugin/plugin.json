@@ -36,6 +36,5 @@
     "composerIcon": "./assets/coding-flow-icon.png",
     "logo": "./assets/coding-flow-icon.png"
   },
-  "skills": "./skills/",
-  "hooks": "./adapters/codex/hooks.json"
+  "skills": "./skills/"
 }

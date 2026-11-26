@@ -136,7 +136,7 @@ function resolveStartPoint(from?: string): { start_point?: string; error?: strin
  * @param rules 对这次切分支的要求，文件路径或内容，可以给多个；没有传入则只有上下文里已加载的规则参与
  * @returns 返回是否执行成功；结果数据里有切换状态、新建用的起点、目标分支、带过去的没提交的文件、切换前目标分支在本地和远端的状态
  */
-export default async function flowSwitchBranch(to: string, from?: string, rules?: string | string[]): Promise<ISkillResult<IFlowBranchSwitchResult> & { model: string }> {
+export default async function flowSwitchBranch(to: string, from?: string, rules?: string | string[]): Promise<ISkillResult<IFlowBranchSwitchResult>> {
   const res: IFlowBranchSwitchResult = { status: EFlowBranchSwitchStatus.NOT_SWITCHED }
   // 所有不阻塞的异常信息
   const all_errors: string[] = []

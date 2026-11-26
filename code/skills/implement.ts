@@ -347,7 +347,7 @@ export default async function implement(
   work_branch?: string,
   rules?: string | string[],
   max_self_test_rounds = 3,
-): Promise<ISkillResult<IImplementResult> & { model: string }> {
+): Promise<ISkillResult<IImplementResult>> {
   const res: IImplementResult = { status: EImplementStatus.INTERRUPTED }
   const is_git_repo = isGitRepo()
   // 1、默认规则1提取缺省参数值，严格验证场景类型、内容和工作分支

@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const schema = JSON.parse(await readFile(new URL('report.schema.json', import.meta.url), 'utf8'))
+const sourceFields = ['host', 'batch', 'assetVersion']
 const nonblank = value => typeof value === 'string' && /\S/.test(value)
 const invalid = (path, reason) => { throw new Error(`报告无效或重复：${path} ${reason}`) }
 const types = {
@@ -54,7 +55,7 @@ export function validateReport(report, { strict = false } = {}) {
     ids.add(id)
   }
   if (strict) {
-    for (const field of ['host', 'batch', 'assetVersion', 'findings']) {
+    for (const field of [...sourceFields, 'findings']) {
       if (!nonblank(report[field])) invalid(`$.${field}`, '新报告必须记录来源与总结')
     }
   }
@@ -66,8 +67,12 @@ export function validateReport(report, { strict = false } = {}) {
     keys.add(key)
     if (r.arm === 'use' && !r.delivery) invalid(`${path}.delivery`, '组件组须包含交付判定')
     if (r.arm === 'plain' && Object.hasOwn(r, 'delivery')) invalid(`${path}.delivery`, '对照组只判业务')
-    if (strict && typeof r.modelVerified !== 'boolean') invalid(`${path}.modelVerified`, '新报告须明确模型身份是否核实')
-    if (strict && r.arm === 'use' && !r.delivery.pass) {
+    if (!strict) continue
+    for (const field of sourceFields) {
+      if (Object.hasOwn(r, field) && r[field] !== report[field]) invalid(`${path}.${field}`, `须与报告顶层 $.${field} 一致`)
+    }
+    if (typeof r.modelVerified !== 'boolean') invalid(`${path}.modelVerified`, '新报告须明确模型身份是否核实')
+    if (r.arm === 'use' && !r.delivery.pass) {
       for (const field of ['expect', 'actual']) {
         if (!nonblank(r.delivery[field])) invalid(`${path}.delivery.${field}`, '交付不符合须提供对应的期望与实际表现')
       }

@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { analyzeParent } from './analyze.mjs'
 import { classifyReport } from './judgment.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const repo = resolve(here, '../../..')
 const message = (role, text, phase) => ({ type: 'response_item', payload: { type: 'message', role, phase, content: [{ text }] } })
 
 function fixture(t, mode = 'with', ordinary = false) {
@@ -22,10 +21,16 @@ function fixture(t, mode = 'with', ordinary = false) {
   const observerContext = `独立测试观察凭据：${token}`
   const rootPath = join(directory, 'root.jsonl')
   const childPath = join(directory, 'child.jsonl')
-  const dispatch = readFileSync(join(repo, 'adapters/codex/dispatch.md'), 'utf8').trim()
-  const roleBody = readFileSync(join(repo, 'agents/engineer.md'), 'utf8')
-    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
-    .trim()
+  const installed = join(directory, 'installed')
+  const dispatch = '旧版 Codex 派发约定测试样本'
+  const roleBody = '工程师职责测试样本'
+  mkdirSync(join(installed, 'adapters/codex'), { recursive: true })
+  mkdirSync(join(installed, 'agents'))
+  writeFileSync(join(installed, 'adapters/codex/dispatch.md'), dispatch + '\n')
+  for (const role of ['tech-leader', 'pd-assistant', 'ui', 'engineer', 'tester', 'reviewer']) {
+    const body = role === 'engineer' ? roleBody : `${role} 的职责测试样本`
+    writeFileSync(join(installed, `agents/${role}.md`), `---\nname: ${role}\n---\n\n${body}\n`)
+  }
   const loaded = mode === 'with' && !ordinary
   const formal = `coding-flow 角色加载标识：${JSON.stringify({ role: 'engineer', task_name: name, agent_id: agentId })}\n\n${roleBody}\n\n${dispatch}`
   const developers = [observerContext, ...(loaded ? [formal] : [])]
@@ -68,7 +73,7 @@ function fixture(t, mode = 'with', ordinary = false) {
       model: 'gpt-6.1-sol',
       rootId,
       hooks,
-      installedPath: repo,
+      installedPath: installed,
       consumer: directory,
       runtime: { completed: true, exitCode: 0, timedOut: false },
     })
