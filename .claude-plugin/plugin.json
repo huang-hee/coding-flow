@@ -6,6 +6,7 @@
   "displayName": "Coding Flow",
   "keywords": ["workflow", "develop", "agent", "skills"],
   "icon": "./assets/coding-flow-icon.png",
+  "hooks": "./hooks/claude.json",
   "agents": [
     "./roles/engineer.md",
     "./roles/pd-assistant.md",

@@ -16,7 +16,7 @@
 | `skills/`                         | 插件的技能                                                                                |
 | `code/`                           | 角色和技能的逻辑代码、类型定义                                                            |
 | `skills/start-flow/templates/`    | 默认流程 `flow.yaml` 与五份文档模板                                                       |
-| `hooks/`、`scripts/`              | 数据红线的 hook 入口与扫描脚本                                                            |
+| `hooks/`、`hooks.json`、`scripts/` | 三宿主工具入参脱敏的 hook 配置、入口与规则，见[执行逻辑与维护指南](docs/hooks/红线脱敏执行逻辑与维护指南.md) |
 | `tests/`                          | 脚本回归测试，以及技能、角色的验证记录                                                    |
 | `docs/`                           | 方案文档、流程文件定义、各平台可行性报告、分享用的图和 PPT                                |
 | `.scripts/`                       | 仓库自己的检查与校验脚本，不属于插件功能                                                  |
@@ -143,13 +143,12 @@ Claude Code、Codex 和 Antigravity 共用上述技能目录。
 
 | 组件                           | 作用                                                                                                               | 状态                                      |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
-| `hooks/data-redline-guard.sh`  | 数据红线的 PreToolUse 兜底：工具调用前扫描输入，命中疑似凭证就阻断                                                 | 还没有写进 `hooks/hooks.json`，目前不生效 |
-| `scripts/data-redline-lib.sh`  | 凭证模式表，guard 与扫描器共用                                                                                     | 可用                                      |
-| `scripts/data-redline-scan.sh` | 在内容进入 Git 之前逐文件扫描真实凭证                                                                              | 可用                                      |
+| `hooks/claude.json`、`hooks/codex.json`、`hooks.json` | 注册 Claude Code、Codex 和 Antigravity 的同步 `PreToolUse` hook | 已接入 |
+| `scripts/redline-hook.mjs`、`scripts/redline-rules.mjs` | 统一处理三宿主工具入参中的凭证字面值，并按宿主协议交回工具调用 | 可用，依赖宿主能启动 Node.js |
 | `code/types/`                  | 公共类型和各技能的类型定义，`flow.yaml` 的在 `common.ts`                                                           | 可用                                      |
 | `skills/start-flow/templates/` | 默认流程 `flow.yaml`，以及需求、UI 方案、技术方案、测试方案、交付总结五份文档模板                                  | 可用                                      |
 | `code/index.ts`                | 流程入口                                                                                                           | 空壳                                      |
-| `tests/`                       | 数据红线模式的正反例回归，`bash tests/data-redline.test.sh`；`tests/skills/`、`tests/agents/` 下是各组件的验证记录 | 可用                                      |
+| `tests/` | `node --test tests/data-redline.test.mjs` 验证脱敏规则与三宿主响应协议。组件验证记录见 `tests/skills/`、`tests/agents/` | 可用 |
 
 `roles/` 定义六个岗位。tech-leader 主导流程和任务派发，pd-assistant、ui、engineer、tester、reviewer 承担后台任务。
 
@@ -166,7 +165,7 @@ Claude Code、Codex 和 Antigravity 共用上述技能目录。
 | 编排 + 并行 | 先做什么后做什么、哪些同时做。流程状态落在业务仓库的 `coding-flow/<需求名>/flow.yaml`，节点串行、任务并行，依赖只用 `ref` |
 | 卡口        | 哪里要人确认。5 个固定卡口加轮次卡口，确认必须是用户的明确选择                                                            |
 | 模板        | 文档长什么样。需求、UI 方案、技术方案、测试方案、交付总结五份骨架                                                         |
-| 数据边界    | 什么不能出本机。真实凭证不进对话、产物、提交，扫到就脱敏，不停不问不拦                                                    |
+| 数据边界 | 工具执行前替换入参中命中的凭证字面值，命中后交回宿主继续调用 |
 
 默认流程九个节点：clarify → specs → docs → develop → integrate → prepare-review → test → review → deliver。想看它动起来，在浏览器里打开 [docs/assets/flow-demo.html](docs/assets/flow-demo.html)。
 
@@ -182,7 +181,7 @@ Claude Code、Codex 和 Antigravity 共用上述技能目录。
 
 ## 当前状态
 
-方案已定稿，插件在搭建中。已有的部分：六个角色 agent、[技能索引](#技能)中列出的技能，流程文件类型、默认流程模板与五份文档模板，Claude Code / Codex / Antigravity 三端清单与校验，数据红线的扫描脚本、hook 入口和回归测试。其余技能与 hooks 配置逐步补齐。
+方案已定稿，插件在搭建中。已有的部分：六个角色 agent、[技能索引](#技能)中列出的技能，流程文件类型、默认流程模板与五份文档模板，Claude Code / Codex / Antigravity 三端清单与校验，三宿主工具入参脱敏的 hook 配置、共享规则和回归测试。其余技能逐步补齐。
 
 路线：
 

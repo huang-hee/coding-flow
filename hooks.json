@@ -1,0 +1,15 @@
+{
+  "coding-flow-redline": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/redline-hook.mjs --host antigravity || more < ./hooks/antigravity-allow.json"
+          }
+        ]
+      }
+    ]
+  }
+}

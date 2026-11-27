@@ -10,13 +10,13 @@
         <mxCell id="v2" value="工具入参脱敏" style="text;html=1;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=22;fontStyle=1;fontColor=#33384A;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="58" y="32" width="400" height="32" />
         </mxCell>
-        <mxCell id="v3" value="三个宿主共用一套规则，在工具执行前决定放行原入参还是回传脱敏后的入参" style="text;html=1;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;fontColor=#5C606E;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="58" y="64" width="482" height="24" />
+        <mxCell id="v3" value="三个宿主统一通过 node 调用同一入口，在工具执行前决定放行原入参还是回传脱敏后的入参" style="text;html=1;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;fontColor=#5C606E;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="58" y="64" width="571" height="24" />
         </mxCell>
         <mxCell id="v4" value="&lt;b&gt;宿主触发 PreToolUse&lt;/b&gt;" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#FBDBD1;strokeColor=#B09992;fontColor=#712A14;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="60" y="120" width="240" height="56" />
         </mxCell>
-        <mxCell id="v5" value="&lt;b&gt;能找到 node？&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#F6DEB6;strokeColor=#AC9B7F;fontColor=#714E14;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
+        <mxCell id="v5" value="&lt;b&gt;能启动 node？&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#F6DEB6;strokeColor=#AC9B7F;fontColor=#714E14;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="60" y="220" width="240" height="88" />
         </mxCell>
         <mxCell id="v6" value="&lt;b&gt;提取可脱敏入参&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#1F2865;font-weight:normal&quot;&gt;豁免本地路径与编辑旧值匹配字段&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#D2D6F1;strokeColor=#9396A9;fontColor=#1F2865;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
@@ -28,7 +28,7 @@
         <mxCell id="v8" value="&lt;b&gt;替换为固定占位符&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#FFFFFF;font-weight:normal&quot;&gt;按宿主协议返回改写后的入参&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#3B6FC2;strokeColor=#3B6FC2;fontColor=#FFFFFF;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="60" y="644" width="240" height="72" />
         </mxCell>
-        <mxCell id="v9" value="&lt;b&gt;跳过脱敏&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#256058;font-weight:normal&quot;&gt;无阻塞放行原入参&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#D8F0ED;strokeColor=#97A8A6;fontColor=#256058;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
+        <mxCell id="v9" value="&lt;b&gt;保留原入参&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#256058;font-weight:normal&quot;&gt;继续按宿主权限策略处理&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#D8F0ED;strokeColor=#97A8A6;fontColor=#256058;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="390" y="228" width="220" height="72" />
         </mxCell>
         <mxCell id="v10" value="&lt;b&gt;保留原入参&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#256058;font-weight:normal&quot;&gt;原有权限策略继续生效&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#D8F0ED;strokeColor=#97A8A6;fontColor=#256058;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
@@ -38,16 +38,16 @@
           <mxGeometry as="geometry" x="700" y="644" width="210" height="72" />
         </mxCell>
         <mxCell id="v12" value="" style="rounded=1;arcSize=8;absoluteArcSize=1;fillColor=#FFF6CE;strokeColor=#A6A086;strokeWidth=1;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="960" y="120" width="320" height="192" />
+          <mxGeometry as="geometry" x="960" y="120" width="320" height="150" />
         </mxCell>
-        <mxCell id="v13" value="&lt;b style=&quot;font-size:13px&quot;&gt;无阻塞启动与单入口&lt;/b&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;Claude 采用原生 Exec form 配合 onFailure: continue。&lt;/div&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;Codex 按平台探测 node，缺失时静默退出 0。&lt;/div&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;Antigravity 用双栖脚本兜底输出 allow，不污染 stdout。&lt;/div&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;有 node 时三端统一进入 scripts/redline-hook.mjs。&lt;/div&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#33384A;spacing=0;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="976" y="134" width="288" height="168" />
+        <mxCell id="v13" value="&lt;b style=&quot;font-size:13px&quot;&gt;三端统一直接调 node&lt;/b&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;三端配置直接调用 node 执行 scripts/redline-hook.mjs。&lt;/div&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;缺少 node 时，Claude Code 和 Codex 记录错误后继续。&lt;/div&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;Antigravity 在命令失败时读取固定的 allow 响应。&lt;/div&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#33384A;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="976" y="134" width="288" height="126" />
         </mxCell>
         <mxCell id="v14" value="" style="rounded=1;arcSize=8;absoluteArcSize=1;fillColor=#FFF6CE;strokeColor=#A6A086;strokeWidth=1;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="960" y="336" width="320" height="170" />
+          <mxGeometry as="geometry" x="960" y="294" width="320" height="170" />
         </mxCell>
-        <mxCell id="v15" value="&lt;b style=&quot;font-size:13px&quot;&gt;脱敏与豁免边界&lt;/b&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;占位符固定为 __REDACTED_&amp;lt;RULE_ID&amp;gt;__，显式跳过已脱敏串。&lt;/div&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;仅内置本地工具的指定路径与旧值匹配字段可豁免；MCP 工具全扫。&lt;/div&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;仅当替换前后文本不等时返回改写结构，不附加自动批准权限。&lt;/div&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#33384A;spacing=0;" vertex="1" parent="1">
-          <mxGeometry as="geometry" x="976" y="350" width="288" height="146" />
+        <mxCell id="v15" value="&lt;b style=&quot;font-size:13px&quot;&gt;脱敏与豁免边界&lt;/b&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;占位符固定为 __REDACTED_&amp;lt;RULE_ID&amp;gt;__，显式跳过已脱敏串。&lt;/div&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;递归传入键名与字段路径，覆盖文本与结构化对象参数。&lt;/div&gt;&lt;div style=&quot;margin-top:6px&quot;&gt;仅内置本地工具的指定路径与旧值匹配字段可豁免；MCP 工具全扫。&lt;/div&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#33384A;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="976" y="308" width="288" height="146" />
         </mxCell>
         <mxCell id="e16" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=12;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3B6FC2;strokeWidth=1.5;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#33384A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="v4" target="v5">
           <mxGeometry as="geometry" relative="1" />
