@@ -1,0 +1,142 @@
+<mxfile host="diagram-kit">
+  <diagram name="code-review 逻辑地图" id="diagram">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="v1" value="" style="rounded=1;arcSize=50;fillColor=#3B6FC2;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="36" width="6" height="50" />
+        </mxCell>
+        <mxCell id="v2" value="code-review 逻辑地图" style="text;html=1;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=22;fontStyle=1;fontColor=#33384A;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="58" y="32" width="400" height="32" />
+        </mxCell>
+        <mxCell id="v3" value="概括默认审查逻辑，外部要求统一按规则列表覆盖" style="text;html=1;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;fontColor=#5C606E;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="58" y="64" width="400" height="24" />
+        </mxCell>
+        <mxCell id="v4" value="&lt;b&gt;审查材料&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#1F2865;font-weight:normal&quot;&gt;文件范围 · 方案 · 实现与测试结果 · 上轮结果&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#D2D6F1;strokeColor=#9396A9;fontColor=#1F2865;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="326.0" width="290" height="78" />
+        </mxCell>
+        <mxCell id="v5" value="&lt;b&gt;全程适用的规则列表&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#714E14;font-weight:normal&quot;&gt;要求 &amp;gt; 内容要求 &amp;gt; 默认规则 &amp;gt; 上下文&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#F6DEB6;strokeColor=#AC9B7F;fontColor=#714E14;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="536.0" width="290" height="78" />
+        </mxCell>
+        <mxCell id="v6" value="&lt;b&gt;审查范围与快照&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#FFFFFF;font-weight:normal&quot;&gt;候选改动 · 指定范围 · 路径及内容哈希&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#3B6FC2;strokeColor=#3B6FC2;fontColor=#FFFFFF;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=16;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="490" y="421.0" width="280" height="100" />
+        </mxCell>
+        <mxCell id="v7" value="&lt;b&gt;默认执行主线&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#1F2865;font-weight:normal&quot;&gt;补全审查项 · 核对上轮 · 核查并通读&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#D2D6F1;strokeColor=#9396A9;fontColor=#1F2865;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="900" y="306.0" width="320" height="78" />
+        </mxCell>
+        <mxCell id="v8" value="&lt;b&gt;审查边界&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#714E14;font-weight:normal&quot;&gt;只读静态审查 · 只审范围内改动&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#F6DEB6;strokeColor=#AC9B7F;fontColor=#714E14;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="900" y="476.0" width="320" height="78" />
+        </mxCell>
+        <mxCell id="v9" value="&lt;b&gt;状态与明细&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#256058;font-weight:normal&quot;&gt;审查覆盖 · 上轮意见核对 · 新意见 · 新快照&lt;/span&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#D8F0ED;strokeColor=#97A8A6;fontColor=#256058;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="900" y="646.0" width="320" height="78" />
+        </mxCell>
+        <mxCell id="e10" value="输入" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=12;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3B6FC2;strokeWidth=1.5;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#33384A;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;" edge="1" parent="1" source="v4" target="v6">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e11" value="约束" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=12;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3B6FC2;strokeWidth=1.5;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#33384A;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.7;entryDx=0;entryDy=0;" edge="1" parent="1" source="v5" target="v6">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e12" value="驱动" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=12;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3B6FC2;strokeWidth=1.5;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#33384A;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.2;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="v6" target="v7">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="810" y="441.0" />
+              <mxPoint x="810" y="345.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e13" value="限定" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=12;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3B6FC2;strokeWidth=1.5;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#33384A;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="v8" target="v6">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="840" y="515.0" />
+              <mxPoint x="840" y="471.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14" value="形成" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=12;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3B6FC2;strokeWidth=1.5;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#33384A;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.8;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="v6" target="v9">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="810" y="501.0" />
+              <mxPoint x="810" y="685.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v15" value="&lt;b&gt;&lt;/b&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#FFF6CE;strokeColor=#A6A086;fontColor=#33384A;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="796.0" width="1150" height="350" />
+        </mxCell>
+        <mxCell id="v16" value="读图要点 · 条件与处理" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=16;fontColor=#33384A;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="810.0" width="1114" height="26" />
+        </mxCell>
+        <mxCell id="v17" value="读完审查内容和要求后，统一合并规则并使规则列表生效，再判读取异常。只有要求和审查内容里的明确规则可以覆盖默认做法。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="848.0" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v18" value="审查内容的文件读不到则中断，要求读不到只记异常。审查内容未给或为空时从上下文提取，仍没有也继续定范围。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="880.0" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v19" value="缺 CR 方案按项目规范和默认规则审。技术方案、实现任务都没有时不判方案匹配度。两种情况均记异常。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="912.0" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v20" value="范围：优先用实现与测试结果的改动文件，两者合并为空才读 Git 未提交改动。有上轮快照时以路径和内容哈希筛出新增、变化与删除。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="944.0" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v21" value="目录或模块只筛候选。点名文件在候选里按改动审，仍存在但不在候选里则整份审。方案材料只有明确指定为审查对象才入范围。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="976.0" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v22" value="审查项来自方案、项目规范和改动本身。有上轮结果时，已核查且代码未变的项不重建，可补提此前遗漏的错误。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="1008.0" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v23" value="上轮意见逐条判已解决、已关闭或未解决。本轮核查和通读发现的新问题列入意见清单，并关联审查项。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="1040.0" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v24" value="新快照移除上轮已删除文件，合入本轮已审文件的路径与最新内容哈希，其余上轮记录保留。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="1072.0" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v25" value="默认有本轮必改或上轮必改未解决则不通过。中断时结果数据只含状态。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="1104.0" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v26" value="" style="rounded=1;arcSize=4;absoluteArcSize=1;fillColor=#3B6FC2;strokeColor=#3B6FC2;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="1172.0" width="22" height="14" />
+        </mxCell>
+        <mxCell id="v27" value="核心对象" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#5C606E;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="100" y="1170.0" width="52" height="18" />
+        </mxCell>
+        <mxCell id="v28" value="" style="rounded=1;arcSize=4;absoluteArcSize=1;fillColor=#D2D6F1;strokeColor=#9396A9;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="180" y="1172.0" width="22" height="14" />
+        </mxCell>
+        <mxCell id="v29" value="输入与处理" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#5C606E;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="210" y="1170.0" width="64" height="18" />
+        </mxCell>
+        <mxCell id="v30" value="" style="rounded=1;arcSize=4;absoluteArcSize=1;fillColor=#F6DEB6;strokeColor=#AC9B7F;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="302" y="1172.0" width="22" height="14" />
+        </mxCell>
+        <mxCell id="v31" value="规则与边界" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#5C606E;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="332" y="1170.0" width="64" height="18" />
+        </mxCell>
+        <mxCell id="v32" value="" style="rounded=1;arcSize=4;absoluteArcSize=1;fillColor=#D8F0ED;strokeColor=#97A8A6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="424" y="1172.0" width="22" height="14" />
+        </mxCell>
+        <mxCell id="v33" value="结果" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#5C606E;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="454" y="1170.0" width="28" height="18" />
+        </mxCell>
+        <mxCell id="v34" value="读图：从中心对象向外看输入、规则、处理、边界和结果。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=12;fontColor=#5C606E;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="1204.0" width="336" height="20" />
+        </mxCell>
+        <mxCell id="v35" value="&lt;b&gt;&lt;/b&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;whiteSpace=wrap;html=1;fillColor=#FFF6CE;strokeColor=#A6A086;fontColor=#33384A;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=13;align=center;verticalAlign=middle;strokeWidth=1;spacing=6;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="120" width="1150" height="144" />
+        </mxCell>
+        <mxCell id="v36" value="规则约定与异常列表 · 全程适用" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=16;fontColor=#33384A;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="134" width="1114" height="26" />
+        </mxCell>
+        <mxCell id="v37" value="规则约定贯穿整个执行过程，按优先级处理规则冲突与默认做法。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="168" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v38" value="异常随过程记录并汇总返回；成功时也可能附带不阻塞的异常。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="194" width="1114" height="24" />
+        </mxCell>
+        <mxCell id="v39" value="图中不逐项展开；具体覆盖条件、记录方式和返回要求，以技能正文为准。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="88" y="220" width="1114" height="24" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

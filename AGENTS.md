@@ -42,7 +42,7 @@ Claude Code 与 Codex 共用 `.claude-plugin/marketplace.json`，市场名与唯
 - skill 的 frontmatter 必须有 `name` 和 `description` 两个 frontmatter 字段，其他agent平台兼容字段可以存在
 - 插件里不允许放任何团队或者用户个人专属内容，如团队工具使用、规范、API等等
 - 角色定义只维护 `roles/*.md`，`name` 与文件名一致，`description` 必填。Claude Code 在 `.claude-plugin/plugin.json` 的 `agents` 数组中逐个声明文件。仓库根禁止设置 `agents/`，避免 Antigravity 自动注册工具权限受限的自定义角色。Codex 清单只声明共享技能，角色职责由需要它的流程环节读取正文
-- Antigravity 通过 `.antigravity-plugin/plugin.json` 直接从仓库 URL 或本地目录安装。后续接入 Antigravity hook 时使用仓库根 `hooks.json` 与 `adapters/antigravity/`，与 Claude Code 的 `hooks/hooks.json` 路径隔离
+- Antigravity 通过 `.antigravity-plugin/plugin.json` 直接从仓库 URL 或本地目录安装。接入 Antigravity hook 时使用仓库根 `hooks.json` 与 `adapters/antigravity/`，与 Claude Code 的 `hooks/claude.json`、Codex 的 `hooks/codex.json` 路径隔离，不放置 `hooks/hooks.json`
 - 不生成 `.agents/plugins/marketplace.json`，不直接复制资产到开发项目的识别目录代替插件安装；`npm run plugin:reload` 只刷新 Codex 已安装的本地缓存
 - Antigravity 本地验证只用 `plugins.json` 的 entries 直读源码，无需刷新：本仓库内写被忽略的 `.agents/plugins.json`，跨仓库写全局 `~/.gemini/config/plugins.json`；`agy plugin install` 只装到全局并复制一份，只作正式安装方式
 - 开发 hook 写在本仓库忽略的 `.codex/config.toml`，调用 `.scripts/refresh-codex-plugin-hook.mjs`，只刷新已安装且在当前项目启用的本地缓存。启动和输入时同步检查，执行后异步检查。开发 hook 须通过 Codex 的信任审核

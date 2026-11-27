@@ -197,7 +197,7 @@ export enum ESkillName {
   /** 测试，按用例执行测试 */
   RUN_TEST = 'run-test',
   /** 代码 CR，按规范和方案审代码 */
-  REVIEW = 'review',
+  CODE_REVIEW = 'code-review',
   /** 测试返修循环：测试、修复、回归到通过 */
   TEST_FIX_LOOP = 'test-fix-loop',
   /** CR 测试返修循环：审查、修改、回归到通过 */

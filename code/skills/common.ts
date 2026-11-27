@@ -69,25 +69,40 @@ export function canWrite(value: string): boolean {
   }
 }
 
+interface IResolveFileContentOptions {
+  /** 只接受非空的普通文件，并返回实际读到的文件路径 */
+  strict_file?: true
+}
+
 /**
  * 读取传入参数，参数可能是路径或者文件内容，也可能是两者的列表
  * 是路径就读文件内容；路径不存在、不是文件、没有读权限、内容为空，都按没给处理返回 undefined；不是路径就当作内容本身
  * @param file 文件路径或文件内容参数，可传递单个，也可传递列表
+ * @param options 启用严格文件读取时，不是普通文件或内容为空都会记录异常，并返回成功读取的文件路径
  * @returns 文件内容和过程产生的异常信息
  */
-export function resolveFileContent(file?: string | string[]): { content?: string; errors: string[] } {
+export function resolveFileContent(file?: string | string[], options?: IResolveFileContentOptions): { content?: string; errors: string[]; paths?: string[] } {
   // 把参数解析成数组统一处理
   const values = Array.isArray(file) ? file : [file]
   const contents: string[] = []
   const errors: string[] = []
+  const paths: string[] = []
   // 这里在for里try catch 是为了把所有数据都处理完，来获取完整的异常信息
   if (values.length > 0) {
     // 存在则获取内容
     for (const value of values) {
-      if (value) {
+      if (value && (!options?.strict_file || value.trim())) {
         try {
           // 如果是文件路径，则读取文件内容，否则直接使用
-          const file_content = isLegalFilePath(value) ? readFileContent(value) : value
+          const is_path = isLegalFilePath(value)
+          if (is_path && options?.strict_file && !statSync(value).isFile()) {
+            throw new Error(`不是文件：${value}`)
+          }
+          const file_content = is_path ? readFileContent(value) : value
+          if (is_path && options?.strict_file) {
+            if (!file_content.trim()) throw new Error(`文件内容为空：${value}`)
+            paths.push(value)
+          }
           // 获取到内容则放进内容列表，最后按换行拼接，第一段前面不加换行
           if (file_content) contents.push(file_content)
         } catch (err) {
@@ -97,7 +112,7 @@ export function resolveFileContent(file?: string | string[]): { content?: string
     }
   }
   // 返回参数，没有内容按没给处理
-  return { content: contents.join('\n') || undefined, errors }
+  return { content: contents.join('\n') || undefined, errors, ...(paths.length > 0 ? { paths } : {}) }
 }
 
 /**
@@ -119,10 +134,15 @@ export declare function isInterrupted(err: unknown): boolean
  *     - 没传、没有内容或者读取文件内容失败时只用已加载规则文件里的相关要求，不阻断执行；读取传入规则时的异常记进 errors
  * @param rules 规则文件路径或文件内容参数，可传递单个，也可传递列表
  * @param content 已读取的内容，从中提取它带的要求；内容本身就是要写进文件的正文时不传
+ * @param options 传给 resolveFileContent 的文件读取选项
  * @returns - rule_list: 生效的规则列表，每条带上来源
  *          - errors: 读取传入规则时产生的异常信息
  */
-export declare function parseRuleList(rules?: string | string[], content?: string): { rule_list: IRuleItem[]; errors: string[] }
+export declare function parseRuleList(
+  rules?: string | string[],
+  content?: string,
+  options?: IResolveFileContentOptions,
+): { rule_list: IRuleItem[]; errors: string[] }
 
 /**
  * 模型行为：让规则列表在当前技能的整个执行生命过程中持续生效，从解析完成到执行结束每一步都按这份列表来，执行完后失效；执行中新加载进上下文的规则（比如读写文件时按路径加载的）按同一条优先级链并入。
