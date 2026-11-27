@@ -17,7 +17,10 @@ import { applyRuleList, generateSkillResult, parseRuleList, resolveFileContent }
 
 /** 技能默认规则：优先级在「要求」和「测试内容」里带的要求之下、路径、项目、全局规则之上，只有「要求」和「测试内容」里带的要求能覆盖它 */
 const DEFAULT_RULE_LIST: IRuleItem[] = [
-  { source: ERuleSource.SKILL, content: '只测不修：发现的问题记成缺陷返回，不改业务代码和配置；新写的文件只有项目本地文件和临时文件两种' },
+  {
+    source: ERuleSource.SKILL,
+    content: '只测不修：业务实现、业务配置或架构设计的问题记为缺陷。只允许新增或修改项目内的测试相关文件及仓库外临时文件。保留已有测试的原断言及其约束，项目内新增或修改的测试文件均记入「项目本地测试文件」',
+  },
   { source: ERuleSource.SKILL, content: '不处理分支：在当前工作区测，不检查、不切换分支' },
   {
     source: ERuleSource.SKILL,
@@ -220,7 +223,7 @@ declare function pickBlockedPart(test_case: ITestCaseItem, blockers: string[]): 
 /**
  * 模型执行：按测试方案和用例的手段执行用例，只执行没被卡点挡住的部分，对比执行结果和预期
  *  - 既有命令：项目里已有的检查、测试命令照跑；测试内容里带的自测留在项目里的测试文件、单测也按既有命令重跑，自测结论只作参考，不当作用例结果
- *  - 新增测试：按项目已有的测试目录和规范写成测试文件再跑，是项目本地文件，记进 records.local_test_files
+ *  - 新增测试：按项目已有的测试目录和规范新增用例或扩充现有测试，再运行。将本次新增或修改的项目内测试文件以相对路径记进 records.local_test_files
  *  - tmp 脚本：写到仓库外的临时目录再跑，记进 records.tmp_files；仅用于某个部分的文件注明该部分结果，共用文件保留各处用途
  *  - 手动实跑：实际操作，记下用了什么工具、做了什么、得到什么结果
  *  - 对比结果：一致 → 通过；部分一致 → 部分通过；不一致 → 不通过；不符合预期的部分写成缺陷记进 records.defect_list，带用例编号、复现步骤、期望表现、实际表现和异常信息

@@ -50,7 +50,7 @@ export enum ETestCaseType {
 export enum ETestMeans {
   /** 既有命令：项目里已有的检查、测试命令；自测留在项目里的测试文件、单测也按它重跑 */
   EXISTING_COMMAND = 'existing-command',
-  /** 新增测试：按项目已有的测试目录和规范写成测试文件再跑，是项目本地文件 */
+  /** 新增测试：按项目规范新增用例或扩充已有测试文件后运行 */
   NEW_TEST = 'new-test',
   /** tmp 脚本：写到仓库外的临时目录再跑，是临时文件 */
   TMP_SCRIPT = 'tmp-script',
@@ -186,7 +186,7 @@ export interface IRunTestRecords {
   defect_list: IDefectItem[]
   /** 卡点：执行中碰到的，后面的用例先确认它还有没有效 */
   blockers: IBlockerItem[]
-  /** 这次写进项目的测试文件，相对仓库根目录 */
+  /** 本次新增或修改的项目内测试相关文件，相对仓库根目录 */
   local_test_files: string[]
   /** 这次写到仓库外临时目录的文件 */
   tmp_files: ITmpFileItem[]
@@ -216,6 +216,6 @@ export interface IRunTestResult {
   defect_list?: IDefectItem[]
   /** 每条验收标准关联的用例及其实际结果，冒烟中断时保留已知关联，准备阶段中断时不返回 */
   acceptance_coverage?: IAcceptanceCoverageItem[]
-  /** 项目本地测试文件：这次写进项目的测试文件，相对仓库根目录，留给后续任务用；没有时不返回 */
+  /** 项目本地测试文件：本次新增或修改的项目内测试相关文件，相对仓库根目录，留给后续任务用；没有时不返回 */
   local_test_files?: string[]
 }
