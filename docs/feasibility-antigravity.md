@@ -6,20 +6,21 @@
 
 ## 1. 逐项对照
 
-| 方案要点                         | Antigravity 机制                                                                            | 可行性               | 说明                                                              |
-| -------------------------------- | ------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------- |
-| tech-leader 是主会话身份         | 调用 `start-flow` 时读取 `roles/tech-leader.md` 正文 | 可行                 | 插件不能安装即强制接管默认主会话，正好避免影响日常对话；见 §3     |
-| 六种岗位角色定义                 | 共享 `roles/*.md` 与内置 `self` 子代理                                                      | 后台派发待实现       | `self` 继承父会话工具，角色正文由派发层传入，见 §3 |
-| 后台任务派出不等、完工唤醒       | `invoke_subagent` 默认后台异步并发，完工自动唤醒父会话                                      | 可行                 | 无 Codex「空闲主会话收不到回调」的限制                            |
-| 前台任务做完才往后               | 主会话自己执行，或派子代理后等通知返回再推进                                                | 可行                 | 与 Claude Code 口径一致                                           |
-| `ref` 等待：结果送达等待中的实例 | `send_message` 按 `conversationId` 续跑已有子代理                                           | 可行                 | 保留子代理上下文，无需重派                                        |
-| 工作区共享与隔离                 | `invoke_subagent` 的 `Workspace` 支持 `inherit` / `share` / `branch`                        | 可行                 | 写业务仓库与 `flow.yaml` 用 `inherit`                             |
-| 五个卡口向用户提问               | 主会话内置 `ask_question` 结构化提问工具                                                    | 可行                 | 非交互 `-p` 模式下同样应停在卡口，见 §4                           |
-| 技能与模板相对路径               | 原生加载 `skills/*/SKILL.md` 并注入绝对路径                                                 | 可行                 | `start-flow` 的文档模板相对路径为 `./templates/<名>.md`          |
-| 数据边界 hook 改写入参           | 根 `hooks.json` 的 `PreToolUse` 返回 `{"decision":"allow","overwrite":{...}}`               | 可行                 | 与 Claude / Codex 路径零冲突，当前暂未启用，见 §5                 |
-| 跨会话靠 `flow.yaml` 恢复        | 新会话里触发 `start-flow`，按当前分支找 `flow.yaml`                                         | 可行                 | 不用 hook，tech-leader 职责随 `start-flow` 一起加载，见 §3        |
-| 插件清单与分发                   | `.antigravity-plugin/plugin.json` + `agy plugin install <仓库URL或本地目录>`                | 可行，已实测         | 不放根 `plugin.json`、不建自定义 `marketplace.json`，见 §2        |
-| 编排引擎（`run_workflow`）       | Python 脚本编排 `agent` / `parallel` / `pipeline` / `phase`                                 | 不适合核心，适合增强 | 定位同 Claude Code Dynamic Workflows，留给三期大规模并行，见 §6   |
+<!-- prettier-ignore -->
+| 方案要点 | Antigravity 机制 | 可行性 | 说明 |
+| --- | --- | --- | --- |
+| tech-leader 是主会话身份 | 调用 `start-flow` 时读取 `roles/tech-leader.md` 正文 | 可行 | 插件不能安装即强制接管默认主会话，正好避免影响日常对话；见 §3 |
+| 六种岗位角色定义 | 共享 `roles/*.md` 与内置 `self` 子代理 | 后台派发待实现 | `self` 继承父会话工具，角色正文由派发层传入，见 §3 |
+| 后台任务派出不等、完工唤醒 | `invoke_subagent` 默认后台异步并发，完工自动唤醒父会话 | 可行 | 无 Codex「空闲主会话收不到回调」的限制 |
+| 前台任务做完才往后 | 主会话自己执行，或派子代理后等通知返回再推进 | 可行 | 与 Claude Code 口径一致 |
+| `ref` 等待：结果送达等待中的实例 | `send_message` 按 `conversationId` 续跑已有子代理 | 可行 | 保留子代理上下文，无需重派 |
+| 工作区共享与隔离 | `invoke_subagent` 的 `Workspace` 支持 `inherit` / `share` / `branch` | 可行 | 写业务仓库与 `flow.yaml` 用 `inherit` |
+| 五个卡口向用户提问 | 主会话内置 `ask_question` 结构化提问工具 | 可行 | 非交互 `-p` 模式下同样应停在卡口，见 §4 |
+| 技能与模板相对路径 | 原生加载 `skills/*/SKILL.md` 并注入绝对路径 | 可行 | `start-flow` 的文档模板相对路径为 `./templates/<名>.md` |
+| 数据边界 hook 改写入参 | 根 `hooks.json` 的 `PreToolUse` 返回 `{"decision":"allow","overwrite":{...}}` | 可行，已实测 | 与 Claude / Codex 路径隔离，共享 Node 脱敏入口，见 §5 |
+| 跨会话靠 `flow.yaml` 恢复 | 新会话里触发 `start-flow`，按当前分支找 `flow.yaml` | 可行 | 不用 hook，tech-leader 职责随 `start-flow` 一起加载，见 §3 |
+| 插件清单与分发 | `.antigravity-plugin/plugin.json` + `agy plugin install <仓库URL或本地目录>` | 可行，已实测 | 不放根 `plugin.json`、不建自定义 `marketplace.json`，见 §2 |
+| 编排引擎（`run_workflow`） | Python 脚本编排 `agent` / `parallel` / `pipeline` / `phase` | 不适合核心，适合增强 | 定位同 Claude Code Dynamic Workflows，留给三期大规模并行，见 §6 |
 
 ## 2. 插件清单、安装与开发加载
 
@@ -59,21 +60,22 @@ Antigravity 从插件根 `agents/*.md` 注册自定义角色，派发时用角�
 
 ## 5. Hooks 与数据边界
 
-Antigravity 从仓库根的 `hooks.json` 加载插件 hook，Claude Code 使用 `hooks/hooks.json`。Antigravity 的 hook 命令以插件根目录为工作目录，注入 `PLUGIN_ROOT` 与 `PLUGIN_DATA`。后续平台适配脚本放在 `adapters/antigravity/`，`.scripts/` 下的脚本留给仓库开发使用。
+Antigravity 从仓库根的 `hooks.json` 加载插件 hook，与 Claude Code 的 `hooks/claude.json`、Codex 的 `hooks/codex.json` 路径隔离（不放置 `hooks/hooks.json`，避免触发 Antigravity 未加载告警）。Antigravity 的 hook 命令以插件根目录为工作目录，注入 `PLUGIN_ROOT` 与 `PLUGIN_DATA`。若有 Antigravity 专属脚本放 `adapters/antigravity/`，`.scripts/` 下的脚本留给仓库开发使用。
 
 与 Claude Code / Codex 的协议差异：
 
-| 项目                  | Claude Code / Codex                              | Antigravity                                                      |
-| --------------------- | ------------------------------------------------ | ---------------------------------------------------------------- |
-| 配置文件位置          | Claude Code 用 `hooks/hooks.json`，Codex 用清单 `hooks` 字段（本插件省略） | 仓库根 `hooks.json` |
-| 顶层结构              | `{"hooks": {"PreToolUse": [...]}}`               | 具名 map：`{"<hook名>": {"PreToolUse": [...]}}`                  |
-| 工具名匹配            | `Bash / Write / Edit`（Codex 含 `apply_patch`）  | `run_command / write_file / edit_file`                           |
-| stdin 入参字段        | snake_case（`.tool_input`）                      | camelCase（`.toolCall.args`）                                    |
-| `PreToolUse` 改写放行 | `hookSpecificOutput.updatedInput`                | `{"decision": "allow", "overwrite": {...}}`（浅层替换顶层键）    |
-| `PreToolUse` 阻断     | 退出码 2 或 `permissionDecision: "deny"`         | `{"decision": "deny", "reason": "..."}`                          |
-| `SessionStart` 注入   | `hookSpecificOutput.additionalContext`           | `{"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]}` |
+<!-- prettier-ignore -->
+| 项目 | Claude Code / Codex | Antigravity |
+| --- | --- | --- |
+| 配置文件位置 | Claude Code 清单引用 `hooks/claude.json`，Codex 清单引用 `hooks/codex.json` | 仓库根 `hooks.json` |
+| 顶层结构 | `{"hooks": {"PreToolUse": [...]}}` | 具名 map：`{"<hook名>": {"PreToolUse": [...]}}` |
+| 工具名匹配 | `Bash / Write / Edit`（Codex 含 `apply_patch`） | `run_command / write_file / edit_file` 等内置工具与 `call_mcp_tool` |
+| stdin 入参字段 | snake_case（`.tool_input`） | camelCase（`.toolCall.args`） |
+| `PreToolUse` 改写放行 | `hookSpecificOutput.updatedInput` | `{"decision": "allow", "overwrite": {...}}`（浅层替换顶层键） |
+| `PreToolUse` 阻断 | 退出码 2 或 `permissionDecision: "deny"` | `{"decision": "deny", "reason": "..."}` |
+| `SessionStart` 注入 | `hookSpecificOutput.additionalContext` | `{"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]}` |
 
-Antigravity hook 当前仅支持 `type: "command"` 的同步执行，脚本须保持轻量并设置较短超时。当前三端的数据红线脱敏改写未启用，流程恢复由 `start-flow` 负责、不用 hook，因此暂不创建仓库根 `hooks.json`，待数据红线三端统一接入时一并落地。
+Antigravity hook 当前仅支持 `type: "command"` 的同步执行，脚本须保持轻量。三端数据红线脱敏已通过仓库根 `hooks.json` 接入，直接调用共享入口 `scripts/redline-hook.mjs --host antigravity`；缺少 `node` 时由命令回退分支读取 `hooks/antigravity-allow.json` 输出显式 `{"decision":"allow"}`，避免非零退出阻断原调用。流程恢复由 `start-flow` 负责、不用 hook。
 
 ## 6. 工作流引擎（`run_workflow`）
 
@@ -83,7 +85,7 @@ Antigravity 内置的 `run_workflow` 通过 Python 脚本编排 `agent`、`paral
 
 相对 Claude Code：
 
-1. 原生插件 hook 放在仓库根 `hooks.json`，且输入输出协议与 Claude Code 不同，需单独包一层薄适配脚本。
+1. 原生插件 hook 放在仓库根 `hooks.json`，输入输出协议与 Claude Code 不同，由共享入口 `scripts/redline-hook.mjs` 按 `--host antigravity` 分派处理。
 2. 不复用 `.claude-plugin/marketplace.json`，直接通过 GitHub URL 或本地目录安装。
 3. 自定义角色省略 `tools` 时，Claude Code 默认赋予完整内置工具，而 Antigravity 默认仅赋予只读与通信工具；两端的自定义角色工具名也不同，具体边界见 §3。
 
@@ -107,13 +109,13 @@ Antigravity 内置的 `run_workflow` 通过 Python 脚本编排 `agent`、`paral
 - 工作区 `.agents/plugins.json` 仅允许工作区根内的相对路径（绝对路径、`~/`、`../` 及越界符号链接均会被静默忽略）；在本仓库 `.agents/plugins.json` 中写 `{"entries": [{"path": "."}]}` 可直接加载本仓库为工作区插件（仅当前项目生效）。
 - 全局 `~/.gemini/config/plugins.json` 的 entries 写插件根绝对路径，或写父目录加 `include_only: ["coding-flow"]`，在任意目录都能直读源文件。宿主会在父会话启动时获取子代理配置，角色配置有变化时使用新会话检查。
 - 对已安装的副本重跑 `agy plugin install <目录>` 会整份替换，源码新增和删除的文件都会同步。
-- 临时副本验证仓库根 `hooks.json` 可被原生加载为 hook 组件。
+- 仓库根 `hooks.json` 原生加载 `PreToolUse` 红线脱敏 hook，macOS 下 `overwrite` 参数改写、定位字段豁免及缺少 `node` 时的固定 `allow` 回退均实测通过。
 
 待实测：
 
 - 技能正文里 `coding-flow:flow-switch-branch` 写法在 Antigravity 技能互调时的命中稳定度。
 - 点击插件卡片的 `suggestedPrompts` 时能否稳定路由到 `start-flow`（需待 `start-flow` 完成后验收）。
-- 多子代理通过 `Workspace: "inherit"` 并发编辑同一 `flow.yaml` 时的竞态表现与 `PreToolUse` `overwrite` 脱敏脚本的实际改写效果。
+- 多子代理通过 `Workspace: "inherit"` 并发编辑同一 `flow.yaml` 时的竞态表现，以及原生 Windows 下 `PreToolUse` 红线 hook 的实际调用表现。
 
 ## 附录
 

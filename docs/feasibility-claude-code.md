@@ -4,20 +4,21 @@
 
 ## 1. 逐项对照
 
-| 方案要点                                                | Claude Code 机制                                                                                     | 可行性               | 说明                                                                                                                                                                                                              |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| tech-leader 是主会话身份                                | 调用 `start-flow` 时读取 `roles/tech-leader.md` 正文；可选 `claude --agent coding-flow:tech-leader` | 可行                 | 不用 hook，流程结束后由 `start-flow` 释放；插件根 `settings.json` 的 `agent` 键已被 `validate` 提示弃用且后续将停止应用，插件不再提供；职责以消息注入方式生效，不替换系统提示，遵循程度在验证 `start-flow` 时确认 |
-| 五种后台角色                                            | 清单显式引用 `roles/<name>.md`                                                                              | 可行                 | 字段见 §2                                                                                                                                                                                                         |
-| 后台任务派出不等                                        | Agent 工具 + 完工通知                                                                                | 可行                 | 交互会话里子代理默认全在后台                                                                                                                                                                                      |
-| 前台任务做完才往后                                      | tech-leader 派出后等完工通知再继续                                                                   | 可行，改口径         | 见 §3                                                                                                                                                                                                             |
-| `ref` 等待：目标完成后结果送达                          | SendMessage 续跑已停下的子代理                                                                       | 可行                 | 运行中送达时序未确认，见 §4                                                                                                                                                                                       |
-| 五个卡口用 AskUserQuestion                              | 主会话可用                                                                                           | 可行，已实测         | 子代理没有这个工具；`-p` 下工具根本不存在，见 §5                                                                                                                                                                  |
-| 执行者各写自己的 `status`                               | 子代理有 Write / Edit                                                                                | 可行，已实测         | 同会话内各改各行没丢更新；跨进程写入要加锁，见 §6                                                                                                                                                                 |
-| 技能引用模板                                            | `${CLAUDE_PLUGIN_ROOT}` 在插件技能正文里替换                                                         | 可行                 | 不想用宿主变量就把模板放进技能目录                                                                                                                                                                                |
-| 数据边界 hook 改写入参                                  | PreToolUse 的 `hookSpecificOutput.updatedInput`                                                      | 可行                 | 对子代理的工具调用同样生效                                                                                                                                                                                        |
-| 跨会话恢复                                              | SessionStart hook 在 startup / resume / compact 时注入                                               | 可行                 | 插件不能贡献 CLAUDE.md 或 rules                                                                                                                                                                                   |
-| `templates/`、`scripts/`、`tests/`、`hooks/` 非标准目录 | 不被识别也不被拒绝                                                                                   | 可行，已实测         | `claude plugin validate --strict` 通过                                                                                                                                                                            |
-| Dynamic workflows 承载编排                              | 插件 `workflows/*.js`                                                                                | 不适合核心，适合增强 | 见 §8                                                                                                                                                                                                             |
+<!-- prettier-ignore -->
+| 方案要点 | Claude Code 机制 | 可行性 | 说明 |
+| --- | ---- | --- | --- |
+| tech-leader 是主会话身份 | 调用 `start-flow` 时读取 `roles/tech-leader.md` 正文；可选 `claude --agent coding-flow:tech-leader` | 可行 | 不用 hook，流程结束后由 `start-flow` 释放；插件根 `settings.json` 的 `agent` 键已被 `validate` 提示弃用且后续将停止应用，插件不再提供；职责以消息注入方式生效，不替换系统提示，遵循程度在验证 `start-flow` 时确认 |
+| 五种后台角色 | 清单显式引用 `roles/<name>.md` | 可行 | 字段见 §2 |
+| 后台任务派出不等 | Agent 工具 + 完工通知 | 可行 | 交互会话里子代理默认全在后台 |
+| 前台任务做完才往后 | tech-leader 派出后等完工通知再继续 | 可行，改口径 | 见 §3 |
+| `ref` 等待：目标完成后结果送达 | SendMessage 续跑已停下的子代理 | 可行 | 运行中送达时序未确认，见 §4 |
+| 五个卡口用 AskUserQuestion | 主会话可用 | 可行，已实测 | 子代理没有这个工具；`-p` 下工具根本不存在，见 §5 |
+| 执行者各写自己的 `status` | 子代理有 Write / Edit | 可行，已实测 | 同会话内各改各行没丢更新；跨进程写入要加锁，见 §6 |
+| 技能引用模板 | `${CLAUDE_PLUGIN_ROOT}` 在插件技能正文里替换 | 可行 | 不想用宿主变量就把模板放进技能目录 |
+| 数据边界 hook 改写入参 | `hooks/claude.json` 的 `PreToolUse` 返回 `hookSpecificOutput.updatedInput` | 可行，已实测 | 不设 `permissionDecision`，保留宿主原有审批；对子代理工具调用同样生效 |
+| 跨会话恢复 | SessionStart hook 在 startup / resume / compact 时注入 | 可行 | 插件不能贡献 rules |
+| `templates/`、`scripts/`、`tests/`、`hooks/` 非标准目录 | 不被识别也不被拒绝 | 可行，已实测 | `claude plugin validate --strict` 通过 |
+| Dynamic workflows 承载编排 | 插件 `workflows/*.js` | 不适合核心，适合增强 | 见 §8 |
 
 ## 2. 角色：插件 agent 能写什么
 
@@ -71,9 +72,9 @@ AskUserQuestion 在所有子代理里都被移除，即使写进 `tools` 也不�
 
 **模板引用**。默认流程和五份文档模板随 `start-flow` 技能分发。Claude Code 调用技能时会提供技能基准目录，从这个目录可定位 `./templates/flow.yaml` 和 `./templates/<名>.md`，无需宿主变量。
 
-**数据边界 hook**。PreToolUse 返回 `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": {...}}}` 即可改写入参后放行，`updatedInput` 替换整个入参对象，没改的字段也要带上。用户配置的 deny 和 ask 规则仍然生效。插件的 `hooks/hooks.json` 对子代理的工具调用同样生效，输入里带 `agent_id` 和 `agent_type`。插件 agent 自己不能带 hooks，所以这道门只能挂在插件级。
+**数据边界 hook**。`PreToolUse` 返回 `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {...}}}`（不设 `permissionDecision`）即可在改写入参的同时交由宿主原有权限策略继续判定，避免自动批准跳过确认；`updatedInput` 替换整个入参对象，未修改字段也要一并带上。本插件在 `.claude-plugin/plugin.json` 中显式声明 `"hooks": "./hooks/claude.json"`（不放默认 `hooks/hooks.json`，与 Codex、Antigravity 隔离），调用共享入口 `scripts/redline-hook.mjs --host claude`，对子代理的工具调用同样生效（输入含 `agent_id` 和 `agent_type`）。插件 agent 自身不支持声明 `hooks`，因此统一挂在插件级。
 
-**跨会话恢复**。不用 hook：新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `coding-flow/<需求名>/flow.yaml` 接着推进，tech-leader 职责随它一起加载。插件根的 CLAUDE.md 不会被加载，`.claude/rules` 也没有插件来源，别走这条路。
+**跨会话恢复**。不用 hook：新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `coding-flow/<需求名>/flow.yaml` 接着推进，tech-leader 职责随它一起加载。`.claude/rules` 也没有插件来源，别走这条路。
 
 **目录与校验**。角色定义放在 `roles/`。在 `.claude-plugin/plugin.json` 的 `agents` 中列出每个 `./roles/<name>.md`，宿主按 `coding-flow:<name>` 注册。严格校验要求路径以 `.md` 结尾。角色省略 `tools` 时使用默认工具集。
 
@@ -83,13 +84,14 @@ AskUserQuestion 在所有子代理里都被移除，即使写进 `tools` 也不�
 
 workflow 脚本是纯 JavaScript，能做的是 `agent()`、`parallel()`、`pipeline()`、`phase()` 这几件事，agent 可以指定插件里的 agent 定义并结构化返回。它做不到的正是方案的核心：
 
-| 方案需要                       | workflow 能否                                                      |
-| ------------------------------ | ------------------------------------------------------------------ |
-| 中途向用户确认（卡口）         | 不能，官方明确「no mid-run user input」，要确认就拆成多个 workflow |
-| 读写 `flow.yaml`               | 脚本不能访问文件系统，只有 agent 能写                              |
-| 跨会话恢复                     | `resumeFromRunId` 只在同一会话有效                                 |
-| 每轮 1 到 3 个串行子代理的循环 | 能做，但没有并行收益                                               |
-| 用户不显式要求时自动启动       | 不在官方列出的 opt-in 路径里                                       |
+<!-- prettier-ignore -->
+| 方案需要 | workflow 能否 |
+| --- | --- |
+| 中途向用户确认（卡口） | 不能，官方明确「no mid-run user input」，要确认就拆成多个 workflow |
+| 读写 `flow.yaml` | 脚本不能访问文件系统，只有 agent 能写 |
+| 跨会话恢复 | `resumeFromRunId` 只在同一会话有效 |
+| 每轮 1 到 3 个串行子代理的循环 | 能做，但没有并行收益 |
+| 用户不显式要求时自动启动 | 不在官方列出的 opt-in 路径里 |
 
 官方两个插件的分工就是答案：入口、卡口、落盘在主会话的技能或命令里，workflow 只做只读、并行、结构化返回的大规模扇出。对应到本方案：
 
