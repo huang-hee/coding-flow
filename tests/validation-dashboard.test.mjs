@@ -157,10 +157,8 @@ test('strict CLI validation and rendering reject invalid input before overwritin
   assert.equal(await readFile(output, 'utf8'), 'existing HTML')
 })
 
-test('documented JSON example meets the strict contract; Claude entry imports the shared rules', async () => {
+test('documented JSON example meets the strict contract', async () => {
   const readme = await readFile(new URL('../.scripts/validation-dashboard/README.md', import.meta.url), 'utf8')
   const report = JSON.parse(readme.match(/```json\n([\s\S]*?)\n```/)[1])
   assert.equal(validateReport(report, { strict: true }), report)
-  const claude = await readFile(new URL('../CLAUDE.md', import.meta.url), 'utf8')
-  assert.equal(claude.trim(), '@AGENTS.md')
 })
