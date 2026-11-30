@@ -66,8 +66,7 @@ test('共享市场安装、保留启用范围的刷新与旧缓存清理', async
     '.scripts',
     'roles',
     'skills',
-    'scripts',
-    'hooks',
+    ...['hooks', 'hooks.json', 'scripts'].filter((name) => existsSync(join(repo, name))),
     'package.json',
     '.gitignore',
   ]) {
@@ -90,19 +89,8 @@ test('共享市场安装、保留启用范围的刷新与旧缓存清理', async
   assert.equal(existsSync(join(source, '.agents/plugins')), false)
   assert.equal(existsSync(join(source, '.codex/agents')), false)
 
-  // 源清单只注册红线 hook。未安装时的后台检查不调用安装命令，也不改动源清单。
+  // 未安装时的后台检查不调用安装命令，也不改动源清单。
   const manifestPath = join(source, '.codex-plugin/plugin.json')
-  const { hooks: hookPath } = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  assert.equal(hookPath, './hooks/codex.json')
-  const { hooks } = JSON.parse(readFileSync(join(source, hookPath), 'utf8'))
-  assert.deepEqual(Object.keys(hooks), ['PreToolUse'])
-  assert.equal(hooks.PreToolUse.length, 1)
-  assert.equal(hooks.PreToolUse[0].matcher, '*')
-  const [redline] = hooks.PreToolUse[0].hooks
-  assert.equal(hooks.PreToolUse[0].hooks.length, 1)
-  assert.equal(redline.type, 'command')
-  assert.match(redline.command, /\/scripts\/redline-hook\.mjs.* --host codex$/)
-  assert.match(redline.commandWindows, /\/scripts\/redline-hook\.mjs.* --host codex$/)
   const before = statSync(manifestPath).mtimeMs
   assert.equal(
     run('node', ['.scripts/refresh-codex-plugin-hook.mjs'], {
@@ -151,6 +139,7 @@ test('共享市场安装、保留启用范围的刷新与旧缓存清理', async
     // 从旧缓存升级时，安装器也必须移除已从源目录删除的初始化组件。
     const obsoleteSetup = join(installed, 'adapters/codex/skills/setup-codex')
     mkdirSync(obsoleteSetup, { recursive: true })
+    mkdirSync(join(installed, 'scripts'), { recursive: true })
     writeFileSync(join(obsoleteSetup, 'SKILL.md'), 'obsolete setup fixture\n')
     writeFileSync(join(installed, 'scripts/sync-codex-agents.mjs'), '// obsolete generator fixture\n')
     writeFileSync(join(installed, 'scripts/codex-agents-hook.mjs'), '// obsolete sync hook fixture\n')
@@ -161,6 +150,7 @@ test('共享市场安装、保留启用范围的刷新与旧缓存清理', async
 
     // 已移除的角色注入脚本单独残留时，也应触发缓存清理。
     const oldRoleHook = join(installed, 'scripts/codex-role-hook.mjs')
+    mkdirSync(dirname(oldRoleHook), { recursive: true })
     writeFileSync(oldRoleHook, '// obsolete role hook fixture\n')
     assert.equal(reload().refreshed, true)
     assert.equal(existsSync(oldRoleHook), false)
@@ -205,10 +195,7 @@ test('共享市场安装、保留启用范围的刷新与旧缓存清理', async
         pluginName: 'coding-flow',
       })
       assert.ok(!plugin.onboardingSkill)
-      assert.deepEqual(plugin.hooks, [{
-        key: 'coding-flow@coding-flow:hooks/codex.json:pre_tool_use:0:0',
-        eventName: 'preToolUse',
-      }])
+      assert.deepEqual(plugin.hooks, [])
     } finally {
       server.kill()
       lines.close()

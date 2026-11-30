@@ -18,8 +18,6 @@
 | 执行者各写自己的 `status` | 子代理继承父会话沙箱和 cwd，可写工作区 | 可行 | 没有子代理级 worktree 隔离，跨进程写入靠加锁脚本 |
 | 五个卡口向用户提问 | `request_user_input` 只在 Plan 模式可用，`codex exec` 直接拒绝 | 有条件可行 | 第一版降级为纯文本列选项并结束回合 |
 | 两个循环由主会话派 tester / engineer / reviewer | SKILL.md + `spawn_agent` | 可行 | 技能正文要明确写「派 N 个 agent」 |
-| 数据边界 hook 改写入参 | `hooks/codex.json` 的 `PreToolUse` 返回 `permissionDecision: allow` + `updatedInput` | 可行，已实测 | `Bash` 与 `apply_patch` 的 `updatedInput` 必须含 `command`；hook 须用户在 `/hooks` 审核信任 |
-| 工具入参统一拦截范围 | `PreToolUse` 覆盖 `Bash`、`apply_patch` 与本地函数 / MCP 工具入参 | 可行，已实测 | 统一在 `PreToolUse` 脱敏字面值，不做写前技能替换与提交前文件扫描；托管工具不经过 hook |
 | 14 份 SKILL.md | `.agents/skills/` 等目录，插件 `skills/` | 可行 | 没有 `$ARGUMENTS` 和 `${CLAUDE_SKILL_DIR}`，和方案约束天然一致 |
 | 跨会话靠 `flow.yaml` 恢复 | `codex resume`、`codex fork`，SessionStart hook 的 `source` 区分 startup / resume / fork | 可行 | |
 | 读 Claude Code 的 `.claude-plugin/marketplace.json` | 清单发现顺序：根 `plugin.json` → `.codex-plugin/` → `.claude-plugin/` → `.cursor-plugin/` | 可行 | 本机已装两个纯 Claude 格式插件，skills、MCP、hooks 可用 |
@@ -70,7 +68,7 @@ Codex 的插件清单发现顺序是根 `plugin.json`（Agent Plugins 格式）�
 
 事件覆盖 PreToolUse、PostToolUse、PermissionRequest、UserPromptSubmit、SessionStart（`source` 区分 startup / resume / clear / compact / fork）、SubagentStart、SubagentStop、Stop 等。PreToolUse 的输出协议和 Claude Code 同形：`{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": {...}}}`；阻断用 `permissionDecision: deny` 或退出码 2 加 stderr。差别有三：`updatedInput` 只能配 `allow`，不支持 `ask`；Bash 和 `apply_patch` 的 `updatedInput` 必须含字符串 `command`；所有非托管 hook 必须由用户在 `/hooks` 里按哈希审核信任，改了要重审，插件 hook 同样。
 
-插件 hook 命令能拿到 `PLUGIN_ROOT`、`PLUGIN_DATA`，以及兼容的 `CLAUDE_PLUGIN_ROOT`、`CLAUDE_PLUGIN_DATA`。本插件通过 `hooks/codex.json` 直接调用共享入口 `scripts/redline-hook.mjs --host codex`（Unix 用 `command`，Windows 用 `commandWindows`），不放置 `hooks/hooks.json` 以免触发 Antigravity 未加载告警。
+插件 hook 命令能拿到 `PLUGIN_ROOT`、`PLUGIN_DATA`，以及兼容的 `CLAUDE_PLUGIN_ROOT`、`CLAUDE_PLUGIN_DATA`。
 
 ## 7. 文件、恢复、记忆
 
@@ -104,7 +102,7 @@ Plus、Pro、Business、Enterprise 账号都能用 CLI、技能、子代理、�
 3. **agent 定义**：`roles/*.md` 是共享角色来源。后台角色交给派发技能，主会话通过 `start-flow` 读取 tech-leader 正文。
 4. **嵌套**：循环由主会话自己派，不让子代理再派；和方案一致。
 5. **技能传参**：不依赖 `$ARGUMENTS`，从用户消息和 `flow.yaml` 读。
-6. **Hooks**：插件清单声明 `"hooks": "./hooks/codex.json"` 接入 `PreToolUse` 红线脱敏（启用后须由用户审核信任）；流程恢复不用 hook。仓库私有配置另可注册开发缓存刷新，在启动和输入时同步检查，执行后异步检查。
+6. **开发缓存刷新**：仓库私有配置可注册开发 hook，在启动和输入时同步检查，执行后异步检查。
 7. **分发**：两端共用 `.claude-plugin/marketplace.json`，安装同一套源文件。Codex 清单单独声明技能入口与展示信息。
 8. **不做**：worktree 隔离、记忆复用。
 

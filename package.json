@@ -5,7 +5,6 @@
   "description": "开发流程插件 coding-flow",
   "scripts": {
     "plugin:reload": "node .scripts/refresh-codex-plugin.mjs",
-    "test:redline": "node --test tests/data-redline.test.mjs",
     "test:codex": "node --test tests/codex-plugin.test.mjs",
     "test:dashboard:node": "node --test tests/validation-dashboard.test.mjs",
     "test:dashboard:browser": "node --test tests/validation-dashboard.playwright.test.mjs",

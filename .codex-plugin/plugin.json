@@ -26,8 +26,7 @@
       "测试、修复与回归",
       "代码审查与返修",
       "Git 分支、提交与推送",
-      "交付总结",
-      "凭证扫描与脱敏"
+      "交付总结"
     ],
     "defaultPrompt": ["我有一个新需求，启动开发流程从澄清诉求开始推进", "检查当前流程进度，接着推进未完成的环节", "当前需求有变更，帮我调整结论并重排后续流程"],
     "websiteURL": "https://github.com/huang-hee/coding-flow",
@@ -36,6 +35,5 @@
     "composerIcon": "./assets/coding-flow-icon.png",
     "logo": "./assets/coding-flow-icon.png"
   },
-  "skills": "./skills/",
-  "hooks": "./hooks/codex.json"
+  "skills": "./skills/"
 }

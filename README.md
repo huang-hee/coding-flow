@@ -12,12 +12,11 @@
 | `.claude-plugin/marketplace.json` | Claude Code 与 Codex 共用的市场清单，市场名与唯一插件名均为 `coding-flow`，插件根即仓库根 |
 | `.claude-plugin/plugin.json` | Claude Code 插件清单，显式声明共享角色，版本号由 `package.json` 同步 |
 | `.codex-plugin/plugin.json` | Codex 技能入口与展示信息，直接引用共享技能 |
-| `.antigravity-plugin/plugin.json` | Antigravity 平台原生清单，直接复用共享技能、模板与脚本 |
+| `.antigravity-plugin/plugin.json` | Antigravity 平台原生清单，直接复用共享技能和模板 |
 | `roles/` | 六个角色的共享定义，Claude Code 通过清单注册命名角色 |
 | `skills/` | 插件的技能 |
 | `code/` | 角色和技能的逻辑代码、类型定义 |
 | `skills/start-flow/templates/` | 默认流程 `flow.yaml` 与五份文档模板 |
-| `hooks/`、`hooks.json`、`scripts/` | 三宿主工具入参脱敏的 hook 配置、入口与规则，见[执行逻辑与维护指南](docs/hooks/红线脱敏执行逻辑与维护指南.md) |
 | `tests/` | 脚本回归测试，以及技能、角色的验证记录 |
 | `docs/` | 方案文档、流程文件定义、各平台可行性报告、分享用的图和 PPT |
 | `.scripts/` | 仓库自己的检查与校验脚本，不属于插件功能 |
@@ -95,7 +94,7 @@ npm run plugin:reload
 
 ### Antigravity
 
-Antigravity CLI（`agy`）、桌面端与 IDE 共用同一套插件加载体系。仓库通过 `.antigravity-plugin/plugin.json` 声明原生插件，直接复用 `skills/`（含流程与文档模板）、`scripts/` 与 `assets/`。角色正文存放在 `roles/`，避开 Antigravity 对根 `agents/` 的自动注册。
+Antigravity CLI（`agy`）、桌面端与 IDE 共用同一套插件加载体系。仓库通过 `.antigravity-plugin/plugin.json` 声明原生插件，直接复用 `skills/`（含流程与文档模板）与 `assets/`。角色正文存放在 `roles/`，避开 Antigravity 对根 `agents/` 的自动注册。
 
 直接从 GitHub 安装：
 
@@ -145,20 +144,16 @@ Claude Code、Codex 和 Antigravity 共用上述技能目录。
 <!-- prettier-ignore -->
 | 组件 | 作用 | 状态 |
 | --- | ---- | --- |
-| `hooks/claude.json`、`hooks/codex.json`、`hooks.json`、`hooks/antigravity-allow.json` | 注册三宿主的同步 `PreToolUse` hook 及 Antigravity 无 Node 时的固定放行响应 | 已接入 |
-| `scripts/redline-hook.mjs`、`scripts/redline-rules.mjs`、`scripts/redline-json.mjs` | 统一处理三宿主工具入参中的凭证字面值、保留 JSON 数值原文并按宿主协议交回调用 | 可用，依赖宿主能启动 Node.js |
 | `code/types/` | 公共类型和各技能的类型定义，`flow.yaml` 的在 `common.ts` | 可用 |
 | `skills/start-flow/templates/` | 默认流程 `flow.yaml`，以及需求、UI 方案、技术方案、测试方案、交付总结五份文档模板 | 可用 |
 | `code/index.ts` | 流程入口 | 空壳 |
-| `tests/` | `npm run test:redline`（`tests/data-redline.test.mjs`）验证脱敏规则与三宿主响应协议。组件验证记录见 `tests/skills/`、`tests/agents/`、`tests/hooks/` | 可用 |
+| `tests/` | 技能与宿主回归测试。组件验证记录见 `tests/skills/`、`tests/agents/`、`tests/hooks/` | 可用 |
 
 `roles/` 定义六个岗位。tech-leader 主导流程和任务派发，pd-assistant、ui、engineer、tester、reviewer 承担后台任务。
 
 ## coding-flow 方案速览
 
-![六个模块，一层一层组成流程](docs/assets/d2-modules-layers.png)
-
-六个模块各管一件事：
+![五个模块，一层一层组成流程](docs/assets/d2-modules-layers.png)
 
 <!-- prettier-ignore -->
 | 模块 | 回答的问题 |
@@ -168,7 +163,6 @@ Claude Code、Codex 和 Antigravity 共用上述技能目录。
 | 编排 + 并行 | 先做什么后做什么、哪些同时做。流程状态落在业务仓库的 `coding-flow/<需求名>/flow.yaml`，节点串行、任务并行，依赖只用 `ref` |
 | 卡口 | 哪里要人确认。5 个固定卡口加轮次卡口，确认必须是用户的明确选择 |
 | 模板 | 文档长什么样。需求、UI 方案、技术方案、测试方案、交付总结五份骨架 |
-| 数据边界 | 工具执行前替换入参中命中的凭证字面值，命中后交回宿主继续调用 |
 
 默认流程九个节点：clarify → specs → docs → develop → integrate → prepare-review → test → review → deliver。想看它动起来，在浏览器里打开 [docs/assets/flow-demo.html](docs/assets/flow-demo.html)。
 
@@ -177,17 +171,15 @@ Claude Code、Codex 和 Antigravity 共用上述技能目录。
 <!-- prettier-ignore -->
 | 文档 | 读什么 |
 | --- | --- |
-| [plugin-plan.md](docs/plugin-plan.md) | 方案全文：背景、目标、六个模块、默认流程、编排规则、卡口、数据边界、多平台、三期路线 |
+| [plugin-plan.md](docs/plugin-plan.md) | 方案全文：背景、目标、五个模块、默认流程、编排规则、卡口、多平台、三期路线 |
 | [flow-schema.md](docs/flow-schema.md) | 流程文件 `flow.yaml` 的逐层字段定义与默认流程；类型在 [common.ts](code/types/common.ts) |
-| [三宿主红线脱敏技术方案.md](docs/三宿主红线脱敏技术方案.md) | 三宿主 `PreToolUse` 凭证脱敏范围、规则映射、定位豁免白名单、响应协议与验收标准 |
-| [红线脱敏执行逻辑与维护指南.md](docs/hooks/红线脱敏执行逻辑与维护指南.md) | 脱敏执行链、重叠优先级、直调复现命令、宿主排障顺序与维护入口 |
 | [feasibility-claude-code.md](docs/feasibility-claude-code.md) | 方案在 Claude Code 插件上的可行性，含本机实测结论 |
 | [feasibility-codex.md](docs/feasibility-codex.md) | 方案在 Codex 上的可行性，哪些要降级 |
 | [feasibility-antigravity.md](docs/feasibility-antigravity.md) | 方案在 Antigravity 上的可行性、三端防冲突布局与实测结论 |
 
 ## 当前状态
 
-方案已定稿，插件在搭建中。已有的部分：六个角色 agent、[技能索引](#技能)中列出的技能，流程文件类型、默认流程模板与五份文档模板，Claude Code / Codex / Antigravity 三端清单与校验，三宿主工具入参脱敏的 hook 配置、共享规则和回归测试。其余技能逐步补齐。
+方案已定稿，插件在搭建中。已有的部分：六个角色 agent、[技能索引](#技能)中列出的技能，流程文件类型、默认流程模板与五份文档模板，Claude Code / Codex / Antigravity 三端清单与校验。其余技能逐步补齐。
 
 路线：
 
@@ -213,7 +205,7 @@ git config core.hooksPath .githooks   # 启用 pre-commit 和 pre-push
 npm install                           # 安装 changesets，以及类型检查用的 TypeScript
 ```
 
-`pre-commit` 运行仓库一致性检查和本机可用的 Claude / Antigravity 清单校验。`npm run test:redline` 验证脱敏规则与三宿主响应协议；`npm run test:codex` 使用本机 Codex CLI 验证共享市场安装、启用范围、旧缓存清理与并发刷新。
+`pre-commit` 运行仓库一致性检查和本机可用的 Claude / Antigravity 清单校验。`npm run test:codex` 使用本机 Codex CLI 验证共享市场安装、启用范围、旧缓存清理与并发刷新。
 
 ### 未发布阶段的提交与推送
 

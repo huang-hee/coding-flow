@@ -15,7 +15,6 @@
 | 五个卡口用 AskUserQuestion | 主会话可用 | 可行，已实测 | 子代理没有这个工具；`-p` 下工具根本不存在，见 §5 |
 | 执行者各写自己的 `status` | 子代理有 Write / Edit | 可行，已实测 | 同会话内各改各行没丢更新；跨进程写入要加锁，见 §6 |
 | 技能引用模板 | `${CLAUDE_PLUGIN_ROOT}` 在插件技能正文里替换 | 可行 | 不想用宿主变量就把模板放进技能目录 |
-| 数据边界 hook 改写入参 | `hooks/claude.json` 的 `PreToolUse` 返回 `hookSpecificOutput.updatedInput` | 可行，已实测 | 不设 `permissionDecision`，保留宿主原有审批；对子代理工具调用同样生效 |
 | 跨会话恢复 | SessionStart hook 在 startup / resume / compact 时注入 | 可行 | 插件不能贡献 rules |
 | `templates/`、`scripts/`、`tests/`、`hooks/` 非标准目录 | 不被识别也不被拒绝 | 可行，已实测 | `claude plugin validate --strict` 通过 |
 | Dynamic workflows 承载编排 | 插件 `workflows/*.js` | 不适合核心，适合增强 | 见 §8 |
@@ -68,11 +67,9 @@ AskUserQuestion 在所有子代理里都被移除，即使写进 `tools` 也不�
 
 结论：执行者用 Edit 改自己那行在当前实现下是安全的；加锁脚本 `scripts/flow-status.sh <任务> <状态>` 仍建议保留，用途改为兜住跨进程写入，并把执行者的改动约束在 `status` 一行。
 
-## 7. 模板、hook、恢复、目录
+## 7. 模板、恢复与目录
 
 **模板引用**。默认流程和五份文档模板随 `start-flow` 技能分发。Claude Code 调用技能时会提供技能基准目录，从这个目录可定位 `./templates/flow.yaml` 和 `./templates/<名>.md`，无需宿主变量。
-
-**数据边界 hook**。`PreToolUse` 返回 `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {...}}}`（不设 `permissionDecision`）即可在改写入参的同时交由宿主原有权限策略继续判定，避免自动批准跳过确认；`updatedInput` 替换整个入参对象，未修改字段也要一并带上。本插件在 `.claude-plugin/plugin.json` 中显式声明 `"hooks": "./hooks/claude.json"`（不放默认 `hooks/hooks.json`，与 Codex、Antigravity 隔离），调用共享入口 `scripts/redline-hook.mjs --host claude`，对子代理的工具调用同样生效（输入含 `agent_id` 和 `agent_type`）。插件 agent 自身不支持声明 `hooks`，因此统一挂在插件级。
 
 **跨会话恢复**。不用 hook：新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `coding-flow/<需求名>/flow.yaml` 接着推进，tech-leader 职责随它一起加载。`.claude/rules` 也没有插件来源，别走这条路。
 
