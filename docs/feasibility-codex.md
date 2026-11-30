@@ -19,9 +19,9 @@
 | 五个卡口向用户提问 | `request_user_input` 只在 Plan 模式可用，`codex exec` 直接拒绝 | 有条件可行 | 第一版降级为纯文本列选项并结束回合 |
 | 两个循环由主会话派 tester / engineer / reviewer | SKILL.md + `spawn_agent` | 可行 | 技能正文要明确写「派 N 个 agent」 |
 | 14 份 SKILL.md | `.agents/skills/` 等目录，插件 `skills/` | 可行 | 没有 `$ARGUMENTS` 和 `${CLAUDE_SKILL_DIR}`，和方案约束天然一致 |
-| 跨会话靠 `flow.yaml` 恢复 | `codex resume`、`codex fork`，SessionStart hook 的 `source` 区分 startup / resume / fork | 可行 | |
+| 跨会话靠 `flow.yaml` 恢复 | `codex resume`、`codex fork`；新会话里触发 `start-flow`，按当前分支找 `flow.yaml` | 可行 | 不用 hook，见 §7 |
 | 读 Claude Code 的 `.claude-plugin/marketplace.json` | 清单发现顺序：根 `plugin.json` → `.codex-plugin/` → `.claude-plugin/` → `.cursor-plugin/` | 可行 | 本机已装两个纯 Claude 格式插件，skills、MCP、hooks 可用 |
-| Codex 清单声明共享技能与 hook 入口 | `.codex-plugin/plugin.json`，市场共用 `.claude-plugin/marketplace.json` | 可行 | 直接引用共享 `skills/` 与 `./hooks/codex.json` |
+| Codex 清单声明共享技能入口与展示信息 | `.codex-plugin/plugin.json`，市场共用 `.claude-plugin/marketplace.json` | 可行 | 直接引用共享 `skills/` |
 | 企业集中分发 | 管理后台导入 GitHub 市场，每日同步 | 有条件可行 | 直接认 `.claude-plugin/marketplace.json`；含 MCP 的插件只限桌面；hook 脚本不随网页安装分发 |
 
 ## 2. 插件与市场
@@ -32,7 +32,7 @@ Codex 的插件清单发现顺序是根 `plugin.json`（Agent Plugins 格式）�
 
 市场文件可以是仓库里的 `.agents/plugins/marketplace.json` 或 `.claude-plugin/marketplace.json`，`codex plugin marketplace add` 接本地路径、GitHub 仓库或 git URL，`codex plugin add <插件>@<市场>` 安装，安装后开新会话技能才可见。
 
-两端共用 `.claude-plugin/marketplace.json`，市场条目的 `source: "./"` 指向仓库根。技能、角色、模板与脚本直接从源目录安装；`.codex-plugin/plugin.json` 通过 `skills` 和 `hooks` 引用共享技能与 `./hooks/codex.json`。
+两端共用 `.claude-plugin/marketplace.json`，市场条目的 `source: "./"` 指向仓库根。技能、角色与模板直接从源目录安装；`.codex-plugin/plugin.json` 通过 `skills` 引用共享技能。
 
 ## 3. 技能
 
@@ -74,7 +74,7 @@ Codex 的插件清单发现顺序是根 `plugin.json`（Agent Plugins 格式）�
 
 子代理继承父会话的沙箱、审批策略和 cwd，`workspace-write` 下可写工作区，没有子代理级 worktree 隔离。会话级 worktree 有（`codex --worktree`、`/worktree`），但 `spawn_agent` 没有这个参数。`flow.yaml` 方案成立，跨进程写入靠加锁脚本。
 
-恢复：`codex resume`、`codex exec resume --last`、`codex fork`；SessionStart hook 在 resume 时可以把 `coding-flow/<需求名>/flow.yaml` 摘要注入上下文。
+恢复：`codex resume`、`codex exec resume --last`、`codex fork`；新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `coding-flow/<需求名>/flow.yaml` 接着推进，不用 hook。
 
 记忆：Codex 有跨会话记忆（`~/.codex/memories/`），是后台流水线从会话里抽取合并的生成物，官方明确不要当主控制面，也跳过子代理会话。不能拿它当流程状态，`flow.yaml` 仍是唯一恢复源。
 

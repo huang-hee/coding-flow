@@ -15,7 +15,7 @@
 | 五个卡口用 AskUserQuestion | 主会话可用 | 可行，已实测 | 子代理没有这个工具；`-p` 下工具根本不存在，见 §5 |
 | 执行者各写自己的 `status` | 子代理有 Write / Edit | 可行，已实测 | 同会话内各改各行没丢更新；跨进程写入要加锁，见 §6 |
 | 技能引用模板 | `${CLAUDE_PLUGIN_ROOT}` 在插件技能正文里替换 | 可行 | 不想用宿主变量就把模板放进技能目录 |
-| 跨会话恢复 | SessionStart hook 在 startup / resume / compact 时注入 | 可行 | 插件不能贡献 rules |
+| 跨会话恢复 | 新会话里触发 `start-flow`，按当前分支找 `flow.yaml` | 可行 | 不用 hook，见 §7；插件不能贡献 rules |
 | `templates/`、`scripts/`、`tests/`、`hooks/` 非标准目录 | 不被识别也不被拒绝 | 可行，已实测 | `claude plugin validate --strict` 通过 |
 | Dynamic workflows 承载编排 | 插件 `workflows/*.js` | 不适合核心，适合增强 | 见 §8 |
 
