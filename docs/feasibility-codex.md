@@ -74,7 +74,7 @@ Codex 的插件清单发现顺序是根 `plugin.json`（Agent Plugins 格式）�
 
 子代理继承父会话的沙箱、审批策略和 cwd，`workspace-write` 下可写工作区，没有子代理级 worktree 隔离。会话级 worktree 有（`codex --worktree`、`/worktree`），但 `spawn_agent` 没有这个参数。`flow.yaml` 方案成立，跨进程写入靠加锁脚本。
 
-恢复：`codex resume`、`codex exec resume --last`、`codex fork`；新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `coding-flow/<需求名>/flow.yaml` 接着推进，不用 hook。
+恢复：`codex resume`、`codex exec resume --last`、`codex fork`；新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `.coding-flow/<分支名>/flow.yaml` 接着推进，不用 hook。
 
 记忆：Codex 有跨会话记忆（`~/.codex/memories/`），是后台流水线从会话里抽取合并的生成物，官方明确不要当主控制面，也跳过子代理会话。不能拿它当流程状态，`flow.yaml` 仍是唯一恢复源。
 

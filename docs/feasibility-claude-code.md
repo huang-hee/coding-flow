@@ -71,7 +71,7 @@ AskUserQuestion 在所有子代理里都被移除，即使写进 `tools` 也不�
 
 **模板引用**。默认流程和五份文档模板随 `start-flow` 技能分发。Claude Code 调用技能时会提供技能基准目录，从这个目录可定位 `./templates/flow.yaml` 和 `./templates/<名>.md`，无需宿主变量。
 
-**跨会话恢复**。不用 hook：新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `coding-flow/<需求名>/flow.yaml` 接着推进，tech-leader 职责随它一起加载。`.claude/rules` 也没有插件来源，别走这条路。
+**跨会话恢复**。不用 hook：新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `.coding-flow/<分支名>/flow.yaml` 接着推进，tech-leader 职责随它一起加载。`.claude/rules` 也没有插件来源，别走这条路。
 
 **目录与校验**。角色定义放在 `roles/`。在 `.claude-plugin/plugin.json` 的 `agents` 中列出每个 `./roles/<name>.md`，宿主按 `coding-flow:<name>` 注册。严格校验要求路径以 `.md` 结尾。角色省略 `tools` 时使用默认工具集。
 
