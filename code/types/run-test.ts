@@ -74,6 +74,8 @@ export enum ETestCaseResult {
   NOT_TODO = 'not-todo',
   /** 非本项目：要测的内容不归本项目 */
   OUT_OF_PROJECT = 'out-of-project',
+  /** 未执行：冒烟中断时没执行到的用例，原因写冒烟未通过 */
+  NOT_RUN = 'not-run',
 }
 
 /** 来源枚举：验收标准和测试用例是外部给的还是本技能整理出来的 */
@@ -102,7 +104,7 @@ export interface ITestCaseItem {
   result?: ETestCaseResult
   /** 部分无法验证的内容，原因见 reason，与已测部分的 result 组合。整条都能验证或整条无法验证时不返回 */
   unverifiable_part?: string
-  /** 原因：不通过、无法验证、阻塞、不测、非本项目时写明；没有时不返回 */
+  /** 原因：不通过、无法验证、阻塞、不测、非本项目、未执行时写明；没有时不返回 */
   reason?: string
   /** 来源 */
   source: ETestSource
@@ -202,7 +204,7 @@ export interface IAcceptanceCoverageItem {
   type?: EAcceptanceType
   /** 来源 */
   source: ETestSource
-  /** 覆盖用例的编号和实际结果，未执行且尚无结果的用例只返回编号 */
+  /** 覆盖用例的编号和实际结果，冒烟中断时没执行到的用例结果为未执行 */
   cases: Pick<ITestCaseItem, 'id' | 'result' | 'unverifiable_part'>[]
 }
 
@@ -210,7 +212,7 @@ export interface IAcceptanceCoverageItem {
 export interface IRunTestResult {
   /** 测试状态 */
   status: ERunTestStatus
-  /** 已有结果的用例，冒烟中断时保留已取得的明细，没有结果时不返回 */
+  /** 已有结果的用例，冒烟中断时保留已取得的明细，没执行到的用例结果记未执行；没有结果时不返回 */
   case_list?: ITestCaseItem[]
   /** 缺陷清单；没有时不返回 */
   defect_list?: IDefectItem[]

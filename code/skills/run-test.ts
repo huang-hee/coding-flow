@@ -387,7 +387,7 @@ function buildAcceptanceCoverage(records: IRunTestRecords): IAcceptanceCoverageI
     source,
     cases: case_ids.map((case_id) => {
       const test_case = records.case_list.find((item) => item.id === case_id)
-      // 尚无结果的用例只返回关联编号
+      // 找不到用例或仍无结果时只返回关联编号，冒烟中断没执行到的用例此前已记未执行
       if (!test_case?.result) return { id: case_id }
       // 只有组合结果才带无法验证的部分
       const { result, unverifiable_part } = test_case
@@ -404,7 +404,7 @@ function buildAcceptanceCoverage(records: IRunTestRecords): IAcceptanceCoverageI
  * 3、提取验收标准、测试用例和测试方案；验收标准为空则中断，测试方案为空用项目默认方案
  * 4、补全用例、建立链路并排序；除了不测、非本项目的没有能执行的用例则中断
  * 5、在同一份清单上先执行主流程冒烟，按生效的放行条件决定是否执行剩余用例
- * 6、冒烟中断保留已得结果，其余情况汇总全部用例
+ * 6、冒烟中断保留已得结果，没执行到的用例记未执行，其余情况汇总全部用例
  * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，文档中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
  * @param content 测试内容：测试方案或用例、需求或验收条件、回归测试内容、实现结果、自测内容等，可以是文件路径或内容本身，可以给多个；没给时从上下文提取
  * @param rules 对测试的要求；可以是文件路径或者内容列表；没有传入则只有技能默认规则、上下文里已加载的规则和测试内容里带的要求参与
@@ -456,9 +456,18 @@ export default async function runTest(content?: string | string[], rules?: strin
     : smoke_cases.every((item) => isSmokeCaseAccepted(item, records))
   if (can_continue) executeCases(executable_cases, test_plan, records)
 
-  // 6、收集实际取得的结果，全部用例都有结果后才清理临时文件
+  // 6、全部用例都有结果后才清理临时文件
+  if (records.case_list.every((item) => item.result)) cleanPassedTempFiles(records, all_errors)
+  // 冒烟中断时，没执行到的用例照常列出，结果记未执行，原因写冒烟未通过
+  if (!can_continue) {
+    for (const test_case of records.case_list) {
+      if (test_case.result) continue
+      test_case.result = ETestCaseResult.NOT_RUN
+      test_case.reason = '冒烟未通过'
+    }
+  }
+  // 收集实际取得的结果
   const reported_cases = records.case_list.filter((item) => item.result)
-  if (reported_cases.length === records.case_list.length) cleanPassedTempFiles(records, all_errors)
   if (reported_cases.length > 0) res.case_list = reported_cases
   res.acceptance_coverage = buildAcceptanceCoverage(records)
   if (records.defect_list.length > 0) res.defect_list = records.defect_list

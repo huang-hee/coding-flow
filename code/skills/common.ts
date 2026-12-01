@@ -20,7 +20,7 @@ export const readFileContent = (file_path: PathLike, encoding: BufferEncoding = 
 }
 
 /**
- * 写入文件内容函数，直接覆盖写回原文件，不删掉再新建，也不新建临时文件顶替它
+ * 写入文件内容函数，直接覆盖写回原文件，不删掉再新建
  * @param file_path 文件路径
  * @param content 文件内容
  * @param encoding 编码

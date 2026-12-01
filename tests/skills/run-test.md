@@ -2,6 +2,7 @@
 
 | 验证时间（洛杉矶） | 验证详情 | 验证资产 | 场景数 | 结果概览 |
 | ------------------ | -------- | -------- | ------ | -------- |
+| 2026-11-30 02:29 | [Claude 宿主定向抽验看板](https://claude.ai/artifact/B1AgsETQ1tXW7mPd9xXKLk) | coding-flow:run-test（Claude Code CLI，资产 f2e1a06，15 轮用改后的正文复验） | 6 | 18/18 |
 | 2026-11-26 13:53 | [只测不修：测试文件、原有断言与业务改动边界](https://run-test-37-scenarios-verified.calmcrane.chatgpt.site/test-file-boundaries.html) | coding-flow:run-test | 6 | 18/18 |
 | 2026-11-25 07:53 | [37 个业务场景全量验证（含两次复验）](https://run-test-37-scenarios-verified.calmcrane.chatgpt.site/) | coding-flow:run-test | 37 | 111/111 |
 | 2026-11-24 17:21 | [冒烟卡点与中断条件复验（S23、S24、S29、S30）](https://coding-flow-run-test-validation-nov24.calmcrane.chatgpt.site/smoke-env.html) | coding-flow:run-test | 4 | 12/12 |
