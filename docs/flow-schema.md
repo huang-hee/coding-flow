@@ -1,327 +1,247 @@
 # 流程文件结构
 
-流程文件是一个需求在业务仓库里的唯一运行态记录，路径 `coding-flow/<需求名>/flow.yaml`，一个需求一份，和代码同分支提交。本文按层级定义它的字段：顶级 → 节点 → 任务 → 技能调用 → 参数，再定义卡口，最后给出默认流程。对应的 TypeScript 类型在 `code/types/common.ts`。
+流程文件记一个需求做到哪了。每个需求一份，放在业务仓库的 `.coding-flow/<分支名>/state.yaml`，这次需求的文档也在这个目录下，最后和代码在同一个分支提交。分支名带 `/` 时目录原样嵌套，`feat/order-export` 的流程文件在 `.coding-flow/feat/order-export/state.yaml`。
 
-## 顶级字段
+文件只由 tech-leader 所在的主会话读写，派出去的实例不知道有这个文件。只有一个写入方，不用加锁。读写它的只有模型，没有程序解析它。格式用 YAML，结论清单这类带引号、带换行的长内容可以用 `|` 块原样写进去，不用转义。
 
-| 字段       | 值                                                      | 说明                                                                                    | 作用                                                 |
-| ---------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `schema`   | `1`                                                     | 流程文件格式的版本号。**当前版本未生效**，字段先占位，draw-flow 和 task-dispatch 不读它 | 字段变更后能识别旧文件                               |
-| `name`     | 需求名                                                  | 和目录名 `coding-flow/<name>/` 一致                                                     | 定位这份流程和它的文档                               |
-| `branch`   | 工作分支名                                              | 开流程时建的分支                                                                        | 新会话从当前分支反推到这份文件，实现恢复             |
-| `status`   | `active` / `finished` / `abandoned`                     | 整条流程的状态。`deliver.commit` 完成翻 `finished`；用户明确放弃翻 `abandoned`          | 新会话一眼知道这条流程还要不要跑                     |
-| `projects` | 项目属性数组，取值 `frontend` / `backend` / `fullstack` | 这个需求涉及的项目属性，`specs.discuss` 聊出来、`specs.draw-flow` 写入                  | engineer 起几个实例、有没有 `integrate` 节点，都看它 |
-| `nodes`    | 节点数组                                                | 串行执行；前两个节点固定，其余由 `specs.draw-flow` 生成                                 | 流程的全部内容                                       |
+文件有三层：顶层记这次需求的事实，`tasks` 是任务清单，任务下的 `items` 是这个任务的每一轮。运行时读写照的是类型定义 `skills/start-flow/references/flow-type.md`，本文的字段和它一致。
 
-顶级不设这些字段，原因如下：
+## 顶层字段
 
-- **当前节点指针**：第一个有未 `done` 前台任务的节点就是当前节点，从任务状态推得出。
-- **创建时间、更新时间**：没有决策用到它。
-- **难度等级、预设名**：第二期「按诉求难度等级选默认流程」再加，第一期 draw-flow 只有一套默认。
-- **需求结论、方案结论**：不存值，参数里的 `ref` 从上下文和文档里取。
+| 字段       | 值                                  | 说明                                                                               |
+| ---------- | ----------------------------------- | ---------------------------------------------------------------------------------- |
+| `name`     | 需求名                              | 这次需求叫什么                                                                     |
+| `branch`   | 工作分支名                          | 建文件时写上，和所在目录一致                                                       |
+| `status`   | `active` / `finished` / `abandoned` | 进行中 / 已完成 / 已终止。入口技能读它判断流程进度，文件不存在是第四种情况「没有」 |
+| `projects` | 项目名数组                          | 这次需求涉及哪些项目，每个项目一个实现任务。还没定时写 `[]`，定了补上              |
+| `rank`     | `simple` / `normal` / `complex`     | 档位：简单 / 一般 / 复杂。讨论分几段、文档怎么写、测试返修几轮都看它，见方案的 6.1 |
+| `tasks`    | 任务数组                            | 任务清单，平铺，没有节点这一层                                                     |
+
+测试返修的轮数上限不单独记，从档位看。结论方案也不单独存，下一轮要用到的内容作为参数写在那一轮里，见「参数」一节。
 
 ```yaml
-schema: 1 # 当前版本未生效
-name: <需求名>
-branch: feat/<需求名>
+name: 订单导出
+branch: feat/order-export
 status: active
-projects: [frontend, backend]
-nodes: []
+projects: [web, server]
+rank: normal
+tasks: []
 ```
 
-## 节点字段
+## 任务
 
-`nodes` 数组里的每一项：
+任务是清单里固定的一格，比如「聊需求」「写需求文档」「实现 web」。清单排好之后格子不变，返修、变更、分段做都是在原来的格子里追加一轮。
 
-| 字段    | 值                             | 说明                                                                                                                | 作用                                |
-| ------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `node`  | 节点名，kebab-case，流程内唯一 | 固定节点 `clarify`、`specs`；生成节点 `docs`、`develop`、`integrate`、`prepare-review`、`test`、`review`、`deliver` | 跨节点引用任务时的前缀：`节点.任务` |
-| `tasks` | 任务数组                       | 前台任务按顺序执行，后台任务到节点即启动                                                                            | 节点的全部内容                      |
+| 字段         | 值                                   | 说明                                                     |
+| ------------ | ------------------------------------ | -------------------------------------------------------- |
+| `key`        | 任务名，清单内唯一                   | 别的任务等它、引用它的结果时用这个名字                   |
+| `status`     | `todo` / `doing` / `done` / `failed` | 这一格达成没有，见「两层状态」                           |
+| `agent`      | 角色名                               | 派给谁。不写就是主会话自己做                             |
+| `background` | `true`                               | 派到后台。不写就是前台                                   |
+| `task_id`    | 实例 ID                              | 第一次派出后记下，这个任务后面的每一轮都接着派给这个实例 |
+| `skill`      | 技能名                               | 各轮共用的技能                                           |
+| `params`     | 参数                                 | 各轮共用的参数，数组，见「参数」                         |
+| `items`      | 轮次数组                             | 这个任务的每一轮                                         |
 
-节点层的三条规则：
+## 轮次
 
-1. **顺序即执行顺序**。数组里的先后就是节点的先后，不另写节点间依赖；跨节点的依赖写在任务参数的 `ref` 里。
-2. **节点完成 = 前台任务全部 `done`**。前台任务 `done` 了流程才往后走；`background: true` 的任务不阻塞流程。只有后台任务的节点，任务启动后就算过了这个节点。
-3. **固定与生成**。`clarify`、`specs` 是插件内置的固定节点；`specs.draw-flow` 把其余节点写进 `nodes`，需求变更时只重写生成的节点。
+轮次是任务的一次执行。
 
-节点不设这些字段：
+| 字段     | 值                        | 说明                                                   |
+| -------- | ------------------------- | ------------------------------------------------------ |
+| `id`     | 从 1 起的序号             | 追加时接着上一轮加 1                                   |
+| `status` | `todo` / `doing` / `done` | 这一轮派出没有、返回没有，见「两层状态」               |
+| `wait`   | `$<任务名>` 的数组        | 这一轮要等哪些任务达成，只等一个也写成数组，见「前置」 |
+| `skill`  | 技能名                    | 这一轮自己的技能，写了就用它，没写用任务上的           |
+| `params` | 参数                      | 这一轮自己的参数，规则同上                             |
 
-- **状态**：由任务状态推出，见规则 2。
-- **停留确认**：由任务的 `confirm` 字段表达，见卡口一节。
-- **描述文字**：节点名已经说明用途，描述放文档不放文件。
-
-```yaml
-nodes:
-  - node: clarify
-    tasks: []
-  - node: specs
-    tasks: []
-```
-
-## 任务字段
-
-`tasks` 数组里的每一项：
-
-| 字段         | 值                                                                            | 说明                                                                     | 作用                   |
-| ------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------- |
-| `task`       | 任务名，kebab-case，节点内唯一                                                | 跨节点引用写 `节点.任务`                                                 | 引用和定位             |
-| `agent`      | `tech-leader` / `pd-assistant` / `ui` / `engineer` / `tester` / `reviewer`    | 谁做。`tech-leader` 是流程里定义的主 agent，一条任务派一个实例           | 派给谁                 |
-| `background` | `true`                                                                        | 后台任务，不阻塞流程；省略即前台任务                                     | 前台还是后台           |
-| `confirm`    | `true`                                                                        | 卡口：该任务 `done` 后要用户确认才往后走；只能标在前台任务上；省略即不停 | 要不要用户确认         |
-| `pre_prompt` | 一段文本                                                                      | 调用技能前给执行者的提示，比如按专业审查补全内容；没有就省略             | 执行技能前的额外要求   |
-| `skills`     | `[{ skill, params }, ...]`                                                    | 按顺序执行；没有就省略                                                   | 这条任务做什么、怎么做 |
-| `status`     | `todo` / `waiting` / `doing` / `confirming` / `accepting` / `done` / `failed` | 运行时字段                                                               | 进度和恢复             |
-
-`status` 的流转：
-
-| 值                | 什么时候                                                                                                                                         | 谁写                               |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
-| `todo`            | 写进流程文件时的初值                                                                                                                             | draw-flow                          |
-| `waiting`         | 参数里 `ref` 的目标还没 `done`                                                                                                                   | 执行者自己                         |
-| `doing`           | 开始执行                                                                                                                                         | 执行者自己                         |
-| `confirming`      | 标了 `confirm` 的任务做完等用户确认；或内部循环的技能到 `max_rounds` 仍未满足该技能的通过条件，停下等用户选择                                               | 执行者自己                         |
-| `accepting`       | 后台任务出了产物、等用户验收，可能还会改。`ref` 引用它时视为可取，拿当前产物；流程走到 deliver 节点仍是 `accepting` 的，由 tech-leader 标 `done` | 执行者自己，最后一步由 tech-leader |
-| `done` / `failed` | 执行结束；标了 `confirm` 的任务要用户确认后才写 `done`                                                                                           | 执行者自己                         |
-
-任务层的三条规则：
-
-1. **结构和运行时分开写**。节点和任务的增删改只由 draw-flow 做；`status` 由该任务的执行者写，每个执行者只碰自己那条任务的记录；写入调插件脚本 `scripts/flow-status.sh <任务> <状态>`，脚本加锁做原子替换，只改那一行。
-2. **前台任务按数组顺序执行，后台任务到节点即启动**。前台任务之间的先后由顺序保证，不写依赖。
-3. **完工通知只做触发**。收到通知去看文件、派下一个；状态以文件为准，不以通知为准。
-
-任务不设这些字段：
-
-- **`depends_on`**：要等谁，就在参数里引用谁的结果，见参数约定。
-- **`type` / `subTasks` / `round`**：循环在技能内部，流程文件里不出现循环体，轮次看技能的返回。
-- **`result`**：不存值，`ref` 从上下文、通知、产物里取。
-- **`instances`**：draw-flow 按 `projects` 直接写几条任务，不在一条任务上标数量。
+`skill` 和 `params` 写在哪一层，看各轮是不是一样。聊需求每一轮都是调 deep-discuss，写在任务上；写需求文档第一轮用 write-file 新建，之后的轮次用 update-file 改，写在轮次上：
 
 ```yaml
-- task: frontend
-  agent: engineer
+- key: write_req_spec
+  status: doing
   background: true
-  status: todo
-  skills: []
+  agent: pd-assistant
+  task_id: <实例 ID>
+  items:
+    - id: 1
+      wait: [$req_discuss]
+      skill: write-file
+      status: done
+      params:
+        - <需求结论方案>
+        - ./.coding-flow/feat/order-export/spec_req.md
+        - ./templates/requirement.md
+    - id: 2
+      wait: [$req_discuss]
+      skill: update-file
+      status: todo
+      params:
+        - ./.coding-flow/feat/order-export/spec_req.md
+        - <第 2 轮讨论改掉的结论>
 ```
 
-## 技能调用字段
+轮次上不存返回的结果。后面的任务要用到的内容，由这个技能的返回处理写进那些轮次的参数。
 
-`skills` 数组里的每一项：
+同一个任务同一时间只有一轮在跑。新的轮次随时可以追加，都加在最后，`id` 给出后不变；派出要等这个任务当下在跑的那一轮返回，不给还在跑的实例发消息。
 
-| 字段     | 值     | 说明                                                         |
-| -------- | ------ | ------------------------------------------------------------ |
-| `skill`  | 技能名 | 插件 `skills/<name>/SKILL.md` 的 `name`                      |
-| `params` | 对象   | 结构由该技能的 SKILL.md 定义，流程文件不规定键名；没有就省略 |
+## 两层状态
 
-规则：同一条任务里按数组顺序执行，前一个返回了再执行下一个。
+任务和轮次各有自己的 `status`，回答的是两个问题。
 
-循环不在流程文件里表达。需要循环的技能在内部调用通用的 `skill-loop` 技能递归自身，轮次上限是它自己的参数。默认流程里这样做的有 `implement`（编码到自测通过）、`test-fix-loop`（测试、修复到通过）、`review-code-test-loop`（审查、修改、回归到通过）。
+| 层   | 取值     | 含义                                       |
+| ---- | -------- | ------------------------------------------ |
+| 任务 | `todo`   | 还没开始                                   |
+| 任务 | `doing`  | 还没达成，有轮次在做或者要做               |
+| 任务 | `done`   | 已达成                                     |
+| 任务 | `failed` | 没达成，也不再追加轮次，停在这里等用户决定 |
+| 轮次 | `todo`   | 还没派出                                   |
+| 轮次 | `doing`  | 已派出，还没返回                           |
+| 轮次 | `done`   | 已返回。只表示返回了，不表示任务达成       |
 
-## 参数约定
+一轮返回了不等于这件事成了。测试跑完返回「不通过」，这一轮是 `done`，测试这个任务还是 `doing`。任务达成没有要认识技能才判断得了，由入口技能里这个技能的返回处理来定；要用户确认的任务，用户确认了才算达成，比如聊完的结论方案。
 
-任何技能的 `params` 都可以用这两条约定，流程文件只管这两条。
+拿聊需求和写需求文档这两格看状态怎么变：
 
-**1. `ref` 引用**。参数值可以是某次执行的返回，写 `'$ref[<路径>]'`：
+| 发生了什么                                 | `req_discuss` | 它的轮次           | `write_req_spec` | 它的轮次            |
+| ------------------------------------------ | ------------- | ------------------ | ---------------- | ------------------- |
+| 需求聊完，用户确认了结论方案，派出写文档   | `done`        | 1 `done`           | `doing`          | 1 `doing`           |
+| 需求文档写完返回                           | `done`        | 1 `done`           | `done`           | 1 `done`            |
+| 聊技术时要改一条需求结论，追加一轮需求讨论 | `doing`       | 1 `done`、2 `todo` | `doing`          | 1 `done`、2 `todo`  |
+| 第 2 轮聊完，用户确认                      | `done`        | 1 `done`、2 `done` | `doing`          | 1 `done`、2 `doing` |
 
-| 写法                  | 取什么                                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `节点.任务`           | 该任务最后一个技能调用的返回                                                                                 |
-| `节点.任务.技能`      | 该任务里指定那次技能调用的返回                                                                               |
-| `节点.任务.技能.字段` | 指定那次技能调用返回数据（`data`）里的字段，多级字段接着用 `.` 往下取，比如 `docs.spec-tech.write-file.path` |
+给已经 `done` 的任务追加轮次，任务改回 `doing`，等它的任务跟着等；它是前台任务时，排在它后面的前台任务也跟着等。
 
-引用要加单引号：在 `{ }`、`[ ]` 里不加引号，`[` `]` 会被当成 YAML 的数组。
+## 前置
 
-`ref` 就是等待：目标没 `done`，任务标 `waiting`；目标完成，结果送达，任务继续。`ref` 不影响任务是前台还是后台。要等谁，就引用谁的结果，比如 `commit` 的 `files` 列出全部要提交的产物，就自动等它们写完。
-
-**2. 条件读取技能的结构化结果**。`run-test` 的 `success` 表示本次执行是否完成，`data.status` 表示整体测试状态。判断用例全部通过时读取 `data.status` 是否为 `passed`，判断提前中断时读取它是否为 `interrupted`。[测试结果约定](skills/run-test.md#状态成功与返回)
-
-## 卡口
-
-卡口是任务完成后要用户确认才能往后走的点，分两类：
-
-| 类       | 触发                                        | 问什么                                    | 状态                                               |
-| -------- | ------------------------------------------- | ----------------------------------------- | -------------------------------------------------- |
-| 固定卡口 | 任务标了 `confirm: true`，`done` 之后       | 结论对不对、要不要往下走                  | 等确认时 `confirming`，确认后 `done`               |
-| 轮次卡口 | 内部循环的技能到 `max_rounds` 仍未满足该技能的通过条件 | 继续再跑几轮、停下标 `failed`、还是走变更 | 等确认时 `confirming`，按选择翻 `doing` / `failed` |
-
-默认流程的五个固定卡口：
-
-| 卡口 | 任务                     | 确认什么                               |
-| ---- | ------------------------ | -------------------------------------- |
-| 1    | `clarify.discuss`        | 需求结论                               |
-| 2    | `specs.discuss`          | 技术 / UI / 测试方案结论               |
-| 3    | `specs.draw-flow`        | 编排结果，是否开始执行                 |
-| 4    | `prepare-review.discuss` | CR 方案                                |
-| 5    | `deliver.summary`        | 改动总结，是否提交；一次覆盖提交和推送 |
-
-规则：
-
-1. **确认必须是用户的明确选择**。提问由 tech-leader 在主会话发起，选项穷举，一次只问一个卡口；用户没选就不算确认，不把「继续」「嗯」或没回答当成确认。Claude Code 上用 AskUserQuestion 提问，其他平台降级成对话里直接问。
-2. **确认不通过走两条路，用户当场选**：重做本任务，带上反馈再跑一次，`done` 后再确认；或走变更流程，带上已有结论调用 `deep-discuss`，在对应场景重聊变更，再回到 draw-flow 重排未完成的节点。
-3. **轮次卡口是 `skill-loop` 的规则**，到上限就停下问，不自己决定；`implement`、`test-fix-loop`、`review-code-test-loop` 经它继承这条。
-4. **`confirm` 只能标在前台任务上**，draw-flow 校验。
-
-## 默认流程
-
-前后端都有、有 UI 稿的情况。单项目时没有 `integrate` 节点，`test-fix` 的 `build` 引 `develop.<项目>`；没有 UI 稿时没有 `design-ui` 任务，`frontend` 没有 `mockup` 参数。
+`wait` 是数组，每一项写一个任务名，表示要等这些任务的 `status` 都为 `done`，也就是等它们达成，不看跑到第几轮。只等一个任务也写成数组，没有要等的就不写这个字段。
 
 ```yaml
-schema: 1 # 当前版本未生效
-name: <需求名>
-branch: feat/<需求名>
-status: active
-projects: [frontend, backend]
-nodes:
-  - node: clarify
-    tasks:
-      - task: discuss
-        agent: tech-leader
-        status: todo
-        confirm: true
-        skills:
-          - { skill: deep-discuss, params: { scene: requirement } }
-
-  - node: specs
-    tasks:
-      - task: write-prd
-        agent: pd-assistant
-        background: true
-        status: todo
-        pre_prompt: 审查聊定的需求内容，从产品需求设计专业角度补全优化内容
-        skills:
-          - { skill: write-file, params: { template: requirement, content: '$ref[clarify.discuss]' } }
-      - task: discuss
-        agent: tech-leader
-        status: todo
-        confirm: true
-        skills:
-          - { skill: deep-discuss, params: { scene: [tech, ui, test], requirement: '$ref[clarify.discuss]' } }
-      - task: draw-flow
-        agent: tech-leader
-        status: todo
-        confirm: true
-        skills:
-          - { skill: draw-flow, params: { specs: '$ref[specs.discuss]' } }
-
-  # ---- 以下由 specs.draw-flow 生成 ----
-
-  - node: docs
-    tasks:
-      - task: spec-ui
-        agent: ui
-        background: true
-        status: todo
-        pre_prompt: 审查聊定的 UI 方案内容，从 UI 设计专业角度补全优化内容
-        skills:
-          - { skill: write-file, params: { template: spec-ui, content: '$ref[specs.discuss]' } }
-      - task: spec-tech
-        agent: engineer
-        background: true
-        status: todo
-        pre_prompt: 审查聊定的技术方案内容，从技术方案和架构设计专业角度补全优化内容
-        skills:
-          - { skill: write-file, params: { template: spec-tech, content: '$ref[specs.discuss]' } }
-      - { task: design-ui, agent: ui, background: true, status: todo, skills: [{ skill: design-ui, params: { spec: '$ref[specs.discuss]' } }] }
-      - task: spec-test
-        agent: tester
-        background: true
-        status: todo
-        pre_prompt: 审查聊定的测试方案内容，从测试专业角度补全优化内容
-        skills:
-          - { skill: write-file, params: { template: spec-test, content: '$ref[specs.discuss]' } }
-
-  - node: develop
-    tasks:
-      - {
-          task: frontend,
-          agent: engineer,
-          background: true,
-          status: todo,
-          skills: [{ skill: implement, params: { project: frontend, design: '$ref[specs.discuss]', mockup: '$ref[docs.design-ui]' } }],
-        }
-      - {
-          task: backend,
-          agent: engineer,
-          background: true,
-          status: todo,
-          skills: [{ skill: implement, params: { project: backend, design: '$ref[specs.discuss]' } }],
-        }
-
-  - node: integrate
-    tasks:
-      - task: joint
-        agent: engineer
-        background: true
-        status: todo
-        skills:
-          - {
-              skill: implement,
-              params:
-                { project: fullstack, scope: integration, spec: '$ref[docs.spec-tech]', frontend: '$ref[develop.frontend]', backend: '$ref[develop.backend]' },
-            }
-
-  - node: prepare-review
-    tasks:
-      - task: discuss
-        agent: tech-leader
-        status: todo
-        confirm: true
-        skills:
-          - { skill: deep-discuss, params: { scene: review, spec: '$ref[docs.spec-tech]' } }
-
-  - node: test
-    tasks:
-      - task: test-fix
-        agent: tech-leader
-        status: todo
-        skills:
-          - { skill: test-fix-loop, params: { cases: '$ref[docs.spec-test]', build: '$ref[integrate.joint]', max_rounds: 5 } }
-
-  - node: review
-    tasks:
-      - task: review-code-test
-        agent: tech-leader
-        status: todo
-        skills:
-          - {
-              skill: review-code-test-loop,
-              params:
-                {
-                  criteria: '$ref[prepare-review.discuss]',
-                  spec: '$ref[docs.spec-tech]',
-                  cases: '$ref[docs.spec-test]',
-                  build: '$ref[test.test-fix]',
-                  max_rounds: 5,
-                },
-            }
-
-  - node: deliver
-    tasks:
-      - task: summary
-        agent: tech-leader
-        status: todo
-        confirm: true
-        skills:
-          - {
-              skill: write-file,
-              params: { template: summary, content: ['$ref[clarify.discuss]', '$ref[specs.discuss]', '$ref[test.test-fix]', '$ref[review.review-code-test]'] },
-            }
-      - task: commit
-        agent: tech-leader
-        status: todo
-        skills:
-          - skill: flow-commit
-            params:
-              files:
-                - '$ref[develop.frontend]'
-                - '$ref[develop.backend]'
-                - '$ref[integrate.joint]'
-                - '$ref[test.test-fix]'
-                - '$ref[review.review-code-test]'
-                - '$ref[specs.write-prd]'
-                - '$ref[docs.spec-ui]'
-                - '$ref[docs.spec-tech]'
-                - '$ref[docs.spec-test]'
-                - '$ref[deliver.summary]'
-              message: '$ref[deliver.summary]'
+- id: 1
+  wait: [$implement_project_a, $implement_project_b, $test_discuss]
+  status: todo
 ```
+
+一轮可以派出，要同时满足：
+
+- 这一轮的 `status` 是 `todo`
+- `wait` 写的任务都是 `done`，没写 `wait` 算满足
+- 它所在的任务当下没有 `doing` 的轮次
+- 它所在的任务是前台任务（没写 `background`）时，清单里排在前面的前台任务都是 `done`
+
+同一个任务有几轮同时满足，先派 `id` 小的。
+
+前台任务由主会话一个做完再做下一个，先后只看清单，另外要等后台任务的才写 `wait`，比如写总结等 CR。后台任务等谁都写在 `wait` 里，前台、后台的任务都可以写，比如执行测试等两个实现任务和聊测试方案。调设计稿的时候写 UI 方案的实例返回了，这时聊测试方案没写 `wait`，但排在它前面的聊设计稿还没达成，所以不开始。
+
+任务在清单里的先后就是流程的先后。一个任务能不能开始看上面几条；几个任务同时能开始，按清单里的先后来：派到后台的派出去就接着看下一个，主会话自己做的做完再看下一个。技术聊完那一刻，写技术方案、两个实现、聊 UI 方案同时能开始，前三个在清单里排在前面，先派到后台，再开始聊 UI 方案。
+
+轮次在文件里的先后只是加进去的先后，谁先跑看谁等的任务先达成。前端实现预先写了三轮，交互等 UI 方案、样式和布局等设计稿；逻辑返回时这两个都还没达成，这时追加的第 4 轮对接不等别的任务，马上就能派，不用排到第 2、3 轮后面。
+
+## 参数
+
+`params` 是数组，一项一个值，顺序就是这个技能入参的顺序，和调起技能时参数的先后一样。update-file 的入参依次是目标文件、改动内容、要求，写进文件就是先路径、后内容。
+
+值写明文。入口技能处理完一轮的返回，把下一轮要用的参数按结果整理好写进文件，派出时直接照着文件派。预先写进清单、内容还拿不到的参数先写代指：引用的任务已经达成就直接写明文；还没达成的留着代指，等那个任务标记达成时换成明文。派出的轮次里不留代指。换了新会话接着跑，参数也是从文件里读，不依赖之前的对话。
+
+| 代指                       | 填什么                                     |
+| -------------------------- | ------------------------------------------ |
+| `$prompt`                  | 这一轮的输入，入口技能按当时的情况整理出来 |
+| `$<任务名>.<轮次>.$result` | 那个任务指定那一轮返回的内容               |
+| `$<任务名>.$result`        | 那个任务达成时各轮合在一起的结果           |
+
+引用的任务还没达成时写进去的一轮：
+
+```yaml
+skill: update-file
+params:
+  - ./.coding-flow/feat/order-export/spec_req.md
+  - $req_discuss.2.$result
+```
+
+`req_discuss` 标记达成后：
+
+```yaml
+skill: update-file
+params:
+  - ./.coding-flow/feat/order-export/spec_req.md
+  - |
+    | 编号 | 标题 | 内容 |
+    | --- | --- | --- |
+    | 3 | 导出格式 | 在 Excel 之外增加 CSV，列和 Excel 一致 |
+```
+
+多行的内容用 `|` 块写。各技能内容类的入参都接受内容本身或者文件路径，两种写法都可以。
+
+路径的 `./` 有两种算法：
+
+| 参数                         | `./` 从哪算起                                                             |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| write-file 的参考模板        | start-flow 技能所在的目录。派出时换成绝对路径放进任务说明，流程文件里不改 |
+| 产物落点、目标文件等其他路径 | 业务项目的根目录                                                          |
+
+## 谁定，谁写
+
+流程文件都由 start-flow 读写，规则分两份引用文件：顶层的 `status` 一份；新建文件、读写任务清单在派发规则那一份（`skills/start-flow/references/task-dispatch.md`），文件的结构照类型定义。任务达成没有要认识具体的技能才判断得了，由各技能的返回处理来定，定了照派发规则写。
+
+| 时刻                 | 正文和返回处理定的                                                             | 照派发规则写的                                                                   |
+| -------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| 建文件               | 需求名、分支、档位，涉及的项目已清楚的也带上                                   | 新建文件，写顶层字段                                                             |
+| 补清单、重排         | 每段讨论确认后知道的事实：档位、聊完了哪些场景、涉及的项目、有没有页面         | 把对应的任务补进 `tasks`，已在清单里的不动；重排时去掉还没做的任务               |
+| 加一轮               | 加在哪个任务，这一轮的参数（明文）                                             | 在任务最后追加一轮，`status` 写 `todo`；任务是 `done` 的改回 `doing`             |
+| 派出一轮             |                                                                                | 这一轮改 `doing`；任务还是 `todo` 的改 `doing`；派给实例的第一次派出记 `task_id` |
+| 一轮返回             |                                                                                | 这一轮改 `done`，结果连同这个任务还有没有待做的轮次一起交给这个技能的返回处理    |
+| 返回处理完           | 这个任务完成了，不再做了，还是要再加一轮；后面的任务要用到这次返回里的哪些内容 | 完成的任务改 `done`，不再做的改 `failed`；要用到的内容写进对应轮次的 `params`    |
+| 流程结束、终止、重开 | 顶层 `status` 改 `finished`、`abandoned`、`active`，直接改，不走派发规则       |                                                                                  |
+
+没写 `agent` 的任务是主会话自己做的，比如讨论、写总结、提交。记账的方式一样：这一轮先记成 `doing`，主会话自己调这个技能，返回后记成 `done`。
+
+同一个任务有几轮先后返回时，每一轮返回都马上交给返回处理：把后面要用的内容写进对应轮次的参数、转派问题、要加轮的立刻加。向用户确认、判断这个任务达成没有，等它没有待做的轮次了再做一次。
+
+## 接着跑
+
+入口技能被调起时读顶层的 `status` 得到流程进度。进行中就照派发规则往下执行：找出能派的轮次派出去，有在跑的就等。
+
+换了新会话，文件里还标着 `doing` 的轮次是上一个会话派出去的。派给实例的，先按任务上的 `task_id` 接着派给原来的实例，宿主报找不到这个实例，就新开一个，带上角色正文和这一轮的参数重新派。主会话自己做的那一轮，用文件里的参数重新调起技能。
+
+没有能派的，也没有在跑的，流程是停住了：有任务是 `failed`，或者有任务的轮次都返回了、还在等用户确认。这时把停在哪个任务告诉用户。
+
+## 任务清单
+
+清单不是一次排好的。每段讨论确认后，入口技能把当时知道的事实交给派发规则，派发规则把对应的任务补进清单，已在清单里的不动。流程从哪段聊起、定成什么档，清单跟着不一样：
+
+| 先聊的                           | 档位     | 清单                                                                     |
+| -------------------------------- | -------- | ------------------------------------------------------------------------ |
+| 直接出设计稿，聊完发现是新流程   | 固定简单 | `design_discuss` 已达成 → 实现 → `commit`                                |
+| 只聊了 UI                        | 简单     | `ui_discuss` 已达成 → `design_discuss` → 实现 → `commit`                 |
+| 只聊了测试                       | 简单     | `test_discuss` 已达成 → `test`                                           |
+| 聊了需求或技术，评估为简单       | 模型评估 | 聊过的已达成 → 实现 → `commit`                                           |
+| 聊了需求或技术，评估为一般或复杂 | 模型评估 | 聊过的已达成 → 需求、技术、UI、测试、CR 方案里没聊的排在后面，其余照下表 |
+
+简单档实现之后不排执行测试、CR 和写总结，直接到提交，`commit` 等实现任务。清单里没有技术讨论时，实现任务只写一轮，内容是清单里各讨论任务的结论，等清单里还没达成的讨论任务。
+
+下面是复杂档、两个项目、有页面、从需求聊起时补全后的清单，`project_a` 是有页面的那个项目：
+
+| 任务 `key`            | 做什么                             | 谁做               | 技能                               | 等谁（`wait`）                                            |
+| --------------------- | ---------------------------------- | ------------------ | ---------------------------------- | --------------------------------------------------------- |
+| `req_discuss`         | 聊需求                             | 主会话             | deep-discuss                       |                                                           |
+| `write_req_spec`      | 写需求文档                         | pd-assistant，后台 | write-file，之后的轮次 update-file | `req_discuss`                                             |
+| `tech_discuss`        | 聊技术方案                         | 主会话             | deep-discuss                       |                                                           |
+| `write_tech_spec`     | 写技术方案                         | engineer，后台     | write-file                         | `tech_discuss`                                            |
+| `implement_project_a` | 实现，分逻辑、交互、样式和布局三轮 | engineer，后台     | implement                          | 三轮分别等 `tech_discuss`、`ui_discuss`、`design_discuss` |
+| `implement_project_b` | 实现                               | engineer，后台     | implement                          | `tech_discuss`                                            |
+| `ui_discuss`          | 聊 UI 方案                         | 主会话             | deep-discuss                       |                                                           |
+| `write_ui_spec`       | 写 UI 方案                         | ui，后台           | write-file                         | `ui_discuss`                                              |
+| `design_discuss`      | 聊设计稿                           | 主会话             | design-ui                          |                                                           |
+| `test_discuss`        | 聊测试方案                         | 主会话             | deep-discuss                       |                                                           |
+| `write_test_spec`     | 写测试方案                         | tester，后台       | write-file                         | `test_discuss`                                            |
+| `review_discuss`      | 聊 CR 方案                         | 主会话             | deep-discuss                       |                                                           |
+| `test`                | 执行测试                           | tester，后台       | run-test                           | 两个实现任务、`test_discuss`                              |
+| `review`              | CR                                 | reviewer，后台     | code-review                        | `test`、`review_discuss`                                  |
+| `summary`             | 写总结                             | 主会话             | write-file                         | `review`                                                  |
+| `commit`              | 提交、推送                         | 主会话             | flow-commit                        | `summary`                                                 |
+
+和方案 6.2 的清单对照，有几处写法不一样：
+
+- 前端的三段是 `implement_project_a` 的三轮，各轮等的任务不同。三段接着派给同一个实例，一次只做一轮。
+- 对接不预先写。某个项目实现完，要和它对接的那个实现任务下追加一轮，不用等后面两段做完。
+- 一般档各段写进同一份文档，第一节用 write-file 新建，后面几节用 update-file 补，写文档的任务之间用 `wait` 排队。

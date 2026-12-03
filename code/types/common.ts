@@ -16,20 +16,20 @@ export enum EImplementType {
   CHORE = 'chore',
 }
 
-/** 流程文件 coding-flow/<需求名>/flow.yaml 的结构，字段说明见 docs/flow-schema.md */
+/** 流程文件 .coding-flow/<分支名>/state.yaml 的结构，字段说明见 docs/flow-schema.md */
 export interface IFlowInfo {
-  /** 流程文件格式版本号，当前版本未生效 */
-  schema: 1
-  /** 需求名，和目录名一致 */
+  /** 需求名 */
   name: string
-  /** 工作分支名 */
+  /** 工作分支名，和流程文件所在目录一致 */
   branch: string
   /** 整条流程的状态 */
   status: EFlowStatus
-  /** 需求涉及的项目属性 */
-  projects: EProjectType[]
-  /** 节点数组，串行执行 */
-  nodes: IFlowNodeItem[]
+  /** 需求涉及的项目名，每个项目一个实现任务；还没定时为空数组，定了补上 */
+  projects: string[]
+  /** 档位 */
+  rank: EFlowRank
+  /** 任务清单，平铺；清单里的先后就是流程的先后 */
+  tasks: ITaskItem[]
 }
 
 /** 流程状态枚举 */
@@ -42,6 +42,16 @@ export enum EFlowStatus {
   ABANDONED = 'abandoned',
 }
 
+/** 流程档位枚举，讨论分几段、文档怎么写、测试返修几轮都看它 */
+export enum EFlowRank {
+  /** 简单 */
+  SIMPLE = 'simple',
+  /** 一般 */
+  NORMAL = 'normal',
+  /** 复杂 */
+  COMPLEX = 'complex',
+}
+
 /** 流程涉及到的项目类型枚举 */
 export enum EProjectType {
   /** 前端 */
@@ -52,30 +62,30 @@ export enum EProjectType {
   FULLSTACK = 'fullstack',
 }
 
-/** 流程节点类型 */
-export interface IFlowNodeItem {
-  /** 节点名，流程内唯一 */
-  node: string
-  /** 前台任务按顺序执行，后台任务到节点即启动 */
-  tasks: ITaskItem[]
+/** 流程任务类型，任务清单里固定的一格；返修、变更、分段做都是在原任务下追加轮次 */
+export interface ITaskItem extends ISkillCallInfo {
+  /** 任务名，清单内唯一；别的任务等它、引用它的结果时用这个名字 */
+  key: string
+  /** 这个任务达成没有 */
+  status: ETaskStatus
+  /** 派给哪个角色的人做；省略即主会话自己做 */
+  agent?: EAgentPositionType
+  /** 为 true 时派到后台；省略即前台任务 */
+  background?: true
+  /** 实例 ID，第一次派出后记下，这个任务后面的每一轮都接着派给这个实例 */
+  task_id?: string | number
+  /** 这个任务的每一轮，新的轮次追加在最后 */
+  items: IRoundItem[]
 }
 
-/** 流程任务类型 */
-export interface ITaskItem {
-  /** 任务名，节点内唯一 */
-  task: string
-  /** 哪个角色的人做 */
-  agent: EAgentPositionType
-  /** 为 true 时不阻塞流程；省略即前台任务 */
-  background?: true
-  /** 卡口：done 后要用户确认才往后走；只能标在前台任务上 */
-  confirm?: true
-  /** 运行时字段，由执行者写 */
-  status: ETaskStatus
-  /** 调用技能前的提示词，传文本，比如按专业审查补全内容；没有就省略 */
-  pre_prompt?: string
-  /** 按顺序执行；没有就省略 */
-  skills?: ISkillCallInfo[]
+/** 任务轮次类型，任务的一次执行；同一个任务同一时间只有一轮在跑 */
+export interface IRoundItem extends ISkillCallInfo {
+  /** 从 1 起的序号，追加时接着上一轮加 1，给出后不变 */
+  id: number
+  /** 这一轮派出没有、返回没有 */
+  status: ERoundStatus
+  /** 这一轮要等哪些任务达成，每项写 `$<任务名>`，只等一个也写成数组；没有要等的就省略 */
+  wait?: `$${string}`[]
 }
 
 /** agent代理枚举 */
@@ -152,40 +162,42 @@ export interface IAgentInfo {
   majors: IMajorLevelInfo[]
 }
 
-/** 任务状态枚举 */
+/** 任务状态枚举，表示这个任务达成没有 */
 export enum ETaskStatus {
-  /** 待执行 */
+  /** 还没开始 */
   TODO = 'todo',
-  /** 等待中，有依赖任务未完成 */
-  WAITING = 'waiting',
-  /** 执行中 */
+  /** 还没达成，有轮次在做或者要做 */
   DOING = 'doing',
-  /** 确认中，卡口执行确认中 */
-  CONFIRMING = 'confirming',
-  /** 验收中，线上资产需要验收比如UI设计 */
-  ACCEPTING = 'accepting',
-  /** 已完成 */
+  /** 已达成 */
   DONE = 'done',
-  /** 执行失败 */
+  /** 没达成，也不再追加轮次，等用户决定 */
   FAILED = 'failed',
 }
 
-/** 技能执行类型 */
+/** 轮次状态枚举，只表示这一轮派出和返回，不表示任务达成 */
+export enum ERoundStatus {
+  /** 还没派出 */
+  TODO = 'todo',
+  /** 已派出，还没返回 */
+  DOING = 'doing',
+  /** 已返回 */
+  DONE = 'done',
+}
+
+/** 技能调用信息，任务和轮次上都可以写：各轮一样的写在任务上，轮次上写了就用轮次自己的 */
 export interface ISkillCallInfo {
   /** 插件 skills/<name>/SKILL.md 的 name */
-  skill: ESkillName
-  /** 结构由该技能的 SKILL.md 定义；没有就省略 */
-  params?: Record<string, TParamValue>
+  skill?: ESkillName
+  /** 技能的入参，一项一个值，顺序是该技能入参的顺序；没有就省略 */
+  params?: TParamValue[]
 }
 
 /** 技能名枚举 */
 export enum ESkillName {
+  /** 流程入口，主导会话、识别进度；读写流程文件，把任务带上参数派给角色，同一件事的后续任务接着派给原来的实例；按各技能的返回结果决定下一步，流程结束后释放 */
+  STAR_FLOW = 'start-flow',
   /** 深度探讨，把一件事聊清楚，参数限定场景 */
   DEEP_DISCUSS = 'deep-discuss',
-  /** 编排流程，按聊清楚的方案编排后续节点，写进流程文件 */
-  DRAW_FLOW = 'draw-flow',
-  /** 任务分发，把任务派给角色 */
-  TASK_DISPATCH = 'task-dispatch',
   /** 写文档，按模板把内容写成文档 */
   WRITE_FILE = 'write-file',
   /** 更新文档 */
@@ -198,12 +210,6 @@ export enum ESkillName {
   RUN_TEST = 'run-test',
   /** 代码 CR，按规范和方案审代码 */
   CODE_REVIEW = 'code-review',
-  /** 测试返修循环：测试、修复、回归到通过 */
-  TEST_FIX_LOOP = 'test-fix-loop',
-  /** CR 测试返修循环：审查、修改、回归到通过 */
-  REVIEW_CODE_TEST_LOOP = 'review-code-test-loop',
-  /** 通用循环，给条件就循环到满足，供其他技能递归自身 */
-  SKILL_LOOP = 'skill-loop',
   /** 流程提交，按文件范围和提交信息提交 */
   FLOW_COMMIT = 'flow-commit',
 }
@@ -212,12 +218,12 @@ export enum ESkillName {
 export type TParamValue = string | number | boolean | TRef | TParamValue[] | { [key: string]: TParamValue }
 
 /**
- * 引用某次执行的返回；目标未 done 时任务等待
- *  - `$ref[节点.任务]`：该任务最后一个技能调用的返回
- *  - `$ref[节点.任务.技能]`：该任务里指定那次技能调用的返回
- *  - `$ref[节点.任务.技能.字段]`：指定那次技能调用返回数据（data）里的字段，多级字段接着用 `.` 往下取，比如 `$ref[docs.spec-tech.write-file.path]`
+ * 参数值的代指：写入时内容还拿不到的先写代指，内容有了换成明文，派出的轮次里不留代指
+ *  - `$prompt`：这一轮的输入，按当时的情况整理出来
+ *  - `$<任务名>.<轮次>.$result`：那个任务指定那一轮返回的内容
+ *  - `$<任务名>.$result`：那个任务达成时各轮合在一起的结果
  */
-export type TRef = `$ref[${string}]`
+export type TRef = '$prompt' | `$${string}.$result`
 
 /** 规则来源枚举，按通常的优先级从高到低排列。各技能单独定义技能默认规则与其他来源之间的优先级 */
 export enum ERuleSource {

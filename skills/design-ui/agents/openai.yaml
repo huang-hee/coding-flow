@@ -1,0 +1,3 @@
+interface:
+  display_name: 'Design UI'
+  short_description: '按内容和现有页面风格出设计稿，按反馈调整到确认可用'

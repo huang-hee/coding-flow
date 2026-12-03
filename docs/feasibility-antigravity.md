@@ -13,11 +13,11 @@
 | 六种岗位角色定义 | 共享 `roles/*.md` 与内置 `self` 子代理 | 后台派发待实现 | `self` 继承父会话工具，角色正文由派发层传入，见 §3 |
 | 后台任务派出不等、完工唤醒 | `invoke_subagent` 默认后台异步并发，完工自动唤醒父会话 | 可行 | 无 Codex「空闲主会话收不到回调」的限制 |
 | 前台任务做完才往后 | 主会话自己执行，或派子代理后等通知返回再推进 | 可行 | 与 Claude Code 口径一致 |
-| `ref` 等待：结果送达等待中的实例 | `send_message` 按 `conversationId` 续跑已有子代理 | 可行 | 保留子代理上下文，无需重派 |
-| 工作区共享与隔离 | `invoke_subagent` 的 `Workspace` 支持 `inherit` / `share` / `branch` | 可行 | 写业务仓库与 `flow.yaml` 用 `inherit` |
+| `wait` 等待：等的任务达成后接着派给原实例 | `send_message` 按 `conversationId` 续跑已有子代理 | 可行 | 保留子代理上下文，无需重派 |
+| 工作区共享与隔离 | `invoke_subagent` 的 `Workspace` 支持 `inherit` / `share` / `branch` | 可行 | 写业务仓库用 `inherit`；流程文件由主会话写 |
 | 五个卡口向用户提问 | 主会话内置 `ask_question` 结构化提问工具 | 可行 | 非交互 `-p` 模式下同样应停在卡口，见 §4 |
 | 技能与模板相对路径 | 原生加载 `skills/*/SKILL.md` 并注入绝对路径 | 可行 | `start-flow` 的文档模板相对路径为 `./templates/<名>.md` |
-| 跨会话靠 `flow.yaml` 恢复 | 新会话里触发 `start-flow`，按当前分支找 `flow.yaml` | 可行 | 不用 hook，tech-leader 职责随 `start-flow` 一起加载，见 §3 |
+| 跨会话靠 `state.yaml` 恢复 | 新会话里触发 `start-flow`，按当前分支找 `state.yaml` | 可行 | 不用 hook，tech-leader 职责随 `start-flow` 一起加载，见 §3 |
 | 插件清单与分发 | `.antigravity-plugin/plugin.json` + `agy plugin install <仓库URL或本地目录>` | 可行，已实测 | 不放根 `plugin.json`、不建自定义 `marketplace.json`，见 §2 |
 | 编排引擎（`run_workflow`） | Python 脚本编排 `agent` / `parallel` / `pipeline` / `phase` | 不适合核心，适合增强 | 定位同 Claude Code Dynamic Workflows，留给三期大规模并行，见 §5 |
 
@@ -46,8 +46,8 @@ Antigravity 从插件根 `agents/*.md` 注册自定义角色，派发时用角�
   - 自定义角色 frontmatter 支持 `name`、`description`、`tools`、`mainAgent`、`subagent`、`hidden`、`model`、`commandExecutionPolicy`、`inheritMcp`、`inheritScopes`、`mcpServers`、`skills`、`preloadSkills`、`plugins`、`agents`。在 `tools` 中显式配置内部标准工具名（如 `view_file`、`write_to_file`、`replace_file_content`、`grep_search`、`find_by_name`、`list_dir`、`run_command`、`send_message`）可通过 `agy plugin validate`，并在新开会话中映射暴露为模型侧的 `read_file`、`write_file`、`edit_file`、`run_command`、`send_message`，恢复完整读写与执行权限（已启动的父会话会缓存子代理配置，修改 `agents/*.md` 需新开会话生效）。
   - **两端自定义角色工具名不兼容**：若只写 Antigravity 工具名，Claude Code 按白名单过滤后匹配不到任何已知工具，角色可用工具列表被清零为 `[]`；若混写 Antigravity 与 Claude Code 工具名（如同时写 `view_file` 与 `Read`、`Write`、`Edit`、`Glob`、`Grep`、`Bash`、`SendMessage`），两端静态校验器（`agy plugin validate` 与 `claude plugin validate`）均静默放行，但 Antigravity 在实际派发子代理的构造阶段会因注册表不存在对方工具名直接报错终止（`failed to construct executor: failed to resolve components: unknown component: tool "..." not found in registry`）。
 - **内置 `self` 子代理的权限继承（已实测）**：主会话通过 `invoke_subagent` 派发内置 `TypeName: "self"` 子代理时，子代理直接克隆父会话的工具集，完整继承 `write_file`、`edit_file`、`run_command` 等全部原生工具，实测可正常创建、编辑文件并执行终端命令。
-- **后台并发、续跑与工作区**：子代理通过 `invoke_subagent` 派出后在独立上下文异步并发执行，完工自动唤醒父会话；上游产出就绪后用 `send_message` 按 `conversationId` 续跑等待中的子代理。涉及修改业务仓库与 `flow.yaml` 的任务保持默认 `Workspace: "inherit"`，避免改动落进隔离工作树。
-- **主会话职责（随 `start-flow` 加载与释放）**。调用 `start-flow` 时从 `roles/tech-leader.md` 读取正文，沿用默认主会话的工具集。新会话继续流程时再次调用。`flow.yaml` 变为 `finished` 或 `abandoned` 后释放职责。
+- **后台并发、续跑与工作区**：子代理通过 `invoke_subagent` 派出后在独立上下文异步并发执行，完工自动唤醒父会话；上游产出就绪后用 `send_message` 按 `conversationId` 续跑等待中的子代理。涉及修改业务仓库的任务保持默认 `Workspace: "inherit"`，避免改动落进隔离工作树。
+- **主会话职责（随 `start-flow` 加载与释放）**。调用 `start-flow` 时从 `roles/tech-leader.md` 读取正文，沿用默认主会话的工具集。新会话继续流程时再次调用。`state.yaml` 变为 `finished` 或 `abandoned` 后释放职责。
 
 ## 4. 技能、模板与卡口
 
@@ -93,7 +93,7 @@ Antigravity 内置的 `run_workflow` 通过 Python 脚本编排 `agent`、`paral
 
 - 技能正文里 `coding-flow:flow-switch-branch` 写法在 Antigravity 技能互调时的命中稳定度。
 - 点击插件卡片的 `suggestedPrompts` 时能否稳定路由到 `start-flow`（需待 `start-flow` 完成后验收）。
-- 多子代理通过 `Workspace: "inherit"` 并发编辑同一 `flow.yaml` 时的竞态表现。
+- 多子代理通过 `Workspace: "inherit"` 并发编辑同一个文件时的竞态表现。流程文件只由主会话写，不受影响。
 
 ## 附录
 

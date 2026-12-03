@@ -10,16 +10,16 @@
 | 方案要点 | Codex 机制 | 可行性 | 说明 |
 | --- | --- | --- | --- |
 | tech-leader 是主会话身份 | 调用 `start-flow` 时读取 `roles/tech-leader.md` 正文 | 可行 | 流程结束后由 `start-flow` 释放 |
-| 六种岗位的子任务职责 | 通用子 agent 的任务消息携带共享角色正文 | 待实现 | 派发技能负责选择角色与复用子会话 |
+| 六种岗位的子任务职责 | 通用子 agent 的任务消息携带共享角色正文 | 待实现 | `start-flow` 的派发规则负责选择角色与复用子会话 |
 | 前台任务：派出后等完工 | `spawn_agent` + `wait_agent` | 可行 | 默认工具集 |
 | 后台任务：派出不等，完成后通知 | 子代理异步跑，完成消息排队投递给父线程 | 有条件可行 | 只在主会话同一回合内收得到；回合交还用户后，要等下一次用户输入才读到 |
-| `ref` 等待：结果转给等待中的实例 | `send_input`、`resume_agent` | 可行 | 已完成但未关闭的 agent 仍能收 |
+| `wait` 等待：等的任务达成后接着派给原实例 | `send_input`、`resume_agent` | 可行 | 已完成但未关闭的 agent 仍能收 |
 | 多实例并发 | 每会话并发线程默认 6，嵌套深度默认 1 | 可行 | 完成但未 `close_agent` 的实例占配额 |
-| 执行者各写自己的 `status` | 子代理继承父会话沙箱和 cwd，可写工作区 | 可行 | 没有子代理级 worktree 隔离，跨进程写入靠加锁脚本 |
+| 流程文件只由主会话读写 | 子代理继承父会话沙箱和 cwd，可写工作区，但不碰流程文件 | 可行 | 没有子代理级 worktree 隔离；只有一个写入方，不需要加锁 |
 | 五个卡口向用户提问 | `request_user_input` 只在 Plan 模式可用，`codex exec` 直接拒绝 | 有条件可行 | 第一版降级为纯文本列选项并结束回合 |
 | 两个循环由主会话派 tester / engineer / reviewer | SKILL.md + `spawn_agent` | 可行 | 技能正文要明确写「派 N 个 agent」 |
 | 14 份 SKILL.md | `.agents/skills/` 等目录，插件 `skills/` | 可行 | 没有 `$ARGUMENTS` 和 `${CLAUDE_SKILL_DIR}`，和方案约束天然一致 |
-| 跨会话靠 `flow.yaml` 恢复 | `codex resume`、`codex fork`；新会话里触发 `start-flow`，按当前分支找 `flow.yaml` | 可行 | 不用 hook，见 §7 |
+| 跨会话靠 `state.yaml` 恢复 | `codex resume`、`codex fork`；新会话里触发 `start-flow`，按当前分支找 `state.yaml` | 可行 | 不用 hook，见 §7 |
 | 读 Claude Code 的 `.claude-plugin/marketplace.json` | 清单发现顺序：根 `plugin.json` → `.codex-plugin/` → `.claude-plugin/` → `.cursor-plugin/` | 可行 | 本机已装两个纯 Claude 格式插件，skills、MCP、hooks 可用 |
 | Codex 清单声明共享技能入口与展示信息 | `.codex-plugin/plugin.json`，市场共用 `.claude-plugin/marketplace.json` | 可行 | 直接引用共享 `skills/` |
 | 企业集中分发 | 管理后台导入 GitHub 市场，每日同步 | 有条件可行 | 直接认 `.claude-plugin/marketplace.json`；含 MCP 的插件只限桌面；hook 脚本不随网页安装分发 |
@@ -48,7 +48,7 @@ Codex 的插件清单发现顺序是根 `plugin.json`（Agent Plugins 格式）�
 
 自定义 agent 是 TOML 文件，放 `~/.codex/agents/` 或业务仓库 `.codex/agents/`（后者要项目被信任），必填 `name`、`description`、`developer_instructions`，可选模型和推理强度；沙箱、审批策略、MCP 写了也不生效，继承父会话。`/import` 能把 Claude 的 `.claude/agents/*.md` 转成这种 TOML。
 
-共享角色定义位于 `roles/*.md`。后台派发层的设计是首次创建通用子会话时，把所需角色的正文放入任务消息。续跑已有子会话时沿用已有上下文。派发技能负责实现这套约定。
+共享角色定义位于 `roles/*.md`。后台派发层的设计是首次创建通用子会话时，把所需角色的正文放入任务消息。续跑已有子会话时沿用已有上下文。这套约定由 `start-flow` 的派发规则实现。
 
 本仓库的私有 `.codex/config.toml` 调用 `.scripts/refresh-codex-plugin-hook.mjs`，检查并刷新已安装、在当前项目启用的本地插件缓存。纯查询 Bash 跳过执行后检查。刷新在临时 Codex 配置下调用原生安装器，仅连接目标市场缓存，保留用户与项目的启用设置。也可运行 `npm run plugin:reload` 手动刷新。使用新会话验收插件更新，运行中的会话继续使用自己的配置快照。开发 hook 的审核遵循 [插件与 hook 文档](https://developers.openai.com/plugins/build/plugins#bundled-mcp-servers-and-lifecycle-hooks)。
 
@@ -60,7 +60,7 @@ Codex 的插件清单发现顺序是根 `plugin.json`（Agent Plugins 格式）�
 
 ## 5. 主会话身份与卡口
 
-主会话职责随 `start-flow` 加载：调用即读取 `roles/tech-leader.md` 正文生效，新会话里要继续流程时同样触发它，`flow.yaml` 变为 `finished` 或 `abandoned` 后由它输出释放声明，不用 hook。角色只定义通用职责，不包含具体流程节点或状态存储规则；流程进度继续由既有 YAML 机制负责。当前任务确认完成后解除会话主导权的职责表达，记录在 `roles/tech-leader.md` 的待办中，尚未生效。
+主会话职责随 `start-flow` 加载：调用即读取 `roles/tech-leader.md` 正文生效，新会话里要继续流程时同样触发它，`state.yaml` 变为 `finished` 或 `abandoned` 后由它输出释放声明，不用 hook。角色只定义通用职责，不包含具体流程节点或状态存储规则；流程进度继续由既有 YAML 机制负责。当前任务确认完成后解除会话主导权的职责表达，记录在 `roles/tech-leader.md` 的待办中，尚未生效。
 
 卡口的等价物是 `request_user_input`（1 到 3 题、每题 2 到 3 个选项、自动追加自由输入），但只在 Plan 模式可用；默认模式要开一个仍在开发中的开关；`codex exec` 直接拒绝。第一版的降级：卡口处由主会话用纯文本列出选项并结束回合，用户回复后继续；或在技能里提示用户先切 `/plan` 再问。
 
@@ -72,11 +72,11 @@ Codex 的插件清单发现顺序是根 `plugin.json`（Agent Plugins 格式）�
 
 ## 7. 文件、恢复、记忆
 
-子代理继承父会话的沙箱、审批策略和 cwd，`workspace-write` 下可写工作区，没有子代理级 worktree 隔离。会话级 worktree 有（`codex --worktree`、`/worktree`），但 `spawn_agent` 没有这个参数。`flow.yaml` 方案成立，跨进程写入靠加锁脚本。
+子代理继承父会话的沙箱、审批策略和 cwd，`workspace-write` 下可写工作区，没有子代理级 worktree 隔离。会话级 worktree 有（`codex --worktree`、`/worktree`），但 `spawn_agent` 没有这个参数。`state.yaml` 只由主会话读写，子代理不碰，不需要加锁。
 
-恢复：`codex resume`、`codex exec resume --last`、`codex fork`；新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `.coding-flow/<分支名>/flow.yaml` 接着推进，不用 hook。
+恢复：`codex resume`、`codex exec resume --last`、`codex fork`；新会话里要继续流程时触发 `start-flow`，由它按当前分支找 `.coding-flow/<分支名>/state.yaml` 接着推进，不用 hook。
 
-记忆：Codex 有跨会话记忆（`~/.codex/memories/`），是后台流水线从会话里抽取合并的生成物，官方明确不要当主控制面，也跳过子代理会话。不能拿它当流程状态，`flow.yaml` 仍是唯一恢复源。
+记忆：Codex 有跨会话记忆（`~/.codex/memories/`），是后台流水线从会话里抽取合并的生成物，官方明确不要当主控制面，也跳过子代理会话。不能拿它当流程状态，`state.yaml` 仍是唯一恢复源。
 
 ## 8. 分发
 
@@ -98,10 +98,10 @@ Plus、Pro、Business、Enterprise 账号都能用 CLI、技能、子代理、�
 ## 10. 第一版在 Codex 上怎么降级
 
 1. **卡口**：主会话纯文本列选项并结束回合，不依赖 `request_user_input`。
-2. **后台通知**：主会话在一个调度回合内派出、做自己的事、`wait_agent` 收尾；不承诺「用户说话之间自动回报」。技能里写明下一次用户输入时先读 `flow.yaml` 收尾。
-3. **agent 定义**：`roles/*.md` 是共享角色来源。后台角色交给派发技能，主会话通过 `start-flow` 读取 tech-leader 正文。
+2. **后台通知**：主会话在一个调度回合内派出、做自己的事、`wait_agent` 收尾；不承诺「用户说话之间自动回报」。技能里写明下一次用户输入时先读 `state.yaml` 收尾。
+3. **agent 定义**：`roles/*.md` 是共享角色来源。后台角色由 `start-flow` 派发任务时带上，主会话通过 `start-flow` 读取 tech-leader 正文。
 4. **嵌套**：循环由主会话自己派，不让子代理再派；和方案一致。
-5. **技能传参**：不依赖 `$ARGUMENTS`，从用户消息和 `flow.yaml` 读。
+5. **技能传参**：不依赖 `$ARGUMENTS`，从用户消息和 `state.yaml` 读。
 6. **开发缓存刷新**：仓库私有配置可注册开发 hook，在启动和输入时同步检查，执行后异步检查。
 7. **分发**：两端共用 `.claude-plugin/marketplace.json`，安装同一套源文件。Codex 清单单独声明技能入口与展示信息。
 8. **不做**：worktree 隔离、记忆复用。

@@ -54,7 +54,7 @@ export default {
     {
       name: EAgentMajor.UI,
       level: EMajorLevel.PROFICIENT,
-      description: '参与或主导制定符合前端应用UI交互风格的UI方案，并且评审 UI 方向和交互是否符合需求',
+      description: '参与或主导制定符合前端应用UI交互风格的UI方案，出设计稿，并且评审 UI 方向、交互和设计稿是否符合需求',
     },
     {
       name: EAgentMajor.OPS_DEPLOY,

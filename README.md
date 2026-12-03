@@ -127,7 +127,8 @@ node .scripts/validate-antigravity.mjs
 
 | 技能                 | 调用方式                                                                                 | 作用                                                                                                                                                                                                          |
 | -------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deep-discuss`       | 自动触发，或 `/coding-flow:deep-discuss [场景] [讨论主体] [要求]`                        | 按场景（需求、技术、UI、测试、CR 方案）把一件事聊清楚：列出需要的事项，明确的往下细化、模糊的先框范围再问细节，分批提问聊，直到场景要的结论都有着落；返回结论清单。变更就是带着上一次的结论再进一次同一个场景 |
+| `deep-discuss`       | 自动触发，或 `/coding-flow:deep-discuss [场景] [讨论主体] [要求]`                        | 按场景（需求、技术、UI、测试、CR 方案、设计稿）把一件事聊清楚：列出需要的事项，明确的往下细化、模糊的先框范围再问细节，分批提问聊，直到场景要的结论都有着落；返回结论清单。设计稿不在这里聊，只有设计稿时直接返回，相关内容放进补充。变更就是带着上一次的结论再进一次同一个场景 |
+| `design-ui`          | 自动触发，或 `/coding-flow:design-ui [内容] [要求]`                                      | 按内容和项目现有页面的风格出静态设计稿，页面的各个状态并排摆出；先出代表页定方向，其余页面分批出，给调用者看并按反馈调整到都确认可用；返回工具和交付方式、设计稿清单、超出内容的调整                              |
 | `flow-commit`        | 自动触发，或 `/coding-flow:flow-commit [文件范围] [目标分支] [提交信息] [要求]`          | 只提交给定范围的改动：先查分支状态，生成带署名的提交信息（也可以传入），按清单提交；提交后问要不要推送                                                                                                        |
 | `flow-switch-branch` | 自动触发，或 `/coding-flow:flow-switch-branch [目标分支] [源分支] [要求]`                | 切到工作分支，本地或远端已有就切换，否则从源分支或标签新建，省略来源时取默认分支。保护本地被忽略的文件，submodule 随目标切换。已在目标分支时直接返回，跳过远端查询，实际切换后列出带过去的未提交文件          |
 | `implement`          | 自动触发，或 `/coding-flow:implement [场景类型] [内容] [工作分支] [要求] [最大自测轮次]` | 按场景类型（默认需求实现、联调、问题修复、CR 项处理）把内容（未传时从上下文提取）实现到当前或指定工作分支项目中并自测，不通过的修完再测到最大自测轮次；返回任务列表和自测总结，状态分完成、部分完成、中断     |
@@ -144,7 +145,7 @@ Claude Code、Codex 和 Antigravity 共用上述技能目录。
 <!-- prettier-ignore -->
 | 组件 | 作用 | 状态 |
 | --- | ---- | --- |
-| `code/types/` | 公共类型和各技能的类型定义，`flow.yaml` 的在 `common.ts` | 可用 |
+| `code/types/` | 公共类型和各技能的类型定义，流程文件 `state.yaml` 的在 `common.ts` | 可用 |
 | `skills/start-flow/templates/` | 默认流程 `flow.yaml`，以及需求、UI 方案、技术方案、测试方案、交付总结五份文档模板 | 可用 |
 | `code/index.ts` | 流程入口 | 空壳 |
 | `tests/` | 技能与宿主回归测试。组件验证记录见 `tests/skills/`、`tests/agents/`、`tests/hooks/` | 可用 |
@@ -160,11 +161,11 @@ Claude Code、Codex 和 Antigravity 共用上述技能目录。
 | --- | --- |
 | 角色 + 专业 | 谁做、负责什么。6 个角色：tech-leader 是唯一和用户对话的主 agent，pd-assistant、ui、engineer、tester、reviewer 在后台跑 |
 | 技能 | 怎么做。14 份 SKILL.md，做法不绑定角色，谁的任务需要谁调 |
-| 编排 + 并行 | 先做什么后做什么、哪些同时做。流程状态落在业务仓库的 `coding-flow/<需求名>/flow.yaml`，节点串行、任务并行，依赖只用 `ref` |
+| 编排 + 并行 | 先做什么后做什么、哪些同时做。流程状态落在业务仓库的 `.coding-flow/<分支名>/state.yaml`，任务平铺、互相不等的同时跑，前置用 `wait` 写，返修和变更在原任务下追加轮次 |
 | 卡口 | 哪里要人确认。5 个固定卡口加轮次卡口，确认必须是用户的明确选择 |
 | 模板 | 文档长什么样。需求、UI 方案、技术方案、测试方案、交付总结五份骨架 |
 
-默认流程九个节点：clarify → specs → docs → develop → integrate → prepare-review → test → review → deliver。想看它动起来，在浏览器里打开 [docs/assets/flow-demo.html](docs/assets/flow-demo.html)。
+任务清单不是一次排好的，每段讨论确认后按档位和聊过的场景补进后面的任务。复杂档、两个项目、有页面、从需求聊起时，补全后共 16 个任务，从聊需求到提交；简单档实现之后直接到提交。每个任务谁做、等谁见 [flow-schema.md](docs/flow-schema.md) 的「任务清单」。
 
 ## 文档导航
 
@@ -172,7 +173,7 @@ Claude Code、Codex 和 Antigravity 共用上述技能目录。
 | 文档 | 读什么 |
 | --- | --- |
 | [plugin-plan.md](docs/plugin-plan.md) | 方案全文：背景、目标、五个模块、默认流程、编排规则、卡口、多平台、三期路线 |
-| [flow-schema.md](docs/flow-schema.md) | 流程文件 `flow.yaml` 的逐层字段定义与默认流程；类型在 [common.ts](code/types/common.ts) |
+| [flow-schema.md](docs/flow-schema.md) | 流程文件 `state.yaml` 的逐层字段、两层状态、参数写法和任务清单 |
 | [feasibility-claude-code.md](docs/feasibility-claude-code.md) | 方案在 Claude Code 插件上的可行性，含本机实测结论 |
 | [feasibility-codex.md](docs/feasibility-codex.md) | 方案在 Codex 上的可行性，哪些要降级 |
 | [feasibility-antigravity.md](docs/feasibility-antigravity.md) | 方案在 Antigravity 上的可行性、三端防冲突布局与实测结论 |

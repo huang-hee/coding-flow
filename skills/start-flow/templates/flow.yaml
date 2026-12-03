@@ -1,159 +1,219 @@
-# 默认流程（前后端 + 涉及 UI）。字段定义见 docs/flow-schema.md；单项目、不涉及 UI 的裁剪见 docs/plugin-plan.md 6.5
-schema: 1 # 当前版本未生效
 name: <需求名>
-branch: feat/<需求名>
-status: active
-projects: [frontend, backend]
-nodes:
-  - node: clarify
-    tasks:
-      - task: discuss
-        agent: tech-leader
+branch: <分支名>
+status: active # active 进行中；finished 已完成；abandoned 已终止
+projects: [project_a, project_b]
+rank: complex # simple 简单；normal 一般；complex 复杂
+tasks:
+  # 聊需求
+  - key: req_discuss
+    status: doing # todo 还没开始；doing 还没达成；done 已达成；failed 没达成，等调用者决定
+    skill: deep-discuss
+    items:
+      - id: 1
+        status: done
+        params:
+          - scene: requirement
+          - content: $prompt
+      - id: 2
         status: todo
-        confirm: true
-        skills:
-          - { skill: deep-discuss, params: { scene: requirement } }
-
-  - node: specs
-    tasks:
-      - task: write-prd
-        agent: pd-assistant
-        background: true
+        params:
+          - scene: requirement
+          - content: $prompt
+  # 写需求文档
+  - key: write_req_spec
+    status: doing
+    background: true
+    agent: pd-assistant
+    task_id: 1
+    items:
+      - id: 1
+        wait: [$req_discuss]
+        skill: write-file
+        status: done
+        params:
+          - content: $prompt
+          - file_path: ./.coding-flow/<branch>/spec_req.md
+          - template: ./templates/requirement.md
+      - id: 2
+        wait: [$req_discuss]
+        skill: update-file
         status: todo
-        pre_prompt: 审查聊定的需求内容，从产品需求设计专业角度补全优化内容
-        skills:
-          - { skill: write-file, params: { template: requirement, content: '$ref[clarify.discuss]' } }
-      - task: discuss
-        agent: tech-leader
+        params:
+          - content: $req_discuss.2.$result
+          - target_file: ./.coding-flow/<branch>/spec_req.md
+  # 聊技术方案
+  - key: tech_discuss
+    status: todo
+    skill: deep-discuss
+    params:
+      - scene: tech
+      - content: $req_discuss.$result
+    items:
+      - { id: 1, status: todo }
+  # 写技术方案
+  - key: write_tech_spec
+    status: todo
+    background: true
+    agent: engineer
+    items:
+      - id: 1
+        wait: [$tech_discuss]
+        skill: write-file
         status: todo
-        confirm: true
-        skills:
-          - { skill: deep-discuss, params: { scene: [tech, ui, test], requirement: '$ref[clarify.discuss]' } }
-      - task: draw-flow
-        agent: tech-leader
+        params:
+          - content: $tech_discuss.$result
+          - file_path: ./.coding-flow/<branch>/spec_tech.md
+          - template: ./templates/spec-tech.md
+  # 实现 project_a：有页面的项目分三段，接着派给同一个实例
+  - key: implement_project_a
+    status: todo
+    background: true
+    agent: engineer
+    skill: implement
+    items:
+      - id: 1 # 逻辑
+        wait: [$tech_discuss]
         status: todo
-        confirm: true
-        skills:
-          - { skill: draw-flow, params: { specs: '$ref[specs.discuss]' } }
-
-  # ---- 以下由 specs.draw-flow 生成 ----
-
-  - node: docs
-    tasks:
-      - task: spec-ui
-        agent: ui
-        background: true
+        params:
+          - type: requirement
+          - content: $tech_discuss.$result
+          - work_branch: <branch>
+      - id: 2 # 交互
+        wait: [$ui_discuss]
         status: todo
-        pre_prompt: 审查聊定的 UI 方案内容，从 UI 设计专业角度补全优化内容
-        skills:
-          - { skill: write-file, params: { template: spec-ui, content: '$ref[specs.discuss]' } }
-      - task: spec-tech
-        agent: engineer
-        background: true
+        params:
+          - type: requirement
+          - content: $ui_discuss.$result
+          - work_branch: <branch>
+      - id: 3 # 样式和布局
+        wait: [$design_discuss]
         status: todo
-        pre_prompt: 审查聊定的技术方案内容，从技术方案和架构设计专业角度补全优化内容
-        skills:
-          - { skill: write-file, params: { template: spec-tech, content: '$ref[specs.discuss]' } }
-      - { task: design-ui, agent: ui, background: true, status: todo, skills: [{ skill: design-ui, params: { spec: '$ref[specs.discuss]' } }] }
-      - task: spec-test
-        agent: tester
-        background: true
+        params:
+          - type: requirement
+          - content: $design_discuss.$result
+          - work_branch: <branch>
+  # 实现 project_b
+  - key: implement_project_b
+    status: todo
+    background: true
+    agent: engineer
+    skill: implement
+    items:
+      - id: 1
+        wait: [$tech_discuss]
         status: todo
-        pre_prompt: 审查聊定的测试方案内容，从测试专业角度补全优化内容
-        skills:
-          - { skill: write-file, params: { template: spec-test, content: '$ref[specs.discuss]' } }
-
-  - node: develop
-    tasks:
-      - {
-          task: frontend,
-          agent: engineer,
-          background: true,
-          status: todo,
-          skills: [{ skill: implement, params: { project: frontend, design: '$ref[specs.discuss]', mockup: '$ref[docs.design-ui]' } }],
-        }
-      - {
-          task: backend,
-          agent: engineer,
-          background: true,
-          status: todo,
-          skills: [{ skill: implement, params: { project: backend, design: '$ref[specs.discuss]' } }],
-        }
-
-  - node: integrate
-    tasks:
-      - task: joint
-        agent: engineer
-        background: true
+        params:
+          - type: requirement
+          - content: $tech_discuss.$result
+          - work_branch: <branch>
+  # 聊 UI 方案
+  - key: ui_discuss
+    status: todo
+    skill: deep-discuss
+    params:
+      - scene: ui
+      - content: [$req_discuss.$result, $tech_discuss.$result]
+    items:
+      - { id: 1, status: todo }
+  # 写 UI 方案
+  - key: write_ui_spec
+    status: todo
+    background: true
+    agent: ui
+    items:
+      - id: 1
+        wait: [$ui_discuss]
+        skill: write-file
         status: todo
-        skills:
-          - {
-              skill: implement,
-              params:
-                { project: fullstack, scope: integration, spec: '$ref[docs.spec-tech]', frontend: '$ref[develop.frontend]', backend: '$ref[develop.backend]' },
-            }
-
-  - node: prepare-review
-    tasks:
-      - task: discuss
-        agent: tech-leader
+        params:
+          - content: $ui_discuss.$result
+          - file_path: ./.coding-flow/<branch>/spec_ui.md
+          - template: ./templates/spec-ui.md
+  # 聊设计稿
+  - key: design_discuss
+    status: todo
+    skill: design-ui
+    params:
+      - content: $ui_discuss.$result
+    items:
+      - { id: 1, status: todo }
+  # 聊测试方案
+  - key: test_discuss
+    status: todo
+    skill: deep-discuss
+    params:
+      - scene: test
+      - content: [$req_discuss.$result, $tech_discuss.$result, $ui_discuss.$result]
+    items:
+      - { id: 1, status: todo }
+  # 写测试方案
+  - key: write_test_spec
+    status: todo
+    background: true
+    agent: tester
+    items:
+      - id: 1
+        wait: [$test_discuss]
+        skill: write-file
         status: todo
-        confirm: true
-        skills:
-          - { skill: deep-discuss, params: { scene: review, spec: '$ref[docs.spec-tech]' } }
-
-  - node: test
-    tasks:
-      - task: test-fix
-        agent: tech-leader
+        params:
+          - content: $test_discuss.$result
+          - file_path: ./.coding-flow/<branch>/spec_test.md
+          - template: ./templates/spec-test.md
+  # 聊 CR 方案
+  - key: review_discuss
+    status: todo
+    skill: deep-discuss
+    params:
+      - scene: review
+      - content: [$req_discuss.$result, $tech_discuss.$result, $ui_discuss.$result, $test_discuss.$result]
+    items:
+      - { id: 1, status: todo }
+  # 执行测试
+  - key: test
+    status: todo
+    background: true
+    agent: tester
+    skill: run-test
+    items:
+      - id: 1
+        wait: [$implement_project_a, $implement_project_b, $test_discuss]
         status: todo
-        skills:
-          - { skill: test-fix-loop, params: { cases: '$ref[docs.spec-test]', build: '$ref[integrate.joint]', max_rounds: 5 } }
-
-  - node: review
-    tasks:
-      - task: review-code-test
-        agent: tech-leader
+        params:
+          - content: [$test_discuss.$result, $implement_project_a.$result, $implement_project_b.$result]
+  # CR
+  - key: review
+    status: todo
+    background: true
+    agent: reviewer
+    skill: code-review
+    items:
+      - id: 1
+        wait: [$test, $review_discuss]
         status: todo
-        skills:
-          - {
-              skill: review-code-test-loop,
-              params:
-                {
-                  criteria: '$ref[prepare-review.discuss]',
-                  spec: '$ref[docs.spec-tech]',
-                  cases: '$ref[docs.spec-test]',
-                  build: '$ref[test.test-fix]',
-                  max_rounds: 5,
-                },
-            }
-
-  - node: deliver
-    tasks:
-      - task: summary
-        agent: tech-leader
+        params:
+          - content: [$review_discuss.$result, $implement_project_a.$result, $implement_project_b.$result]
+  # 写总结
+  - key: summary
+    status: todo
+    skill: write-file
+    items:
+      - id: 1
+        wait: [$review]
         status: todo
-        confirm: true
-        skills:
-          - {
-              skill: write-file,
-              params: { template: summary, content: ['$ref[clarify.discuss]', '$ref[specs.discuss]', '$ref[test.test-fix]', '$ref[review.review-code-test]'] },
-            }
-      - task: commit
-        agent: tech-leader
+        params:
+          - content: $prompt
+          - file_path: ./.coding-flow/<branch>/summary.md
+          - template: ./templates/summary.md
+  # 提交、推送
+  - key: commit
+    status: todo
+    skill: flow-commit
+    items:
+      - id: 1
+        wait: [$summary]
         status: todo
-        skills:
-          - skill: flow-commit
-            params:
-              files:
-                - '$ref[develop.frontend]'
-                - '$ref[develop.backend]'
-                - '$ref[integrate.joint]'
-                - '$ref[test.test-fix]'
-                - '$ref[review.review-code-test]'
-                - '$ref[specs.write-prd]'
-                - '$ref[docs.spec-ui]'
-                - '$ref[docs.spec-tech]'
-                - '$ref[docs.spec-test]'
-                - '$ref[deliver.summary]'
-              message: '$ref[deliver.summary]'
+        params:
+          - files: [$implement_project_a.$result, $implement_project_b.$result, $test.$result, ./.coding-flow/<branch>/]
+          - branch: <branch>
+          - message: $prompt
