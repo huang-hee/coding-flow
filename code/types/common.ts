@@ -195,7 +195,7 @@ export interface ISkillCallInfo {
 /** 技能名枚举 */
 export enum ESkillName {
   /** 流程入口，主导会话、识别进度；读写流程文件，把任务带上参数派给角色，同一件事的后续任务接着派给原来的实例；按各技能的返回结果决定下一步，流程结束后释放 */
-  STAR_FLOW = 'start-flow',
+  START_FLOW = 'start-flow',
   /** 深度探讨，把一件事聊清楚，参数限定场景 */
   DEEP_DISCUSS = 'deep-discuss',
   /** 写文档，按模板把内容写成文档 */
