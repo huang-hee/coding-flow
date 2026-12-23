@@ -6,6 +6,10 @@ design-ui 按内容出设计稿，一批一批给调用者看，按反馈调整�
 
 ## 逻辑地图
 
+![design-ui 逻辑地图](assets/skill-design-ui-logic.png)
+
+[编辑逻辑地图](assets/skill-design-ui-logic.drawio)
+
 核心对象是设计稿清单。出稿方式决定出稿信息怎么定、页面怎么分批；出稿信息里取不到的进拟定清单，批准后才出稿；设计稿清单记每个页面的页面状态、位置和确认情况，确认情况从未出走到待确认，再到已确认或不出。调用者看稿时提出的调整照改，其中超出内容的调整进超出调整列表。规则列表和异常列表贯穿整个过程。
 
 ## 输入与范围
@@ -20,6 +24,10 @@ design-ui 按内容出设计稿，一批一批给调用者看，按反馈调整�
 出稿方式只有两种：内容里带了已有设计稿的位置和要改的地方是改稿，其余是新出。
 
 ## 执行流程
+
+![design-ui 流程图](assets/skill-design-ui-flow.png)
+
+[编辑流程图](assets/skill-design-ui-flow.drawio)
 
 正文按模型实际出稿的顺序组织，逻辑代码通过状态与循环表达判断。下表把二者对应起来，维护时应检查行为与返回，不必让代码和正文采用相同的函数切分。
 
@@ -170,3 +178,7 @@ design-ui 按内容出设计稿，一批一批给调用者看，按反馈调整�
 | 返回           | 返回时机、成功判定、中断阶段与结果数据为空对象的范围、三项结果数据的表头             |
 
 技能实际对话的验证见文首的验证记录。
+
+### 图稿维护
+
+两张 PNG 的同名 `.drawio` 文件是可编辑源图。从仓库根运行 `python3 -B docs/skills/assets/skill-design-ui-diagrams.py` 会重新生成两份源图和两张 PNG，脚本不压缩图片，跑完还要对两张 PNG 执行 `python3 .scripts/compress-doc-images.py`。节点和分支在[生成脚本](assets/skill-design-ui-diagrams.py)中维护，说明框沿用[共享绘图函数](assets/skill-logic-maps.py)。

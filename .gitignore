@@ -9,3 +9,5 @@ package-lock.json
 /skills-lock.json
 .playwright-mcp/
 /.netlify/
+.venv/
+__pycache__/

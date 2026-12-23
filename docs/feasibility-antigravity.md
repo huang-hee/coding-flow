@@ -1,6 +1,6 @@
 # 方案在 Antigravity 上的可行性
 
-结论：方案的各个模块在 Antigravity（反重力）里都有原生对应机制。共享的 `skills/`（含流程与文档模板）与 `assets/` 可直接复用，仓库只需维护 `.antigravity-plugin/plugin.json`，不维护自定义 `marketplace.json`。六个共享角色放在 `roles/`，避开 Antigravity 对插件根 `agents/` 的自动注册。内置 `self` 子代理可继承父会话的文件读写与命令执行工具。主会话不常驻接管，调用 `start-flow` 时加载 `tech-leader` 职责，流程结束后由它释放。依据来自 Antigravity 官方文档、内置定制规范和本机 `agy` CLI 实测，未确认的点单列在最后。
+结论：方案的各个模块在 Antigravity（反重力）里都有原生对应机制。共享的 `skills/`（含流程与文档模板）与 `assets/` 可直接复用，仓库只需维护 `.antigravity-plugin/plugin.json`，不维护自定义 `marketplace.json`。六个共享角色放在 `roles/`，避开 Antigravity 对插件根 `agents/` 的自动注册。内置 `self` 子代理可继承父会话的文件读写与命令执行工具。主会话不常驻接管，调用 `start-flow` 时加载 `tech-leader` 职责，流程走完、暂停、终止或中断时由它在返回前释放。依据来自 Antigravity 官方文档、内置定制规范和本机 `agy` CLI 实测，未确认的点单列在最后。
 
 「Antigravity」覆盖共用同一插件体系的 Antigravity CLI（`agy`）、Antigravity 桌面端与 Antigravity IDE；旧版个人向 Gemini CLI 已被 Antigravity CLI 替代，方案不再单独做 Gemini CLI 扩展适配。
 
@@ -10,12 +10,12 @@
 | 方案要点 | Antigravity 机制 | 可行性 | 说明 |
 | --- | --- | --- | --- |
 | tech-leader 是主会话身份 | 调用 `start-flow` 时读取 `roles/tech-leader.md` 正文 | 可行 | 插件不能安装即强制接管默认主会话，正好避免影响日常对话；见 §3 |
-| 六种岗位角色定义 | 共享 `roles/*.md` 与内置 `self` 子代理 | 后台派发待实现 | `self` 继承父会话工具，角色正文由派发层传入，见 §3 |
+| 六种岗位角色定义 | 共享 `roles/*.md` 与内置 `self` 子代理 | 可行，派发待实测 | `self` 继承父会话工具，`start-flow` 派发时把角色正文放在任务说明前面，见 §3 |
 | 后台任务派出不等、完工唤醒 | `invoke_subagent` 默认后台异步并发，完工自动唤醒父会话 | 可行 | 无 Codex「空闲主会话收不到回调」的限制 |
-| 前台任务做完才往后 | 主会话自己执行，或派子代理后等通知返回再推进 | 可行 | 与 Claude Code 口径一致 |
-| `wait` 等待：等的任务达成后接着派给原实例 | `send_message` 按 `conversationId` 续跑已有子代理 | 可行 | 保留子代理上下文，无需重派 |
+| 前台任务做完才往后 | 主会话自己做，不派子代理 | 可行 | 与 Claude Code 口径一致 |
+| `wait` 等待：等的任务完成后接着派给原实例 | `send_message` 按 `conversationId` 续跑已有子代理 | 可行 | 保留子代理上下文，无需重派 |
 | 工作区共享与隔离 | `invoke_subagent` 的 `Workspace` 支持 `inherit` / `share` / `branch` | 可行 | 写业务仓库用 `inherit`；流程文件由主会话写 |
-| 五个卡口向用户提问 | 主会话内置 `ask_question` 结构化提问工具 | 可行 | 非交互 `-p` 模式下同样应停在卡口，见 §4 |
+| 卡口向用户提问 | 主会话内置 `ask_question` 结构化提问工具 | 可行 | 非交互 `-p` 模式下同样应停在卡口，见 §4 |
 | 技能与模板相对路径 | 原生加载 `skills/*/SKILL.md` 并注入绝对路径 | 可行 | `start-flow` 的文档模板相对路径为 `./templates/<名>.md` |
 | 跨会话靠 `state.yaml` 恢复 | 新会话里触发 `start-flow`，按当前分支找 `state.yaml` | 可行 | 不用 hook，tech-leader 职责随 `start-flow` 一起加载，见 §3 |
 | 插件清单与分发 | `.antigravity-plugin/plugin.json` + `agy plugin install <仓库URL或本地目录>` | 可行，已实测 | 不放根 `plugin.json`、不建自定义 `marketplace.json`，见 §2 |
@@ -26,7 +26,7 @@
 Antigravity 原生识别三个清单路径：仓库根 `plugin.json`、`.antigravity-plugin/plugin.json`、`.gemini-plugin/plugin.json`。
 
 - **清单固定放 `.antigravity-plugin/plugin.json`**：Codex 的清单发现优先级是「根 `plugin.json` 优先于 `.codex-plugin/plugin.json`」。仓库根省略 `plugin.json`，以保留 Codex 的专用清单入口。`.scripts/check.mjs` 校验这一约定。
-- **白名单顶层字段**：Antigravity 只认 `name`、`displayName`、`version`、`description`、`logo`、`author`、`homepage`、`repository`、`suggestedPrompts`、`disabled`；未识别的顶层字段会被静默忽略。`suggestedPrompts` 最多 3 条，写流程级引导语，不绑定单个技能。
+- **白名单顶层字段**：Antigravity 只认 `name`、`displayName`、`version`、`description`、`logo`、`author`、`homepage`、`repository`、`license`、`suggestedPrompts`、`disabled`；未识别的顶层字段会被静默忽略。`suggestedPrompts` 最多 3 条，写流程级引导语，不绑定单个技能。
 - **不维护 Antigravity 版 `marketplace.json`**：实测 `agy plugin validate` 对 `.claude-plugin/marketplace.json` 报错（Claude / Codex 市场条目的 `source` 是字符串 `"./"`，Antigravity 的 `marketplace.json` 要求对象且仅支持 `type: "archive"` 搭配 `https://` 归档地址与 `sha256`）。同时 `agy plugin` 没有注册自定义第三方市场的命令（内置仅认官方与合作市场）。Antigravity 直接通过 GitHub URL 或本地目录安装，把加市场与安装合并为一步：
   - 远端安装：`agy plugin install https://github.com/huang-hee/coding-flow`（本机实测确认会直接 `git clone` 仓库并安装）
   - 本地安装：`agy plugin install /path/to/coding-flow`（统一拷贝安装到 `~/.gemini/config/plugins/<插件名>/` 并在 `~/.gemini/config/import_manifest.json` 登记；不支持 Claude 风格的 `--scope` 参数；本地安装会整目录拷贝，包括 `.git`、`node_modules` 等，与 Codex 行为一致）
@@ -39,23 +39,23 @@ Antigravity 原生识别三个清单路径：仓库根 `plugin.json`、`.antigra
 
 ## 3. 角色与多 Agent
 
-Antigravity 从插件根 `agents/*.md` 注册自定义角色，派发时用角色名作为 `invoke_subagent` 的 `TypeName`。省略 `mainAgent` 与 `subagent` 时两者默认为 `true`。本插件将共享定义放在 `roles/`，使角色选择器只显示宿主和其他来源注册的角色。后台派发层可用内置 `self` 创建通用子会话并传入所选角色正文。
+Antigravity 从插件根 `agents/*.md` 注册自定义角色，派发时用角色名作为 `invoke_subagent` 的 `TypeName`。省略 `mainAgent` 与 `subagent` 时两者默认为 `true`。本插件将共享定义放在 `roles/`，使角色选择器只显示宿主和其他来源注册的角色。`start-flow` 派发后台任务时用内置 `self` 创建通用子会话，把所选角色的正文放在任务说明前面。
 
 - **省略 `tools` 时的真实默认工具集（文档冲突与本机实测）**：线上文档存在前后不一——`build-plugins.md` 将自定义角色 `tools` 默认值标为 `All tools`，而 `subagents.md` 标为 `[]`。以本机运行时实测为准：省略 `tools` 时，Language Server 仅向自定义角色挂载默认只读与基础工具集（内部 `view_file`〔模型侧暴露为 `read_file`〕、`search_web`、`generate_image`、`schedule`、`send_message`，以及 `manage_task` 和 MCP 资源工具），**不挂载文件创建/编辑与终端命令工具（无 `write_file`、`edit_file`、`run_command`）**。因此仅含 `name`、`description` 的自定义子代理只能读文件，无法写文件或跑命令。
 - **显式声明 `tools` 与跨端双向互斥（已实测）**：
   - 自定义角色 frontmatter 支持 `name`、`description`、`tools`、`mainAgent`、`subagent`、`hidden`、`model`、`commandExecutionPolicy`、`inheritMcp`、`inheritScopes`、`mcpServers`、`skills`、`preloadSkills`、`plugins`、`agents`。在 `tools` 中显式配置内部标准工具名（如 `view_file`、`write_to_file`、`replace_file_content`、`grep_search`、`find_by_name`、`list_dir`、`run_command`、`send_message`）可通过 `agy plugin validate`，并在新开会话中映射暴露为模型侧的 `read_file`、`write_file`、`edit_file`、`run_command`、`send_message`，恢复完整读写与执行权限（已启动的父会话会缓存子代理配置，修改 `agents/*.md` 需新开会话生效）。
   - **两端自定义角色工具名不兼容**：若只写 Antigravity 工具名，Claude Code 按白名单过滤后匹配不到任何已知工具，角色可用工具列表被清零为 `[]`；若混写 Antigravity 与 Claude Code 工具名（如同时写 `view_file` 与 `Read`、`Write`、`Edit`、`Glob`、`Grep`、`Bash`、`SendMessage`），两端静态校验器（`agy plugin validate` 与 `claude plugin validate`）均静默放行，但 Antigravity 在实际派发子代理的构造阶段会因注册表不存在对方工具名直接报错终止（`failed to construct executor: failed to resolve components: unknown component: tool "..." not found in registry`）。
 - **内置 `self` 子代理的权限继承（已实测）**：主会话通过 `invoke_subagent` 派发内置 `TypeName: "self"` 子代理时，子代理直接克隆父会话的工具集，完整继承 `write_file`、`edit_file`、`run_command` 等全部原生工具，实测可正常创建、编辑文件并执行终端命令。
-- **后台并发、续跑与工作区**：子代理通过 `invoke_subagent` 派出后在独立上下文异步并发执行，完工自动唤醒父会话；上游产出就绪后用 `send_message` 按 `conversationId` 续跑等待中的子代理。涉及修改业务仓库的任务保持默认 `Workspace: "inherit"`，避免改动落进隔离工作树。
-- **主会话职责（随 `start-flow` 加载与释放）**。调用 `start-flow` 时从 `roles/tech-leader.md` 读取正文，沿用默认主会话的工具集。新会话继续流程时再次调用。`state.yaml` 变为 `finished` 或 `abandoned` 后释放职责。
+- **后台并发、续跑与工作区**：子代理通过 `invoke_subagent` 派出后在独立上下文异步并发执行，完工自动唤醒父会话；同一个任务后面的轮次、中途交回的答复，用 `send_message` 按 `conversationId` 发给原来的子代理接着做；内容有变动、写着它的那一轮正在跑时也这样发，发不出去就追加一轮。涉及修改业务仓库的任务保持默认 `Workspace: "inherit"`，避免改动落进隔离工作树。
+- **主会话职责（随 `start-flow` 加载与释放）**。调用 `start-flow` 时从 `roles/tech-leader.md` 读取正文，沿用默认主会话的工具集。新会话继续流程时再次调用。流程完成、终止、暂停或者中断时，由 `start-flow` 在返回前释放职责。
 
 ## 4. 技能、模板与卡口
 
 - **技能发现与 frontmatter**：Antigravity 原生按渐进披露加载 `skills/*/SKILL.md`，本机实测对 `argument-hint`、`allowed-tools`、`disable-model-invocation` 均零报错零警告。Antigravity 不解析 Claude 风格的 `allowed-tools`，权限按用户自己的 Antigravity 策略与沙箱规则执行。
 - **技能互调命名**：Antigravity 注入技能清单时展示裸名与 `SKILL.md` 绝对路径（例如 `flow-switch-branch`），而技能正文里为兼容 Claude Code / Codex 使用了 `coding-flow:flow-switch-branch`。正文保持带前缀写法，模型按路径与技能名对应识别；实际稳定度列入安装后实测项。
-- **入口触发口径（已实测）**：`disable-model-invocation: true` 在 Antigravity 下实际生效——带该字段的技能不会出现在模型的自动触发技能列表里。`start-flow` 已去掉该字段，允许按自然语言触发，触发边界写在 `description` 里，插件卡片的自然语言 `suggestedPrompts` 由此进入流程入口。
-- **模板引用**：技能正文不含 `${CLAUDE_PLUGIN_ROOT}` 等宿主变量，Antigravity 会在技能列表中给出 `SKILL.md` 的绝对路径，以 `start-flow/SKILL.md` 所在目录为基准，默认流程位于 `./templates/flow.yaml`，文档模板位于 `./templates/<名>.md`。
-- **卡口与终端沙箱**：`deep-discuss` 等技能要求使用结构化提问工具，Antigravity 原生提供 `ask_question`（支持单选、多选与推荐项），可直接承载五个固定卡口和轮次卡口；非交互 `-p` 模式下应停在卡口而不自动继续。`flow-commit` 等技能禁用的 `$?`、变量、`$(…)`、`xargs` 写法也天然契合 Antigravity 终端沙箱的前缀自动放行规则；联网 Git 命令（`ls-remote`、`fetch`、`push`）在默认沙箱下按需申请放行。
+- **入口触发口径（已实测）**：`disable-model-invocation: true` 在 Antigravity 下实际生效——带该字段的技能不会出现在模型的自动触发技能列表里。`start-flow` 不写该字段，允许按自然语言触发，触发边界写在 `description` 里，插件卡片的自然语言 `suggestedPrompts` 由此进入流程入口。
+- **模板引用**：技能正文不含 `${CLAUDE_PLUGIN_ROOT}` 等宿主变量，Antigravity 会在技能列表中给出 `SKILL.md` 的绝对路径，以 `start-flow/SKILL.md` 所在目录为基准，文档模板位于 `./templates/<名>.md`。
+- **卡口与终端沙箱**：`deep-discuss` 等技能要求使用结构化提问工具，Antigravity 原生提供 `ask_question`（支持单选、多选与推荐项），可直接承载卡口和讨论里的分批提问；非交互 `-p` 模式下应停在卡口而不自动继续。`flow-commit` 等技能禁用的 `$?`、变量、`$(…)`、`xargs` 写法也天然契合 Antigravity 终端沙箱的前缀自动放行规则；联网 Git 命令（`ls-remote`、`fetch`、`push`）在默认沙箱下按需申请放行。
 
 ## 5. 工作流引擎（`run_workflow`）
 
@@ -92,11 +92,12 @@ Antigravity 内置的 `run_workflow` 通过 Python 脚本编排 `agent`、`paral
 待实测：
 
 - 技能正文里 `coding-flow:flow-switch-branch` 写法在 Antigravity 技能互调时的命中稳定度。
-- 点击插件卡片的 `suggestedPrompts` 时能否稳定路由到 `start-flow`（需待 `start-flow` 完成后验收）。
+- 点击插件卡片的 `suggestedPrompts` 时能否稳定路由到 `start-flow`。
+- `start-flow` 用 `self` 带角色正文派出、完工唤醒、续派的全链路。
 - 多子代理通过 `Workspace: "inherit"` 并发编辑同一个文件时的竞态表现。流程文件只由主会话写，不受影响。
 
 ## 附录
 
 - 官方文档：<https://antigravity.google/docs/plugins.md>、<https://antigravity.google/docs/build-plugins.md>、<https://antigravity.google/docs/subagents.md>、<https://antigravity.google/docs/skills.md>、<https://antigravity.google/docs/hooks.md>、<https://antigravity.google/docs/cli/reference.md>
-- 同类报告：[feasibility-claude-code.md](feasibility-claude-code.md)、[feasibility-codex.md](feasibility-codex.md)
+- 同类报告：[feasibility-claude-code.md](feasibility-claude-code.md)、[feasibility-codex.md](feasibility-codex.md)、[feasibility-copilot.md](feasibility-copilot.md)、[feasibility-deepseek-harness.md](feasibility-deepseek-harness.md)、[feasibility-cursor.md](feasibility-cursor.md)、[feasibility-grok.md](feasibility-grok.md)、[feasibility-opencode.md](feasibility-opencode.md)、[feasibility-pi.md](feasibility-pi.md)、[feasibility-qwen-code.md](feasibility-qwen-code.md)、[feasibility-qoder.md](feasibility-qoder.md)、[feasibility-workbuddy.md](feasibility-workbuddy.md)
 - 方案文档：[plugin-plan.md](plugin-plan.md)；流程文件：[flow-schema.md](flow-schema.md)
