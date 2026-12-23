@@ -444,7 +444,7 @@ codebuddy plugin marketplace remove coding-flow
 <!-- prettier-ignore -->
 | Agent | 安装和加载 | 真实模型跑流程 | 线上安装 | 清单 | 技能名 | 角色 | 可行性报告 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | 命令行已验证 | 已验证 | 未验证 | `.claude-plugin/` | 带前缀，`coding-flow:<技能名>` | 注册成插件角色 | [报告](docs/feasibility-claude-code.md) |
+| Claude Code | 命令行已验证 | 已验证 | 命令行已验证 | `.claude-plugin/` | 带前缀，`coding-flow:<技能名>` | 注册成插件角色 | [报告](docs/feasibility-claude-code.md) |
 | Codex | 命令行已验证 | 未验证 | 未验证 | `.codex-plugin/plugin.json`，市场清单和 Claude Code 共用 | 带前缀，`coding-flow:<技能名>` | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-codex.md) |
 | Antigravity | 命令行已验证 | 未验证 | 未验证 | `.antigravity-plugin/plugin.json` | 不带前缀 | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-antigravity.md) |
 | GitHub Copilot | 命令行已验证 | 未验证 | 未验证 | `.github/plugin/`，VS Code 的插件清单读 `.claude-plugin/plugin.json` | 带前缀，`/coding-flow:<技能名>` | 注册成插件角色 | [报告](docs/feasibility-copilot.md) |

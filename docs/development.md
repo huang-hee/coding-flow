@@ -57,7 +57,7 @@ claude plugin marketplace add /path/to/coding-flow
 claude --plugin-dir /path/to/coding-flow
 ```
 
-已经装上的副本在版本号不变时会不会跟着刷新，未确认。装上后用 `claude plugin details coding-flow@coding-flow` 看加载出来的技能和角色。
+版本号不变时，`claude plugin update` 认为已是最新，不刷新已经装上的副本；先更新市场，再卸载重装才拿到新内容。装上后用 `claude plugin details coding-flow@coding-flow` 看加载出来的技能和角色。
 
 清单在 `agents` 数组逐项列出 `roles/*.md`。校验清单和组件：
 
