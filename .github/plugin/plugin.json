@@ -1,0 +1,14 @@
+{
+  "name": "coding-flow",
+  "description": "面向研发流程的 agent harness，以插件形式扩展现有编码宿主；把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送装进你自己的 AI 工具。",
+  "version": "0.0.1",
+  "author": { "name": "huanghee", "email": "fishershenzw@gmail.com", "url": "https://github.com/huang-hee/coding-flow" },
+  "license": "MIT",
+  "keywords": ["workflow", "develop", "agent", "skills"],
+  "category": "Engineering",
+  "tags": ["workflow", "develop", "agent", "skills"],
+  "homepage": "https://github.com/huang-hee/coding-flow",
+  "repository": "https://github.com/huang-hee/coding-flow",
+  "skills": "./skills/",
+  "agents": "./roles/"
+}

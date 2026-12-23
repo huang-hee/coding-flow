@@ -1,0 +1,15 @@
+{
+  "name": "coding-flow",
+  "owner": { "name": "huanghee", "email": "fishershenzw@gmail.com" },
+  "metadata": { "description": "面向研发流程的 agent 市场" },
+  "plugins": [
+    {
+      "name": "coding-flow",
+      "source": "./",
+      "description": "面向研发流程的 agent harness，以插件形式扩展现有编码宿主；把一次需求从诉求、需求、开发、自测、测试、review 到提交、推送装进你自己的 AI 工具。",
+      "author": { "name": "huanghee", "email": "fishershenzw@gmail.com" },
+      "category": "Engineering",
+      "tags": ["workflow", "develop", "agent", "skills"]
+    }
+  ]
+}

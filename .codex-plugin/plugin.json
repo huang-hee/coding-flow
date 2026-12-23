@@ -7,6 +7,7 @@
     "email": "fishershenzw@gmail.com",
     "url": "https://github.com/huang-hee/coding-flow"
   },
+  "license": "MIT",
   "keywords": ["workflow", "develop", "agent", "skills"],
   "interface": {
     "displayName": "Coding Flow",

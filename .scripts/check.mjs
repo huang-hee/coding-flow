@@ -17,6 +17,8 @@ const at = (rel) => join(repo, rel)
 const kebab = /^[a-z0-9]+(-[a-z0-9]+)*$/
 // 版本号正则
 const semver = /^\d+\.\d+\.\d+$/
+// logo、图标支持的图片格式
+const imageFile = /\.(png|svg|jpe?g|webp)$/i
 // 先收集所有问题再统一报告，一次运行就能看到全部错误
 const errors = []
 
@@ -43,25 +45,50 @@ const readJson = (rel) => {
   }
 }
 
+// ---------- 各节共用的判断 ----------
+// 清单字段可以写单个值也可以写数组，统一成数组；没写时是空数组
+const list = (value) => (value === undefined ? [] : [value].flat())
+// 清单里写的仓库内路径：不是字符串、为空、以 / 开头或带 .. 时返回 undefined，否则返回去掉开头 ./ 的相对路径。
+// 这里只看写法；路径在不在仓库里由调用方接着查，因为有的字段要求是文件，有的文件和目录都行
+const repoPath = (value) =>
+  typeof value !== 'string' || value === '' || value.startsWith('/') || value.split('/').includes('..') ? undefined : value.replace(/^\.\//, '')
+// 平台清单里的组件路径：必须以 ./ 开头，指向仓库里的文件或目录。有效时返回去掉 ./ 和结尾 / 的相对路径，否则返回 undefined
+const componentPath = (value) => {
+  const rel = typeof value === 'string' && value.startsWith('./') ? repoPath(value)?.replace(/\/$/, '') : undefined
+  return rel !== undefined && inRepo(rel) ? rel : undefined
+}
+// 清单里的示例提示词：1 到 3 条非空字符串；singleLine 为 true 时每条还不能换行
+const validPrompts = (prompts, singleLine = false) =>
+  Array.isArray(prompts) &&
+  prompts.length > 0 &&
+  prompts.length <= 3 &&
+  prompts.every((p) => typeof p === 'string' && p.trim() && !(singleLine && /[\r\n]/.test(p)))
+
 // ---------- 1. 清单结构 ----------
 // 读取市场配置
 const market = readJson('.claude-plugin/marketplace.json')
 // 读取插件配置
 const plugin = readJson('.claude-plugin/plugin.json')
-// 获取市场里的条目配置
-const entries = market?.plugins ?? []
+
+// 单插件市场的市场清单：只有一个条目，条目指向仓库根、不写版本、名字和插件一致。各平台自己的市场清单也按这几条查
+const checkMarket = (rel, manifest) => {
+  // 获取市场里的条目配置
+  const entries = manifest.plugins ?? []
+  if (entries.length !== 1) errors.push(`${rel}：应只有一个插件条目，现在有${entries.length}个`)
+  // 获取条目信息
+  const [entry] = entries
+  if (!entry) return
+  if (entry.source !== './') errors.push(`${rel}：条目 source 应为 "./"，现在是 ${JSON.stringify(entry.source)}`)
+  if ('version' in entry) errors.push(`${rel}：条目里不写 version，以 plugin.json 为准`)
+  if (plugin && entry.name !== plugin.name) errors.push(`${rel}：条目 name "${entry.name}" 与 plugin.json 的 "${plugin.name}" 不一致`)
+}
+// 各平台自己的插件清单，name、version 都要和共享的 .claude-plugin/plugin.json 一致
+const checkIdentity = (label, manifest) => {
+  if (manifest.name !== plugin?.name || manifest.version !== plugin?.version) errors.push(`${label} 清单的 name、version 必须与共享插件一致`)
+}
 
 // 验证市场和条目配置
-if (market && entries.length !== 1) errors.push(`marketplace.json: 应只有一个插件条目，现在有${entries.length}个`)
-
-// 获取条目信息
-const [entry] = entries
-// 验证条目信息
-if (entry) {
-  if (entry.source !== './') errors.push(`marketplace.json：条目 source 应为 "./"，现在是 ${JSON.stringify(entry.source)}`)
-  if ('version' in entry) errors.push('marketplace.json：条目里不写 version，Claude Code 以 plugin.json 为准')
-  if (plugin && entry.name !== plugin.name) errors.push(`marketplace.json：条目 name "${entry.name}" 与 plugin.json 的 "${plugin.name}" 不一致`)
-}
+if (market) checkMarket('.claude-plugin/marketplace.json', market)
 // 验证插件信息
 if (plugin) {
   if (!kebab.test(plugin.name ?? '')) errors.push(`plugin.json：name "${plugin.name}" 不是 kebab-case`)
@@ -113,8 +140,7 @@ for (const rel of new Set(files.filter((file) => file.startsWith('roles/')))) {
   checkFrontmatter(rel, rel.slice('roles/'.length, -'.md'.length), '文件名')
 }
 if (plugin && (expectedRolePaths.size > 0 || plugin.agents !== undefined)) {
-  const paths = plugin.agents === undefined ? [] : [plugin.agents].flat()
-  for (const path of paths) {
+  for (const path of list(plugin.agents)) {
     if (!expectedRolePaths.delete(path)) errors.push(`.claude-plugin/plugin.json：agents 路径无效或重复：${JSON.stringify(path)}`)
   }
   for (const path of expectedRolePaths) errors.push(`.claude-plugin/plugin.json：agents 漏列 ${path}`)
@@ -136,13 +162,34 @@ for (const name of skills) {
 // validate 不查引用的文件是否存在，也不查 hooks 里的 user_config；MCP 配置里的 user_config 它会查，这里重复检查不影响
 // 递归收集 JSON 里的所有字符串：字符串直接返回；对象和数组取所有值再递归，flatMap 把多层结果摊平成一维
 const strings = (value) => (typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [])
-// 识别 shell 插件根变量、Node 入口拼接的路径和 Antigravity 相对路径，同样适用于 commandWindows。
+// 配置里引用插件内文件的三种写法，同样适用于 commandWindows。每种写法一段正则，各带一个捕获组取出相对插件根的路径，
+// 拼成一条后三个捕获组的顺序就是下面数组的顺序
+const rootReferences = new RegExp(
+  [
+    // shell 里的插件根变量：$PLUGIN_ROOT/…、${CLAUDE_PLUGIN_ROOT}/…
+    /\$(?:\{(?:CLAUDE_)?PLUGIN_ROOT\}|(?:CLAUDE_)?PLUGIN_ROOT)\/([^"'\s]+)/,
+    // Node 入口里拼出来的路径：process.env.PLUGIN_ROOT + '/…'
+    /process\.env\.(?:CLAUDE_)?PLUGIN_ROOT\s*\+\s*['"]\/([^"'\r\n]+)/,
+    // Antigravity 的相对路径：./…
+    /(?:^|[\s"'=])\.\/([^"'\s]+)/,
+  ]
+    .map((part) => part.source)
+    .join('|'),
+  'g',
+)
 const checkLocalReferences = (configFile, value) => {
-  const rootReferences = /\$(?:\{(?:CLAUDE_)?PLUGIN_ROOT\}|(?:CLAUDE_)?PLUGIN_ROOT)\/([^"'\s]+)|process\.env\.(?:CLAUDE_)?PLUGIN_ROOT\s*\+\s*['"]\/([^"'\r\n]+)|(?:^|[\s"'=])\.\/([^"'\s]+)/g
   for (const [, variablePath, envPath, relativePath] of value.matchAll(rootReferences)) {
     const relative = variablePath ?? envPath ?? relativePath
     if (!inRepo(relative)) errors.push(`${configFile}：引用的 ${relative} 不存在`)
     if (relative.startsWith('.scripts/')) errors.push(`${configFile}：不得把 .scripts/ 开发脚本注册为插件 hook`)
+  }
+}
+// 读一份 hooks / MCP 配置，逐个字符串检查它引用的本地路径。label 是报错时显示的文件名，rel 是相对仓库根的路径；
+// extra 用来对同一个字符串追加别的检查
+const checkConfig = (label, rel, extra = () => {}) => {
+  for (const value of strings(readJson(rel))) {
+    checkLocalReferences(label, value)
+    extra(value)
   }
 }
 // plugin.json 里声明过的 userConfig 键名
@@ -159,13 +206,11 @@ for (const rel of new Set([...defaultConfigPaths, ...configPaths])) {
     errors.push(`plugin.json：引用的 ${rel} 不存在`)
     continue
   }
-  const config = readJson(rel)
-  for (const s of strings(config)) {
-    checkLocalReferences(rel, s)
+  checkConfig(rel, rel, (s) => {
     for (const [, key] of s.matchAll(/\$\{user_config\.([A-Za-z0-9_]+)\}/g)) {
       if (!declared.has(key)) errors.push(`${rel}：user_config.${key} 没有在 plugin.json 的 userConfig 里声明`)
     }
-  }
+  })
 }
 
 // ---------- 5. bin/ 下的命令会被直接执行，必须有可执行位和 shebang ----------
@@ -177,34 +222,26 @@ for (const rel of files.filter((f) => /^bin\/[^/]+$/.test(f))) {
 
 // ---------- 6. 版本号以 package.json 为准，npm run version 会同步进 plugin.json，两处必须一致 ----------
 // 直接跑 npx changeset version 或手改其中一处都会让两边不一致：tag 按 package.json 打，Claude Code 却按 plugin.json 判断更新
-if (files.includes('package.json')) {
-  const pkg = readJson('package.json')
-  if (pkg && plugin && pkg.version !== plugin.version) {
-    errors.push(`package.json 的 version "${pkg.version}" 与 plugin.json 的 "${plugin.version}" 不一致：升版本只用 npm run version，它会同步 plugin.json`)
-  }
+// package.json 只读一次：这里比对版本号，第 8 节 DeepSeek Harness 的声明也从它取
+const pkg = files.includes('package.json') ? readJson('package.json') : undefined
+if (pkg && plugin && pkg.version !== plugin.version) {
+  errors.push(`package.json 的 version "${pkg.version}" 与 plugin.json 的 "${plugin.version}" 不一致：升版本只用 npm run version，它会同步 plugin.json`)
 }
 
 // Codex 只保留必要的平台清单，所有组件直接引用源目录，市场由两端共用。
 const codex = readJson('.codex-plugin/plugin.json')
 if (codex) {
-  if (codex.name !== plugin?.name || codex.version !== plugin?.version) errors.push('Codex 清单的 name、version 必须与共享插件一致')
-  const hookPaths = codex.hooks === undefined ? [] : [codex.hooks].flat()
+  checkIdentity('Codex', codex)
+  const hookPaths = list(codex.hooks)
   const paths = [...[codex.skills].flat(), ...hookPaths, ...[codex.extensions?.['com.openai']?.onboardingSkill].filter((path) => path !== undefined)]
   for (const path of paths) {
-    if (typeof path !== 'string' || !path.startsWith('./') || path.split('/').includes('..') || !inRepo(path.slice(2).replace(/\/$/, ''))) {
-      errors.push(`Codex 清单引用的组件路径无效：${JSON.stringify(path)}`)
-    }
+    if (componentPath(path) === undefined) errors.push(`Codex 清单引用的组件路径无效：${JSON.stringify(path)}`)
   }
-  for (const path of hookPaths.filter((p) => typeof p === 'string')) {
-    const config = readJson(path.replace(/^\.\//, ''))
-    for (const value of strings(config)) checkLocalReferences(path, value)
-  }
+  for (const path of hookPaths.filter((p) => typeof p === 'string')) checkConfig(path, path.replace(/^\.\//, ''))
+  // defaultPrompt 可以写单个字符串，也可以写数组
   const defaultPrompt = codex.interface?.defaultPrompt
-  if (defaultPrompt !== undefined) {
-    const prompts = typeof defaultPrompt === 'string' ? [defaultPrompt] : Array.isArray(defaultPrompt) ? defaultPrompt : null
-    if (!prompts || prompts.length === 0 || prompts.length > 3 || prompts.some((p) => typeof p !== 'string' || !p.trim() || /[\r\n]/.test(p))) {
-      errors.push('.codex-plugin/plugin.json：interface.defaultPrompt 须为非空单行字符串或最多 3 条单行字符串数组')
-    }
+  if (defaultPrompt !== undefined && !validPrompts(typeof defaultPrompt === 'string' ? [defaultPrompt] : defaultPrompt, true)) {
+    errors.push('.codex-plugin/plugin.json：interface.defaultPrompt 须为非空单行字符串或最多 3 条单行字符串数组')
   }
 }
 // Codex 会把仓库里的 .agents/plugins/marketplace.json 当本地市场，和共用的 .claude-plugin 市场冲突；同目录下 Antigravity 的工作区插件不受限
@@ -219,34 +256,149 @@ if (existsSync(at('plugin.json'))) {
 if (files.includes('.antigravity-plugin/plugin.json')) {
   const agy = readJson('.antigravity-plugin/plugin.json')
   if (agy) {
-    if (agy.name !== plugin?.name || agy.version !== plugin?.version) errors.push('Antigravity 清单的 name、version 必须与共享插件一致')
-    if (agy.logo !== undefined) {
-      const logo = agy.logo
-      if (
-        typeof logo !== 'string' ||
-        /^[a-zA-Z]+:\/\//.test(logo) ||
-        logo.startsWith('/') ||
-        logo.split('/').includes('..') ||
-        !/\.(png|svg|jpe?g|webp)$/i.test(logo) ||
-        !inRepo(logo.replace(/^\.\//, ''))
-      ) {
+    checkIdentity('Antigravity', agy)
+    // logo 只能是仓库里的图片，不能写外部地址
+    const logo = agy.logo
+    if (logo !== undefined) {
+      const rel = repoPath(logo)
+      if (rel === undefined || /^[a-zA-Z]+:\/\//.test(logo) || !imageFile.test(logo) || !inRepo(rel)) {
         errors.push(`.antigravity-plugin/plugin.json：logo 路径无效或文件不存在：${JSON.stringify(logo)}`)
       }
     }
-    if (agy.suggestedPrompts !== undefined) {
-      const prompts = agy.suggestedPrompts
-      if (!Array.isArray(prompts) || prompts.length === 0 || prompts.length > 3 || prompts.some((p) => typeof p !== 'string' || !p.trim())) {
-        errors.push('.antigravity-plugin/plugin.json：suggestedPrompts 须为最多 3 条非空字符串数组')
-      }
+    if (agy.suggestedPrompts !== undefined && !validPrompts(agy.suggestedPrompts)) {
+      errors.push('.antigravity-plugin/plugin.json：suggestedPrompts 须为最多 3 条非空字符串数组')
     }
   }
 } else {
   errors.push('.antigravity-plugin/plugin.json：文件不存在')
 }
 // Antigravity 原生插件若配置根 hooks.json，检查其引用的本地脚本路径，禁止注册 .scripts/ 开发脚本
-if (files.includes('hooks.json')) {
-  const agyHooks = readJson('hooks.json')
-  for (const value of strings(agyHooks)) checkLocalReferences('hooks.json', value)
+if (files.includes('hooks.json')) checkConfig('hooks.json', 'hooks.json')
+
+// ---------- 8. DeepSeek Harness：bundle 清单与显示资源 ----------
+const checkDshFile = (label, value) => {
+  const rel = repoPath(value)
+  if (rel === undefined) {
+    errors.push(`${label} 必须是仓库内的相对路径：${JSON.stringify(value)}`)
+    return
+  }
+  if (!files.includes(rel)) errors.push(`${label} 引用的 ${rel} 不存在`)
+  return rel
+}
+// package.json 声明了 dsh 字段才查，没接 DeepSeek Harness 的仓库跳过
+if (pkg?.dsh) {
+  if (pkg.dsh?.manifestVersion !== 1) errors.push('package.json：dsh.manifestVersion 应为 1')
+  if (typeof pkg.engines?.dsh !== 'string' || pkg.engines.dsh.trim() === '') {
+    errors.push('package.json：缺少 engines.dsh，DSH 安装时会当作无兼容范围声明')
+  }
+
+  const patch = pkg.dsh?.bundle?.patch
+  if (patch === undefined) {
+    errors.push('package.json：缺少 dsh.bundle.patch，DSH 不会把它当作插件组合包')
+  } else {
+    // 按文本找插件行，不解析 YAML：本脚本不依赖 node_modules，刚 clone 还没装依赖的仓库也要能跑
+    const name = pkg.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const row = new RegExp(`^\\s*(?:-\\s+)?name:\\s*(['"]?)${name}\\1\\s*(?:#.*)?$`, 'mu')
+    for (const value of [patch].flat()) {
+      const rel = checkDshFile('package.json dsh.bundle.patch', value)
+      if (!rel || !files.includes(rel)) continue
+      if (!row.test(readFileSync(at(rel), 'utf8'))) {
+        errors.push(`${rel}：缺少 name 为 "${pkg.name}" 的 DSH 插件行`)
+      }
+    }
+  }
+
+  const exports = pkg.exports ?? {}
+  checkDshFile('package.json exports["."]', exports?.['.'])
+  if (exports?.['./locale/*.json'] === undefined) errors.push('package.json：exports 需要导出 "./locale/*.json"')
+  if (exports?.['./package.json'] !== './package.json') {
+    errors.push('package.json：exports 需要保留 "./package.json"，DSH 显示元数据会读取它')
+  }
+  for (const language of ['en', 'zh']) {
+    const rel = `locale/${language}.json`
+    if (!files.includes(rel)) {
+      errors.push(`${rel}：文件不存在`)
+      continue
+    }
+    const locale = readJson(rel)
+    if (!locale?.meta?.title || !locale?.meta?.description) errors.push(`${rel}：meta.title 与 meta.description 必填`)
+  }
+  const icon = checkDshFile('package.json exports["./icon"]', exports?.['./icon'])
+  if (icon !== undefined && files.includes(icon)) {
+    if (!imageFile.test(icon)) errors.push(`package.json exports["./icon"]：${icon} 不是受支持的图片格式`)
+    if (statSync(at(icon)).size > 256 * 1024) errors.push(`${icon}：DSH 插件图标不得超过 256 KiB`)
+  }
+}
+
+// ---------- 9. Cursor、Grok 与 Copilot：各自目录下的插件清单与市场清单 ----------
+// Grok 的清单目录是整目录优先：仓库里有 .grok-plugin/ 就不再读 .claude-plugin/，只放插件清单会让它找不到市场；
+// Cursor、Copilot 按文件逐个回退，少一份时会悄悄用回 .claude-plugin/ 的那份。所以两份清单要么都有，要么都没有。
+for (const { label, dir, agentsAsDir } of [
+  { label: 'Cursor', dir: '.cursor-plugin' },
+  // Grok 把 agents 的每一项当目录扫：写成角色文件时它自带的校验照样通过，但一个角色都加载不出来
+  { label: 'Grok', dir: '.grok-plugin', agentsAsDir: true },
+  // Copilot 的命令行和桌面端读这里的两份；VS Code 只从这里读市场清单，插件清单仍读 .claude-plugin/plugin.json
+  { label: 'Copilot', dir: '.github/plugin' },
+]) {
+  const manifestRel = `${dir}/plugin.json`
+  const marketRel = `${dir}/marketplace.json`
+  const present = [manifestRel, marketRel].filter((rel) => files.includes(rel))
+  if (present.length === 0) continue
+  if (present.length === 1) errors.push(`${dir}/：plugin.json 与 marketplace.json 须成对存在，现在只有 ${present[0]}`)
+
+  const manifest = files.includes(manifestRel) ? readJson(manifestRel) : undefined
+  if (manifest) {
+    checkIdentity(label, manifest)
+    for (const key of ['skills', 'agents']) {
+      for (const path of list(manifest[key])) {
+        const rel = componentPath(path)
+        if (rel === undefined) errors.push(`${manifestRel}：${key} 引用的路径无效：${JSON.stringify(path)}`)
+        else if (agentsAsDir && key === 'agents' && files.includes(rel)) errors.push(`${manifestRel}：agents 须写目录，不能写角色文件：${JSON.stringify(path)}`)
+      }
+    }
+    // logo 可以写仓库内的相对路径，也可以写完整地址；相对路径指向的文件要在仓库里
+    const logo = manifest.logo
+    if (logo !== undefined && !/^https?:\/\//.test(logo) && !files.includes(repoPath(logo) ?? '')) {
+      errors.push(`${manifestRel}：logo 指向的文件不存在：${JSON.stringify(logo)}`)
+    }
+  }
+
+  const platformMarket = files.includes(marketRel) ? readJson(marketRel) : undefined
+  if (platformMarket) {
+    if (platformMarket.name !== market?.name) errors.push(`${marketRel}：市场 name 必须与 .claude-plugin/marketplace.json 一致`)
+    checkMarket(marketRel, platformMarket)
+  }
+}
+
+// ---------- 10. opencode 与 Pi：声明都在 package.json，没有单独的清单文件 ----------
+// opencode 从 Git 安装时只带 package.json 的 files 列出的路径，本地目录安装不过滤，漏列在本地发现不了
+const packedRoots = list(pkg?.files)
+  .map((entry) => repoPath(entry)?.replace(/\/$/, ''))
+  .filter((entry) => entry !== undefined)
+const packed = (rel) => packedRoots.some((entry) => rel === entry || rel.startsWith(`${entry}/`))
+// exports 声明了 "./server" 才查，没接 opencode 的仓库跳过
+const opencodeEntry = pkg?.exports?.['./server']
+if (opencodeEntry !== undefined) {
+  const entry = repoPath(opencodeEntry)
+  if (entry === undefined || !files.includes(entry)) {
+    errors.push(`package.json exports["./server"]：opencode 入口不存在：${JSON.stringify(opencodeEntry)}`)
+  }
+  // 入口注册的技能和角色要随包一起带下去
+  for (const rel of [entry, 'skills', 'roles']) {
+    if (rel !== undefined && inRepo(rel) && !packed(rel)) errors.push(`package.json：files 没有包含 ${rel}，opencode 从 Git 安装后读不到`)
+  }
+}
+// 声明了 pi 字段才查。pi.subagents 由子代理伴随包读取，Pi 自己忽略这个键
+if (pkg?.pi) {
+  for (const [label, value] of [
+    ['pi.skills', pkg.pi.skills],
+    ['pi.subagents.agents', pkg.pi.subagents?.agents],
+  ]) {
+    for (const path of list(value)) {
+      const rel = repoPath(path)?.replace(/\/$/, '')
+      if (rel === undefined || files.includes(rel) || !inRepo(rel)) errors.push(`package.json ${label}：须为仓库内的目录：${JSON.stringify(path)}`)
+    }
+  }
 }
 
 // 用 exitCode 而不是 process.exit()：stderr 接管道时是异步写，立即退出可能截断输出

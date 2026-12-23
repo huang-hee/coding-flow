@@ -8,6 +8,7 @@
     "name": "huanghee",
     "url": "https://github.com/huang-hee/coding-flow"
   },
+  "license": "MIT",
   "repository": "https://github.com/huang-hee/coding-flow",
   "suggestedPrompts": ["我有一个新需求，启动开发流程从澄清诉求开始推进", "检查当前流程进度，接着推进未完成的环节", "当前需求有变更，帮我调整结论并重排后续流程"]
 }

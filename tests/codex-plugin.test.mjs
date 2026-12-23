@@ -114,7 +114,7 @@ test('共享市场安装、保留启用范围的刷新与旧缓存清理', async
 
     // 即使新位置的模板已经齐全，缓存单独残留的旧目录也要随原生刷新移除。
     const templates = 'skills/start-flow/templates'
-    const templateNames = ['flow.yaml', 'requirement.md', 'spec-tech.md', 'spec-test.md', 'spec-ui.md', 'summary.md']
+    const templateNames = ['requirement.md', 'spec-tech.md', 'spec-test.md', 'spec-ui.md', 'summary.md']
     const oldTemplates = join(installed, 'templates')
     cpSync(join(source, templates), oldTemplates, { recursive: true })
     assert.equal(reload().refreshed, true)

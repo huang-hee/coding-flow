@@ -3,8 +3,45 @@
   "version": "0.0.1",
   "private": true,
   "description": "开发流程插件 coding-flow",
+  "license": "MIT",
+  "exports": {
+    ".": "./adapters/dsh/index.mjs",
+    "./server": "./adapters/opencode/index.mjs",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./assets/coding-flow-icon-dsh.png",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "adapters/dsh",
+    "adapters/opencode",
+    "skills",
+    "roles",
+    "locale",
+    "assets/coding-flow-icon-dsh.png"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./adapters/dsh/cordis.patch.yml"
+    }
+  },
+  "pi": {
+    "skills": [
+      "./skills"
+    ],
+    "subagents": {
+      "agents": [
+        "./roles"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
   "scripts": {
     "plugin:reload": "node .scripts/refresh-codex-plugin.mjs",
+    "test:dsh": "node --test tests/dsh-plugin.test.mjs",
+    "test:opencode": "node --test tests/opencode-plugin.test.mjs",
     "test:codex": "node --test tests/codex-plugin.test.mjs",
     "test:dashboard:node": "node --test tests/validation-dashboard.test.mjs",
     "test:dashboard:browser": "node --test tests/validation-dashboard.playwright.test.mjs",
@@ -15,6 +52,7 @@
   "devDependencies": {
     "@changesets/cli": "3.0.3",
     "@types/node": "24.19.2",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "yaml": "2.9.1"
   }
 }
