@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
-import { fixture, render, strictFixture } from './validation-dashboard.fixture.mjs'
+import { fixture, noDeliveryFixture, render, strictFixture } from './validation-dashboard.fixture.mjs'
 import { validateReport } from '../.scripts/validation-dashboard/validate.mjs'
 
 const context = { window: {} }
@@ -49,6 +49,27 @@ test('renderer accepts distinct colliding tuples and safely embeds report', asyn
   assert.deepEqual(JSON.parse(json), fixture())
   assert.ok(!json.includes('<'))
   assert.match(html, /window\.validationLinks/)
+})
+test('renderer writes the report title and an escaped page description into the head', async (t) => {
+  const head = async (report) => {
+    const result = await render(report); t.after(result.cleanup)
+    assert.equal(result.status, 0, result.stderr)
+    const html = await readFile(result.output, 'utf8')
+    const match = html.match(/<title>([^<]*)<\/title>\s*<meta name="claude:search" content="([^"<>]*)" \/>/)
+    assert.ok(match)
+    return { title: match[1], search: match[2] }
+  }
+  const { title: _, ...untitled } = fixture()
+  const fallback = await head(untitled)
+  assert.equal(fallback.title, '组件验证看板')
+  assert.ok(fallback.search.includes(`${scenarios.length} 个场景、${runs.length} 次运行`))
+
+  const report = { ...fixture(), title: 'A & <b>"B"</b> 看板', asset: 'x"><script>', host: 'h'.repeat(1000), scope: '/Users/someone/private' }
+  const { title, search } = await head(report)
+  assert.equal(title, 'A &#38; &#60;b&#62;&#34;B&#34;&#60;/b&#62; 看板')
+  assert.ok(search.startsWith('x&#34;&#62;&#60;script&#62; '))
+  assert.ok(search.length <= 600)
+  assert.ok(!search.includes('/Users/'))
 })
 test('renderer rejects exact duplicate, invalid model, non-string ID and unsafe round', async (t) => {
   for (const mutate of [
@@ -135,6 +156,21 @@ test('semantic validation enforces source metadata, references, arms and failure
   const report = strictFixture()
   Object.assign(report.runs[0], { modelVerified: false, tokens: null, seconds: null, answer: null, evidence: null, process: null })
   assert.equal(validateReport(report, { strict: true }), report)
+})
+
+test('delivery is either recorded for every use run or omitted for the whole report', async t => {
+  const report = noDeliveryFixture()
+  assert.equal(validateReport(report, { strict: true }), report)
+  assert.equal(validateReport(noDeliveryFixture()).asset, 'fixture')
+  const result = await render(report, { strict: true }); t.after(result.cleanup)
+  assert.equal(result.status, 0, result.stderr)
+  const mixed = noDeliveryFixture()
+  mixed.runs[1].delivery = strictFixture().runs[1].delivery
+  assert.throws(() => validateReport(mixed, { strict: true }), error =>
+    error.message.includes('$.runs[0].delivery') && error.message.includes('全部包含交付判定或全部省略'))
+  const control = noDeliveryFixture()
+  control.runs[2].delivery = strictFixture().runs[0].delivery
+  assert.throws(() => validateReport(control, { strict: true }), /对照组只判业务/)
 })
 
 test('strict CLI validation and rendering reject invalid input before overwriting output', async t => {

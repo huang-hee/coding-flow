@@ -7,6 +7,8 @@
   const groups = ['use', 'plain']
   const used = runs.filter((r) => r.arm === 'use')
   const controls = runs.filter((r) => r.arm === 'plain')
+  // 组件没有约定的最终返回时，整份报告的组件组都不带交付判定，页面只展示业务。
+  const judgesDelivery = used.some((r) => r.delivery)
   const pairs = used.flatMap((r) => {
     if (r.modelVerified === false) return []
     const other = controls.find((c) => c.modelVerified !== false && c.scene === r.scene && c.round === r.round && c.model === r.model)
@@ -126,7 +128,7 @@
     return node
   }
   function marks(r) {
-    const dimensions = r.arm === 'use' ? ['business', 'delivery'] : ['business']
+    const dimensions = r.arm === 'use' && judgesDelivery ? ['business', 'delivery'] : ['business']
     return block(
       'result-buttons',
       ...dimensions.map((key) => {
@@ -159,11 +161,11 @@
     get('dialog-title').textContent = scene.title + ' · ' + label[r.arm]
     get('dialog-label').textContent = r.scene + ' · 第 ' + r.round + ' 轮 · ' + modelLabel(r)
     const shared = fold('共同输入与本场判定标准', el('h4', '', '业务输入'), prose(r.input), prose(scene.setup), el('h4', '', '业务标准'), para(scene.expect))
-    if (r.arm === 'use' && r.delivery.expect) shared.append(el('h4', '', '交付标准'), para(r.delivery.expect))
+    if (r.arm === 'use' && r.delivery?.expect) shared.append(el('h4', '', '交付标准'), para(r.delivery.expect))
     const evidence = section(
       '判定说明',
       judgment('business', r),
-      r.arm === 'use' ? judgment('delivery', r) : null,
+      r.arm === 'use' && judgesDelivery ? judgment('delivery', r) : null,
       fold('验收证据', para(r.evidence?.trim() ? r.evidence : '未记录验收证据。')),
       shared,
     )
@@ -230,7 +232,8 @@
     const link = el('a', '', scene.id + ' · ' + scene.title)
     link.href = '#' + sceneKey(scene.id)
     const group = rows.filter((r) => r.arm === 'use')
-    const results = [link, prose(scene.setup), para(scene.expect), tally(group, 'business'), tally(group, 'delivery')]
+    const results = [link, prose(scene.setup), para(scene.expect), tally(group, 'business')]
+    if (judgesDelivery) results.push(tally(group, 'delivery'))
     if (controls.length)
       results.push(
         tally(
@@ -240,7 +243,8 @@
       )
     coverage.push(results)
   }
-  const headers = ['场景', '完整场景与项目环境', '验证点及判据', '组件组业务符合', '组件组交付符合']
+  const headers = ['场景', '完整场景与项目环境', '验证点及判据', '组件组业务符合']
+  if (judgesDelivery) headers.push('组件组交付符合')
   if (controls.length) headers.push('对照组业务符合')
   table('scenarios-table', headers, coverage)
   function openLink() {
@@ -282,6 +286,11 @@
     get('count').textContent = '显示 ' + shown.length + ' 份返回'
   }
   document.querySelector('.filters').onchange = details
+  if (!judgesDelivery) {
+    // 只剩业务一个维度时不再给维度选择。
+    get('dimension').querySelector('option[value="delivery"]').remove()
+    get('dimension').closest('label').hidden = true
+  }
   for (const item of document.querySelectorAll('[data-control]')) item.hidden = !controls.length
   for (const item of document.querySelectorAll('[data-paired]')) item.hidden = !pairs.length
   for (const item of document.querySelectorAll('[data-single]')) item.hidden = pairs.length > 0
@@ -305,14 +314,15 @@
       ]
     }),
   )
-  function metric(title, rows, key) {
+  function metric(title, rows, key, remark) {
     const hit = passed(rows, key)
     const miss = rows.length - hit
     const figure = el('b', '', String(hit), el('span', 'slash', '/'), String(rows.length))
-    get('metrics').append(block('metric', el('span', 'metric-name', title), figure, el('span', 'sub', miss ? miss + ' 次不符合' : '全部符合')))
+    const note = remark ? el('span', 'sub', remark) : null
+    get('metrics').append(block('metric', el('span', 'metric-name', title), figure, el('span', 'sub', miss ? miss + ' 次不符合' : '全部符合'), note))
   }
-  metric('组件组 · 业务符合', used, 'business')
-  metric('组件组 · 交付符合', used, 'delivery')
+  metric('组件组 · 业务符合', used, 'business', judgesDelivery ? null : '本组件不判交付')
+  if (judgesDelivery) metric('组件组 · 交付符合', used, 'delivery')
   if (controls.length) metric('对照组 · 业务符合', controls, 'business')
   get('asset').textContent = report.asset
   get('title').textContent = document.title = report.title || report.asset + ' 验证看板'

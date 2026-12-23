@@ -27,6 +27,11 @@ export function strictFixture(host = 'codex') {
   const report = fixture()
   return { ...report, host, batch: 'fixture-batch', assetVersion: 'fixture-asset', runs: report.runs.map(r => ({ ...r, modelVerified: true })) }
 }
+// A component without an agreed final return omits delivery from every use run.
+export function noDeliveryFixture(host = 'claude-code') {
+  const report = strictFixture(host)
+  return { ...report, runs: report.runs.map(({ delivery, ...r }) => r) }
+}
 export async function render(report, { strict = false } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'validation-board-'))
   const input = join(dir, 'report.json'), output = join(dir, 'index.html')

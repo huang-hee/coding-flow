@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
-import { fixture, render, answer, strictFixture } from './validation-dashboard.fixture.mjs'
+import { fixture, noDeliveryFixture, render, answer, strictFixture } from './validation-dashboard.fixture.mjs'
 
 // Install Playwright locally or point at an existing compatible installation.
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -18,7 +18,7 @@ const [a, b, plain, , reserved, unique] = report.runs
 unique.process = '===== 第 1 轮 =====\n请修复\n【模型】先看文件\n【工具 Bash】{"command":"ls","description":"列目录"}\n【结果】a.txt\n【结果（出错）】exit 1'
 reserved.process = '没有分段标记的记录'
 const opts = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}
-let browser, generated, single, unverified, server
+let browser, generated, single, unverified, noDelivery, server
 const inline = process.env.VALIDATION_INLINE_HTML === '1'
 
 test.before(async () => {
@@ -31,11 +31,14 @@ test.before(async () => {
   unverifiedReport.runs[0].evidence = null
   unverified = await render(unverifiedReport, { strict: true })
   assert.equal(unverified.status, 0, unverified.stderr)
+  noDelivery = await render(noDeliveryFixture(), { strict: true })
+  assert.equal(noDelivery.status, 0, noDelivery.stderr)
   if (!inline) {
     const pages = new Map([
       ['/index.html', await readFile(generated.output)],
       ['/single.html', await readFile(single.output)],
       ['/unverified.html', await readFile(unverified.output)],
+      ['/no-delivery.html', await readFile(noDelivery.output)],
     ])
     server = createServer((req, res) => {
       const body = pages.get(req.url)
@@ -48,6 +51,7 @@ test.before(async () => {
     generated.url = origin + '/index.html'
     single.url = origin + '/single.html'
     unverified.url = origin + '/unverified.html'
+    noDelivery.url = origin + '/no-delivery.html'
   }
   browser = await chromium.launch(opts)
 })
@@ -57,6 +61,7 @@ test.after(async () => {
   await generated?.cleanup()
   await single?.cleanup()
   await unverified?.cleanup()
+  await noDelivery?.cleanup()
 })
 async function withPage(t, callback, viewport = { width: 1440, height: 900 }) {
   const page = await browser.newPage({ viewport })
@@ -298,4 +303,25 @@ test('strict host provenance and unverified model do not silently create a contr
     await waitOpen(p)
     assert.match(await p.locator('#dialog-label').textContent(), /foo-R2-bar（模型身份未核实）/)
     assert.match(await p.locator('#dialog-body').textContent(), /未记录验收证据/)
+  }))
+
+// Components without an agreed final return are judged on business only.
+test('report without delivery shows only business scores, columns, buttons and filters', async (t) =>
+  withPage(t, async (p) => {
+    await load(p, noDelivery.url)
+    assert.deepEqual(await p.locator('#metrics .metric b').allTextContents(), ['3/4', '2/3'])
+    assert.deepEqual(await p.locator('#metrics .metric-name').allTextContents(), ['组件组 · 业务符合', '对照组 · 业务符合'])
+    assert.match(await p.locator('#metrics .metric').first().textContent(), /本组件不判交付/)
+    assert.deepEqual(await p.locator('#scenarios-table th').allTextContents(), ['场景', '完整场景与项目环境', '验证点及判据', '组件组业务符合', '对照组业务符合'])
+    assert.equal(await p.locator('#dimension option[value="delivery"]').count(), 0)
+    assert.equal(await p.locator('#dimension').isVisible(), false)
+    assert.equal(await rows(p, 'detail-table').count(), 7)
+    await p.locator('.filters input[value="pass"]').uncheck()
+    assert.equal(await rows(p, 'detail-table').count(), 2)
+    // Apart from the scoreboard remark, delivery appears nowhere on the page.
+    assert.doesNotMatch((await p.locator('main').textContent()).replace('本组件不判交付', ''), /交付/)
+    await load(p, noDelivery.url + '#' + runKey(a))
+    await waitOpen(p)
+    assert.equal(await p.locator('.judgment').count(), 1)
+    assert.doesNotMatch(await dialog(p).textContent(), /交付/)
   }))

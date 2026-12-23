@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "coding-flow 组件验证报告",
-  "description": "共享结构契约；跨记录与新报告的来源约束由 validate.mjs 补充。",
+  "description": "共享结构契约；组件组的 delivery 在同一份报告里全部记录或全部省略（不判交付），这类跨记录约束与新报告的来源约束由 validate.mjs 补充。",
   "type": "object",
   "required": ["asset", "scenarios", "runs"],
   "properties": {

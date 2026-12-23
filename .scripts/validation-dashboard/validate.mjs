@@ -59,20 +59,22 @@ export function validateReport(report, { strict = false } = {}) {
       if (!nonblank(report[field])) invalid(`$.${field}`, '新报告必须记录来源与总结')
     }
   }
+  // Components without an agreed final return skip delivery: every use run omits it, never only some.
+  const judgesDelivery = report.runs.some(r => r.arm === 'use' && Object.hasOwn(r, 'delivery'))
   for (const [i, r] of report.runs.entries()) {
     const path = `$.runs[${i}]`
     const key = JSON.stringify([r.scene, r.round, r.model, r.arm])
     if (!ids.has(r.scene)) invalid(`${path}.scene`, `场景不存在：${r.scene}`)
     if (keys.has(key)) invalid(path, `运行记录重复：${key}`)
     keys.add(key)
-    if (r.arm === 'use' && !r.delivery) invalid(`${path}.delivery`, '组件组须包含交付判定')
+    if (r.arm === 'use' && judgesDelivery && !r.delivery) invalid(`${path}.delivery`, '同一份报告的组件组须全部包含交付判定或全部省略')
     if (r.arm === 'plain' && Object.hasOwn(r, 'delivery')) invalid(`${path}.delivery`, '对照组只判业务')
     if (!strict) continue
     for (const field of sourceFields) {
       if (Object.hasOwn(r, field) && r[field] !== report[field]) invalid(`${path}.${field}`, `须与报告顶层 $.${field} 一致`)
     }
     if (typeof r.modelVerified !== 'boolean') invalid(`${path}.modelVerified`, '新报告须明确模型身份是否核实')
-    if (r.arm === 'use' && !r.delivery.pass) {
+    if (r.arm === 'use' && r.delivery && !r.delivery.pass) {
       for (const field of ['expect', 'actual']) {
         if (!nonblank(r.delivery[field])) invalid(`${path}.delivery.${field}`, '交付不符合须提供对应的期望与实际表现')
       }
