@@ -46,6 +46,15 @@ declare function getUpstream(branch: string): string | undefined
 declare function setUpstream(branch: string): { success: boolean; errors?: string[] }
 
 /**
+ * 只查分支在远端 origin 的状态，本地肯定没有这个分支时用：git ls-remote --heads origin refs/heads/<分支>，远端有就 git fetch origin refs/heads/<分支> 更新 origin/<分支>
+ *  - 调用方已确认有 origin；写全名只认 origin 上同名的分支，短名按尾部匹配会把 xx/<分支> 也算成有
+ * @param branch 分支名称
+ * @returns - remote: 远端有没有这个分支；连不上时为 false
+ *          - unreachable: 连不上时才返回
+ */
+declare function getRemoteBranchState(branch: string): { remote: boolean; unreachable?: true }
+
+/**
  * 取标签在本地和远端 origin 的状态，源分支找不到同名分支时用：
  *  - 本地：git show-ref --verify --quiet "refs/tags/<标签>"，退出码为 0 表示标签存在
  *  - 远端：没有 origin（git remote get-url origin 报错）时不查；有 origin 就 git ls-remote --tags origin refs/tags/<标签>，连不上时 unreachable 为 true
@@ -63,7 +72,7 @@ declare function getTagState(tag: string): { local: boolean; remote: boolean; un
  *  - --quiet 抑制切换反馈，错误仍返回；后续列文件只消费查询结果
  *  - 起点写全名：本地分支 refs/heads/<分支>，远端分支 refs/remotes/origin/<分支>，标签 refs/tags/<标签>；有同名的分支和标签时，只写名字 git 报对象名有歧义
  *  - 起点是远端分支时 git 默认让新分支跟随它，--no-track 不跟随，新分支的跟随等第一次 push -u 时再建
- *  - 没给起点时在当前位置新建，只用在当前分支一个提交都没有的空仓库
+ *  - 没给起点时在当前位置新建，只用在当前分支一个提交都没有的空仓库；这时给了起点 git 会报 invalid reference
  *  - 工作区和暂存区的改动跟着带过去；带过去的改动和起点冲突时 git 拒绝切换，原样留在当前分支，也不会建出新分支
  *  - --no-overwrite-ignore：本地被 .gitignore 忽略的文件（比如 .env）在起点上被提交过时，git 默认用起点里的内容静默覆盖，加了改成拒绝切换
  *  - --recurse-submodules：起点固定的 submodule 提交和当前不同时，把 submodule 检出到起点固定的提交，不然切完 submodule 显示成一项改动；submodule 里有没提交的改动时拒绝切换，没初始化的 submodule 跳过
@@ -92,16 +101,30 @@ function describeUnsynced(branch: string, state: IBranchStateInfo): string | und
 
 /**
  * 定出新建目标分支的起点，只在本地和远端都没有目标分支时调用；起点写全名
- *  - 传了源分支：先按分支找，本地有用本地的，本地没有、远端有用远端的；分支都没有再按标签找，本地有或者从远端拉下来了就用它；分支和标签都没有确定不了起点
+ *  - 传的源分支就是还没有提交的当前分支（新建的空仓库、clone 下来的空仓库）：它的引用要第一次提交才建出来，本地分支和同名标签都查不到，不查；没有 origin 在当前位置新建；有 origin 只查远端，远端有用远端的，没有或连不上在当前位置新建
+ *  - 传了其他源分支：先按分支找，本地有用本地的，本地没有、远端有用远端的；分支都没有再按标签找，本地有或者从远端拉下来了就用它；分支和标签都没有确定不了起点
  *  - 没传：源分支取远端默认分支，取不到再按顺序看 main、master；本地有用本地的，本地没有、远端有用远端的
  *  - 没传且都找不到：当前分支一个提交都没有（新建的空仓库）时在当前位置新建，否则确定不了起点
  *  - 用本地的源分支、远端也有同名分支且两边不同步时，带上不同步的说明
  * @param from 源分支
+ * @param current_branch 当前分支，detached HEAD 时为空
+ * @param unborn 当前分支还没有提交，检查仓库时和当前分支一起查的
+ * @param has_origin 有没有 origin
  * @returns - start_point: 新建的起点；在当前位置新建时不返回
  *          - error: 确定不了起点的原因，有它时不新建
  *          - unsynced: 源分支本地和远端不同步的说明
  */
-function resolveStartPoint(from?: string): { start_point?: string; error?: string; unsynced?: string } {
+function resolveStartPoint(
+  from: string | undefined,
+  current_branch: string,
+  unborn: boolean,
+  has_origin: boolean,
+): { start_point?: string; error?: string; unsynced?: string } {
+  // 源分支就是还没有提交的当前分支：本地分支和同名标签都不会有，只看远端；远端有就从远端建，不然在当前位置新建
+  if (from && from === current_branch && unborn) {
+    if (has_origin && getRemoteBranchState(from).remote) return { start_point: `refs/remotes/origin/${from}` }
+    return {}
+  }
   const source_branch = from || getDefaultBranch()
   for (const name of source_branch ? [source_branch] : FALLBACK_DEFAULT_BRANCHES) {
     const state = getBranchState(name)
@@ -116,7 +139,7 @@ function resolveStartPoint(from?: string): { start_point?: string; error?: strin
     return { error: unreachable ? `无法获取来源分支信息：本地没有${from}分支或标签，远端没连上` : `无法获取来源分支信息：本地和远端都没有${from}分支或标签` }
   }
   // 都找不到：空仓库没有能当起点的提交，在当前位置新建
-  if (isUnbornBranch()) return {}
+  if (unborn) return {}
   return { error: '未提供来源分支也无法获取默认分支信息' }
 }
 
@@ -151,8 +174,10 @@ export default async function flowSwitchBranch(to: string, from?: string, rules?
   // 2、没给目标分支
   if (!to) return generateSkillResult(res, false, ['请提供要切换到哪个分支', ...all_errors].join('\n'))
   res.to = to
-  // 3、已在目标分支时直接返回
-  if (getCurrentBranch() === to) {
+  // 3、已在目标分支时直接返回；同一次查当前分支有没有提交，新建起点时用
+  const current_branch = getCurrentBranch()
+  const unborn = isUnbornBranch()
+  if (current_branch === to) {
     res.status = EFlowBranchSwitchStatus.SWITCHED
     return generateSkillResult(res, true, ['当前处于目标分支上，无需切换', ...all_errors].join('\n'))
   }
@@ -174,7 +199,7 @@ export default async function flowSwitchBranch(to: string, from?: string, rules?
     }
   } else {
     // 6、本地和远端都没有（远端连不上也算），先定出源分支，再从源分支新建
-    const { start_point, error, unsynced } = resolveStartPoint(from)
+    const { start_point, error, unsynced } = resolveStartPoint(from, current_branch, unborn, Boolean(remote_url))
     if (error) return generateSkillResult(res, false, [error, ...all_errors].join('\n'))
     if (unsynced) all_errors.push(unsynced)
     const { success, errors = [] } = createBranch(to, start_point)

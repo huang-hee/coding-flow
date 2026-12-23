@@ -90,6 +90,15 @@ declare function getDefaultTestPlan(): ITestPlan
 declare function completeCases(records: IRunTestRecords, test_content: string): void
 
 /**
+ * 模型执行：测试内容里写明是误报并给了原因的问题，对照验收标准和判定依据核对这个原因，原地改测试用例清单
+ *  - 成立 → 对应用例里这部分预期按依据改正，用例的 reason 写明按误报处理及依据；改正后的预期照常执行，这部分不再写进缺陷清单
+ *  - 不成立 → 预期不变，照常执行，问题还在的照常写进缺陷清单
+ * @param records 执行中维护的记录，原地改测试用例的预期和原因
+ * @param test_content 测试内容
+ */
+declare function checkMisreports(records: IRunTestRecords, test_content: string): void
+
+/**
  * 模型判断：建立链路。链路是用户完成一件事的连续操作，比如创建 → 列表里看到 → 编辑 → 删除
  *  - 从验收标准和用例内容里识别用户要完成的一件事，把相关用例按业务先后串成一条链；链上后一条用例以前一条的结果为前置，前一条就是它的前置用例
  *  - 一条用例可以在多条链上；不在任何链上的是独立用例，不进链路
@@ -402,7 +411,7 @@ function buildAcceptanceCoverage(records: IRunTestRecords): IAcceptanceCoverageI
  * 1、读取测试内容和要求；测试内容有文件路径读取异常则中断；没给或为空时从就近上下文和历史对话中提取，还没有则中断
  * 2、获取规则列表（包含测试内容里带的要求），并入技能默认规则，让它对后面的整个过程持续生效
  * 3、提取验收标准、测试用例和测试方案；验收标准为空则中断，测试方案为空用项目默认方案
- * 4、补全用例、建立链路并排序；除了不测、非本项目的没有能执行的用例则中断
+ * 4、补全用例并核对测试内容里写明的误报，再建立链路并排序；除了不测、非本项目的没有能执行的用例则中断
  * 5、在同一份清单上先执行主流程冒烟，按生效的放行条件决定是否执行剩余用例
  * 6、冒烟中断保留已得结果，没执行到的用例记未执行，其余情况汇总全部用例
  * @mark 这里说明一下，代码逻辑是体现一个事件的执行逻辑，真实的agent模型的思考、调用和执行的方式会有所不同，文档中应该是从代码的逻辑中总结出的符合模型执行逻辑的内容，而不是照搬逻辑
@@ -437,9 +446,10 @@ export default async function runTest(content?: string | string[], rules?: strin
     test_plan = getDefaultTestPlan()
   }
 
-  // 4、补全用例、建立链路并排序
+  // 4、补全用例，核对写明的误报，误报成立的改正预期后再建链和排序
   const records: IRunTestRecords = { acceptance_list, case_list, chains: [], defect_list: [], blockers: [], local_test_files: [], tmp_files: [] }
   completeCases(records, test_content)
+  checkMisreports(records, test_content)
   records.chains = buildChains(records)
   records.case_list = sortCases(records, test_content)
   // 明确不测或非本项目的用例只保留在结果清单中

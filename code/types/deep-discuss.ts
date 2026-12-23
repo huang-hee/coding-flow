@@ -12,8 +12,6 @@ export enum EDiscussScene {
   TEST = 'test',
   /** CR 方案，以技术审查为边界 */
   REVIEW = 'review',
-  /** 设计稿，以页面长相为边界。不在本技能讨论：只有它时直接返回，和其他场景同给时只讨论其他场景，相关内容写进补充 */
-  DESIGN = 'design',
 }
 
 /** 结论怎样形成。用户批准已有内容时保留原来源，给出新内容或明确改法时记为用户。 */
@@ -63,7 +61,7 @@ interface IOtherSceneContent {
 }
 
 export interface IDiscussResult {
-  /** 实际讨论的场景，可以有多个；包含设计稿时设计稿只返回不讨论。确定场景前退出时省略 */
+  /** 实际讨论的场景，可以有多个。确定场景前退出时省略 */
   scenes?: EDiscussScene[]
   /** 只列本次范围内已生效的结论。没有结论时省略 */
   conclusion_list?: TConclusionRow[]
@@ -138,14 +136,12 @@ export interface IDiscussion {
   conclusions: Map<string, TConclusionItem>
   /** 入参和后续答复中可供其他场景参考的内容 */
   other_scene_content: IOtherSceneContent[]
-  /** 入参和后续答复中出现的设计稿内容，不讨论，收尾时写进补充 */
-  design_content: string[]
   /** 尚待批准的条目，提前批准和集中确认共用。依赖复查的条目待依据重新成立后再问 */
   pending: IPendingConfirmItem[]
 }
 
-/** 用于提问和重判事项。事实与条目的写入由讨论流程负责，提问方可随最新回执读取有效条目，原地更新事项、跨场景内容和设计稿内容。 */
-export type TCurrentDiscussion = Readonly<Pick<IDiscussion, 'scenes' | 'matters' | 'other_scene_content' | 'design_content'>> & {
+/** 用于提问和重判事项。事实与条目的写入由讨论流程负责，提问方可随最新回执读取有效条目，原地更新事项和跨场景内容。 */
+export type TCurrentDiscussion = Readonly<Pick<IDiscussion, 'scenes' | 'matters' | 'other_scene_content'>> & {
   readonly facts: ReadonlyMap<string, Readonly<IFactCheck>>
   readonly conclusions: ReadonlyMap<string, TConclusionItem>
   readonly pending: readonly IPendingConfirmItem[]
@@ -225,7 +221,7 @@ interface IApprovalQuestion extends IApprovalRecommendation {
   options: ['对', '不对']
 }
 
-/** 一道提问，题型是事实题、决策题或批准题。只为设计稿以外的场景出题；场景只有设计稿时直接返回，不会提问。 */
+/** 一道提问，题型是事实题、决策题或批准题。 */
 export type TDiscussQuestion = IFactQuestion | IDecisionQuestion | IApprovalQuestion
 
 /** 普通提问连续编号，确认轮的批准题只显示条目编号 */

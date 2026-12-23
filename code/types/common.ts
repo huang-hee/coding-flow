@@ -32,6 +32,13 @@ export interface IFlowInfo {
   tasks: ITaskItem[]
 }
 
+/**
+ * 往下执行时拿着的流程信息：从流程文件读出来的，或者临时流程信息
+ *  - 临时流程信息在首聊的结果处理完之前用，还没有分支、需求名、档位，只在对象上改，不写文件
+ *  - 有分支的就有流程文件，需求名、档位在新建流程文件时和分支一起写下
+ */
+export type TRunFlowInfo = Omit<IFlowInfo, 'name' | 'branch' | 'rank'> & Partial<Pick<IFlowInfo, 'name' | 'branch' | 'rank'>>
+
 /** 流程状态枚举 */
 export enum EFlowStatus {
   /** 有效 */
@@ -52,29 +59,27 @@ export enum EFlowRank {
   COMPLEX = 'complex',
 }
 
-/** 流程涉及到的项目类型枚举 */
-export enum EProjectType {
-  /** 前端 */
-  FRONTEND = 'frontend',
-  /** 服务端 */
-  BACKEND = 'backend',
-  /** 全栈 */
-  FULLSTACK = 'fullstack',
-}
-
 /** 流程任务类型，任务清单里固定的一格；返修、变更、分段做都是在原任务下追加轮次 */
-export interface ITaskItem extends ISkillCallInfo {
-  /** 任务名，清单内唯一；别的任务等它、引用它的结果时用这个名字 */
+export interface ITaskItem {
+  /** 任务名，清单内唯一；别的任务等它时用这个名字 */
   key: string
-  /** 这个任务达成没有 */
+  /** 各轮一样的技能；轮次上没写技能时用它 */
+  skill?: ESkillName
+  /** 任务状态，默认为 todo */
   status: ETaskStatus
-  /** 派给哪个角色的人做；省略即主会话自己做 */
+  /** 后台子任务派给哪个角色；省略时用默认子智能体，主任务不写 */
   agent?: EAgentPositionType
-  /** 为 true 时派到后台；省略即前台任务 */
+  /** 为 true 时是后台子任务，派到后台执行；省略即主任务，由主会话自己做 */
   background?: true
   /** 实例 ID，第一次派出后记下，这个任务后面的每一轮都接着派给这个实例 */
   task_id?: string | number
-  /** 这个任务的每一轮，新的轮次追加在最后 */
+  /** 执行测试、CR 用：连着没通过几次；没有就是 0，清零时去掉 */
+  fail_count?: number
+  /** 写文档、写总结用：没写成、问题在环境上，或者写到一半被打断，这份文档停派的原因；有它时写同一份文档的轮次都不派出，也不卡别的任务，用户处理好了去掉 */
+  hold_reason?: string
+  /** 为 true 时这个任务可以被替换：只出现在临时流程信息里，首聊完成后替换成正式任务；不写进流程文件 */
+  replaceable?: true
+  /** 任务轮次，至少一轮，新的轮次追加在最后 */
   items: IRoundItem[]
 }
 
@@ -82,9 +87,11 @@ export interface ITaskItem extends ISkillCallInfo {
 export interface IRoundItem extends ISkillCallInfo {
   /** 从 1 起的序号，追加时接着上一轮加 1，给出后不变 */
   id: number
-  /** 这一轮派出没有、返回没有 */
+  /** 轮次状态，默认为 todo */
   status: ERoundStatus
-  /** 这一轮要等哪些任务达成，每项写 `$<任务名>`，只等一个也写成数组；没有要等的就省略 */
+  /** 不做的原因：没派出就不做了，和已取消一起写；入参原样留着，里面有代指也不算错 */
+  skip_reason?: string
+  /** 这一轮要等哪些任务：写 `$<任务名>`，等那个任务完成；只等一个也写成数组，没有要等的就省略 */
   wait?: `$${string}`[]
 }
 
@@ -162,33 +169,33 @@ export interface IAgentInfo {
   majors: IMajorLevelInfo[]
 }
 
-/** 任务状态枚举，表示这个任务达成没有 */
+/** 任务状态枚举，表示这个任务完成没有 */
 export enum ETaskStatus {
   /** 还没开始 */
   TODO = 'todo',
-  /** 还没达成，有轮次在做或者要做 */
+  /** 还没完成，有轮次在做或者要做 */
   DOING = 'doing',
-  /** 已达成 */
+  /** 已完成 */
   DONE = 'done',
-  /** 没达成，也不再追加轮次，等用户决定 */
-  FAILED = 'failed',
 }
 
-/** 轮次状态枚举，只表示这一轮派出和返回，不表示任务达成 */
+/** 轮次状态枚举，只表示这一轮派出和返回，不表示任务完成；任务里每一轮不是已返回就是已取消时，任务才能记已完成 */
 export enum ERoundStatus {
-  /** 还没派出 */
+  /** 待派发 */
   TODO = 'todo',
-  /** 已派出，还没返回 */
+  /** 已派发，还没返回 */
   DOING = 'doing',
   /** 已返回 */
   DONE = 'done',
+  /** 已取消：只有待派发的轮次能取消，撤掉之后没有内容要做的、整轮都不做的，原因写在 skip_reason，不派出；不算做过，别的任务等它所在的任务时不被它卡住 */
+  CANCELED = 'canceled',
 }
 
-/** 技能调用信息，任务和轮次上都可以写：各轮一样的写在任务上，轮次上写了就用轮次自己的 */
+/** 技能调用信息，写在轮次上；各轮技能一样的，技能可以写在任务上，轮次上写了就用轮次自己的 */
 export interface ISkillCallInfo {
   /** 插件 skills/<name>/SKILL.md 的 name */
   skill?: ESkillName
-  /** 技能的入参，一项一个值，顺序是该技能入参的顺序；没有就省略 */
+  /** 技能的入参，一项一个值，顺序是该技能入参的顺序；只写在轮次上，没有就省略 */
   params?: TParamValue[]
 }
 
@@ -198,12 +205,12 @@ export enum ESkillName {
   START_FLOW = 'start-flow',
   /** 深度探讨，把一件事聊清楚，参数限定场景 */
   DEEP_DISCUSS = 'deep-discuss',
+  /** 出设计稿，按内容和项目现有页面的风格出稿，确认到可用 */
+  DESIGN_UI = 'design-ui',
   /** 写文档，按模板把内容写成文档 */
   WRITE_FILE = 'write-file',
   /** 更新文档 */
   UPDATE_FILE = 'update-file',
-  /** UI 设计，出设计稿 */
-  DESIGN_UI = 'design-ui',
   /** 实现，编码到自测通过，内部循环 */
   IMPLEMENT = 'implement',
   /** 测试，按用例执行测试 */
@@ -212,6 +219,8 @@ export enum ESkillName {
   CODE_REVIEW = 'code-review',
   /** 流程提交，按文件范围和提交信息提交 */
   FLOW_COMMIT = 'flow-commit',
+  /** 切分支，分支本地或远端已有就切过去，都没有就从源分支新建 */
+  FLOW_SWITCH_BRANCH = 'flow-switch-branch',
 }
 
 /** 参数值，数组和对象可以嵌套 */
@@ -220,10 +229,8 @@ export type TParamValue = string | number | boolean | TRef | TParamValue[] | { [
 /**
  * 参数值的代指：写入时内容还拿不到的先写代指，内容有了换成明文，派出的轮次里不留代指
  *  - `$prompt`：这一轮的输入，按当时的情况整理出来
- *  - `$<任务名>.<轮次>.$result`：那个任务指定那一轮返回的内容
- *  - `$<任务名>.$result`：那个任务达成时各轮合在一起的结果
  */
-export type TRef = '$prompt' | `$${string}.$result`
+export type TRef = '$prompt'
 
 /** 规则来源枚举，按通常的优先级从高到低排列。各技能单独定义技能默认规则与其他来源之间的优先级 */
 export enum ERuleSource {

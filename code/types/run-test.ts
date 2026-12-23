@@ -104,7 +104,7 @@ export interface ITestCaseItem {
   result?: ETestCaseResult
   /** 部分无法验证的内容，原因见 reason，与已测部分的 result 组合。整条都能验证或整条无法验证时不返回 */
   unverifiable_part?: string
-  /** 原因：不通过、无法验证、阻塞、不测、非本项目、未执行时写明；没有时不返回 */
+  /** 原因：不通过、无法验证、阻塞、不测、非本项目、未执行时写明，按误报处理的写明误报和依据；没有时不返回 */
   reason?: string
   /** 来源 */
   source: ETestSource

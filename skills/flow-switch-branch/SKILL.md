@@ -32,7 +32,7 @@ allowed-tools: Bash(git:*) Read
 - `git rev-parse --is-inside-work-tree` 报错 → 执行失败：当前仓库不是git仓库，无法切换分支
 - `git rev-parse --show-toplevel` 取得仓库根，与仓库检查同一次调用；【列出带过去的文件】时使用这个根路径
 - 没给「目标分支」→ 不追问，执行失败：请提供要切换到哪个分支
-- `git branch --show-current` 取当前分支（detached HEAD 为空）。当前分支就是目标分支时，状态记 `已切换`，「异常列表」存入「当前处于目标分支上，无需切换」，直接返回，不查远端
+- `git branch --show-current` 取当前分支（detached HEAD 为空），同一次调用执行 `git rev-parse --verify --quiet HEAD`，没输出表示当前分支还没有提交。当前分支就是目标分支时，状态记 `已切换`，「异常列表」存入「当前处于目标分支上，无需切换」，直接返回，不查远端
 
 ### 验证通过后[按步骤执行切换](./references/do-switch.md)
 

@@ -28,11 +28,9 @@ import { applyRuleList, generateSkillResult, parseRuleList, resolveFileContent }
 const SCENE_SCOPE: Record<EDiscussScene, string> = {
   requirement: '业务背景、产品目标、业务与产品流程、功能、内外部依赖、受影响模块、产品边界、规划与验收标准',
   tech: '技术现状、实现路径、技术栈与工具选型、架构与工程骨架、模块模型、接口、服务、通信、联动、数据与权限、风险、性能与扩展规划',
-  ui: '模块、交互、风格与设计工具、布局与组件、状态与边界、设计资产、交付方式与设计范围',
+  ui: '模块、交互、风格与设计工具、布局与组件、状态与边界、设计资产、交付方式与设计范围、页面样式和交互细节',
   test: '产品与开发测试涉及的模块、验证范围与条件、场景边界、工具、用例设计、改动与性能及 UI 还原覆盖、模拟数据',
   review: '技术审查范围、改动规范与质量要求、方案匹配度、改动边界、意见分类与判定',
-  // 设计稿只用来认出不讨论的内容，不并进讨论范围
-  design: '页面长相：出稿、改稿的请求，以及位置、间距、颜色、文案措辞这类只改变长相、在稿子上看得全的调整',
 }
 
 /** 次序也是确认轮的展示顺序，条目在首次拟定时就取得对应前缀的编号。 */
@@ -54,21 +52,13 @@ declare function identifyMatters(content: string, scope: string): { matters: IDi
  * 模型执行：把输入中已经明确的答案对应到本次事项。
  * @param content 已读出的讨论内容，可能同时包含本次决定和引用的历史结论
  * @param scope 界定哪些内容可作为本次结论
- * @param state 按本次事项匹配答案，跨场景内容放进 other_scene_content；设计稿边界（SCENE_SCOPE.design）内的内容不讨论，放进 design_content
+ * @param state 按本次事项匹配答案，跨场景内容放进 other_scene_content
  * @returns 本次已定结论按确认顺序交给 applyConclusions。结论成立所依赖的事实问题写入 fact_subjects；仅作背景的历史结论不入表
  */
 declare function applyDiscussContent(content: string, scope: string, state: IDiscussion): TConclusionChange[]
 
 /** 模型执行：优先从讨论内容推导场景，拿不准再结合当前对话。仍无法判断时返回空列表，由入口采用全场景。 */
 declare function inferScenes(content: string): EDiscussScene[]
-
-/** 模型执行：按设计稿边界（SCENE_SCOPE.design）从讨论内容里摘出设计稿相关的部分，不讨论，原样收下。没有时返回空列表。 */
-declare function pickDesignContent(content: string): string[]
-
-/** 讨论中出现设计稿的内容时不讨论，场景里还没有设计稿就加进去，返回时带上。 */
-function addDesignScene(state: IDiscussion): void {
-  if (state.design_content.length && !state.scenes.includes(EDiscussScene.DESIGN)) state.scenes.push(EDiscussScene.DESIGN)
-}
 
 /**
  * 模型执行：缺话题时，从对话、项目和记忆找候选。有候选出决策题，没有则出事实题，等到用户实际答复。
@@ -130,9 +120,6 @@ function currentDiscussion(state: IDiscussion): TCurrentDiscussion {
     },
     get other_scene_content() {
       return state.other_scene_content
-    },
-    get design_content() {
-      return state.design_content
     },
     get pending() {
       return state.pending.filter((item) => hasCurrentFacts(item, state))
@@ -220,7 +207,7 @@ function resolveFacts(state: IDiscussion): void {
 
 /**
  * 模型执行：没有独立问题可问时，等待进行中的查询或用户输入。
- * @returns 仅查询完成时返回 continue 和空的 changes。收到用户补充或收尾指令时，与普通提问一样保留指令及有效答复，补充里设计稿的内容放进 design_content
+ * @returns 仅查询完成时返回 continue 和空的 changes。收到用户补充或收尾指令时，与普通提问一样保留指令及有效答复
  */
 declare function waitForFactOrRequest(state: TCurrentDiscussion): Promise<IDiscussionReply>
 
@@ -271,7 +258,7 @@ function confirmationRound(state: TCurrentDiscussion): TDiscussionRound {
 /**
  * 模型执行：有结构化提问工具时用该工具提出本轮问题，等待实际答复。用户询问某条的意思时先解释，该条仍待答。
  * @param round 本轮实际展示的问题。普通轮按 Q 编号识别，确认轮按 C、D、T 条目编号识别
- * @param state 根据答复更新事项、收下跨场景内容；答复里设计稿的内容不讨论，放进 design_content。连续两次明确说本次或本期不处理，形成相应的结论
+ * @param state 根据答复更新事项、收下跨场景内容。连续两次明确说本次或本期不处理，形成相应的结论
  * @returns 用户指令及按答复先后生效的变动，含顺带答复。更正用原编号 record 并列出新决定实际依赖的事实，撤回用 withdraw。事实题答不出时也记一条用户来源的结论，备注写明仍未确认。两者都可与停止指令同时出现
  */
 declare function askRound(round: TDiscussionRound, state: TCurrentDiscussion): Promise<IDiscussionReply>
@@ -375,7 +362,7 @@ function readInput(input: string | string[] | undefined, label: string): { conte
  * @param scene 可传一个或多个讨论场景。省略时先从内容和对话推导，仍无法确定则采用全部场景
  * @param content 本次要聊的事，接受正文或文件路径，也可按顺序给多个。缺内容时先问话题，给了却读不到时中断
  * @param rules 约束这次讨论的要求，支持正文、路径及多个值。未给时沿用相关路径、项目和全局规则，部分读取失败时保留其余要求
- * @returns 本次已定结论、讨论场景和跨场景参考，场景包含设计稿时设计稿相关内容写进补充。直接返回按实际完成情况判定，主动中断一律失败，两者都保留已有结论和异常
+ * @returns 本次已定结论、讨论场景和跨场景参考。直接返回按实际完成情况判定，主动中断一律失败，两者都保留已有结论和异常
  */
 export default async function deepDiscuss(
   scene: EDiscussScene | EDiscussScene[] = [],
@@ -389,19 +376,13 @@ export default async function deepDiscuss(
   applyRuleList(parsed.rule_list, errors)
   let action: TDiscussAction = 'continue'
   let step = '确定讨论内容'
-  const design_content: string[] = []
 
   // 补问话题也可能同时收到停止指令和读不到的路径。所有出口都依次保留中断步骤、本步失败原因和已有异常。
   function finish(data: IDiscussResult, complete: boolean, failure?: string) {
     const reasons = [...errors]
     if (failure) reasons.unshift(failure)
     if (action === 'interrupt') reasons.unshift(step + '中断：用户主动要求中断')
-    const result = generateSkillResult(data, action !== 'interrupt' && complete, reasons.join('\n') || undefined)
-    // 场景包含设计稿时，设计稿相关内容写进补充，交给出稿的环节
-    if (data.scenes?.includes(EDiscussScene.DESIGN) && design_content.length) {
-      result.extra = { ...(result.extra as object | undefined), design_content }
-    }
-    return result
+    return generateSkillResult(data, action !== 'interrupt' && complete, reasons.join('\n') || undefined)
   }
 
   // 2、确定讨论内容。缺内容就等用户给话题，任一指定路径读取失败则随全部异常一起返回。
@@ -423,15 +404,7 @@ export default async function deepDiscuss(
   for (const value of scenes) {
     if (!Object.hasOwn(SCENE_SCOPE, value)) return finish({}, false, '不认识的讨论场景：' + value)
   }
-  // 设计稿不在这里讨论：只有设计稿时直接返回场景，和其他场景同给时只讨论其他场景
-  if (scenes.every((value) => value === EDiscussScene.DESIGN)) {
-    design_content.push(...pickDesignContent(input.content))
-    return finish({ scenes }, true)
-  }
-  const scope = scenes
-    .filter((value) => value !== EDiscussScene.DESIGN)
-    .map((value) => SCENE_SCOPE[value])
-    .join('\n')
+  const scope = scenes.map((value) => SCENE_SCOPE[value]).join('\n')
 
   // 4、重聊只重新打开指定和受影响的事项。先落实输入里已经确定的答案，再决定还有什么要问。
   const { matters, reopen } = identifyMatters(input.content, scope)
@@ -441,11 +414,9 @@ export default async function deepDiscuss(
     facts: new Map(),
     conclusions: new Map(),
     other_scene_content: [],
-    design_content,
     pending: [],
   }
   applyConclusions(state, applyDiscussContent(input.content, scope, state))
-  addDesignScene(state)
 
   const current = currentDiscussion(state)
   let batch: TDiscussionRound = []
@@ -494,7 +465,6 @@ export default async function deepDiscuss(
     // 7、同一条答复可以既给答案又要求结束。先落实有效答复，中断时就能带回刚确认的内容。
     // 确认轮余下的条目仍在 pending，继续讨论时优先追问答复引出的新问题。
     applyConclusions(state, reply.changes)
-    addDesignScene(state)
     // 用户答过、但仍查不明的事实（比如答「不知道」）标为已答复，不再追问，也不再判为没答完。
     for (const { question } of asked) {
       if (question.type !== EQuestionType.FACT) continue
