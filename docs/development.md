@@ -35,7 +35,7 @@ npm install                           # 安装 changesets，以及类型检查�
 | `docs/` | 方案文档、流程文件定义、待办、各平台可行性报告，`docs/skills/` 是各技能的说明，图放在各自的 `assets/` |
 | `.scripts/` | 仓库自己的检查与校验脚本，不属于插件功能 |
 | `.codex/config.toml` | 本仓库私有配置及开发 hook，忽略、不提交 |
-| `AGENTS.md` | 给 AI 编码工具看的仓库规则，Claude Code 也直接读它 |
+| `AGENTS.md` | 给 agent 看的仓库规则，Claude Code 也直接读它 |
 
 `roles/` 定义六个岗位。tech-leader 主导流程和任务派发，pd-assistant、ui、engineer、tester、reviewer 承担后台任务。
 

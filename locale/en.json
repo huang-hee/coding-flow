@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Coding Flow",
-    "description": "An agent harness for development workflows. It carries a requirement from intake through development, self-testing, testing, review, commit, and push inside your own coding tool."
+    "description": "An agent harness for development workflows. It carries a requirement from intake through development, self-testing, testing, review, commit, and push inside your own agent tool."
   }
 }
