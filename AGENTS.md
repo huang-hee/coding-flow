@@ -17,10 +17,19 @@ Claude Code 与 Codex 共用 `.claude-plugin/marketplace.json`，市场名与唯
 
 ## 版本
 
-- 插件处于未发布开发阶段，所有分支（包括 main）的提交和推送均保持现有版本号，不因运行时文件变化升版本
-- 不新增 changeset，不执行升版本命令，不生成发版 CHANGELOG 或版本 tag；收到我明确的首次发布或恢复版本管理指令后，再启用发版流程
-- 版本号以 `package.json` 的 `version` 为准，格式 `x.y.z`；各平台插件清单（`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json`、`.github/plugin/plugin.json`、`.cursor-plugin/plugin.json`、`.grok-plugin/plugin.json`）与 package.json 必须一致，市场条目里不写。不要单独改动其中一处版本号
-- 保留 changesets 配置和版本同步脚本供正式发布使用；本地插件更新通过缓存刷新生效，不以升版本作为前提
+- 版本号以 `package.json` 的 `version` 为准，格式 `x.y.z`；`npm run version` 升版本后会同步写进各平台插件清单（`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json`、`.github/plugin/plugin.json`、`.cursor-plugin/plugin.json`、`.grok-plugin/plugin.json`），这几处与 package.json 必须一致，市场条目里不写
+- 不手改这几处的 version，也不直接跑 `npx changeset version`，它不会同步各平台插件清单
+- 只有运行时文件变了才升版本。工程文件列在 `.changeset/config.json` 的 `changedFilePatterns` 里，其余都算运行时；新增一类工程文件时同步加进去
+- 改了运行时文件，在同一个提交里带上一条 changeset：在 `.changeset/` 下新建 `<描述改动的名字>.md`，frontmatter 写 `'coding-flow': patch`，新增技能、mcp、agent 或 hook 写 `minor`，正文写一句给使用者看的变更说明
+- 本地插件更新通过缓存刷新生效，不以升版本作为前提
+
+```md
+---
+'coding-flow': patch
+---
+
+修正 flow-commit 提交信息的类型判断
+```
 
 ## 提交前
 
@@ -30,8 +39,12 @@ Claude Code 与 Codex 共用 `.claude-plugin/marketplace.json`，市场名与唯
 
 ## 发版
 
-- 未发布开发阶段不执行发版。`pre-push` 不要求 changeset、版本 tag 或运行时变更已发布；`pre-commit` 继续执行仓库一致性检查和可用的 Claude / Antigravity 清单校验
-- 首次发布须由我明确发起，再确定发布版本并恢复发版规则；不要将提交或推送请求视为发版授权
+- 推送 main 时 pre-push 会检查运行时文件的改动已经发版：没有待发版的 changeset、当前版本有对应的 tag、从这个 tag 到现在运行时文件没有未写 changeset 的改动
+- 推送 main 前，`.changeset/` 里有待发版的 changeset 时，按顺序发版：
+  1. `npm run version`：消费 changeset，升 `package.json` 的版本、同步各平台插件清单、写 `CHANGELOG.md`
+  2. 提交，提交信息写 `chore: 发布 vX.Y.Z`
+  3. `npx changeset git-tag`：打 tag `vX.Y.Z`
+  4. `git push --follow-tags`
 
 ## 同步后
 

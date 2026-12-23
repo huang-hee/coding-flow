@@ -311,11 +311,11 @@ QWEN_HOME=/tmp/qwen-probe qwen extensions list
 
 ## 版本与发版
 
-插件尚未发布，所有分支（包括 main）的提交和推送均保持现有版本号。运行时改动不新增 changeset，不执行升版本命令，不生成发版 CHANGELOG 或版本 tag。`pre-push` 不进行发版检查；`pre-commit` 继续检查仓库和各平台清单的一致性。
+版本号以 `package.json` 的 `version` 为准，`npm run version` 升版本后同步写进六份插件清单。只有运行时文件变了才升版本：工程文件列在 `.changeset/config.json` 的 `changedFilePatterns` 里，其余都算运行时。改了运行时文件，在同一个提交里带一条 changeset。
 
 本地开发时，Codex 通过 `npm run plugin:reload` 或开发 hook 刷新已安装缓存；Antigravity 用 `plugins.json` 的 entries 直读源码，无需刷新；Grok 执行 `grok plugin update coding-flow` 重新复制；GitHub Copilot、DeepSeek Harness、opencode 和 Pi 的本地目录安装直读源码；Qwen Code 卸载重装；Qoder 执行 `qodercli plugins update coding-flow@coding-flow`；WorkBuddy 删掉缓存后重装；Claude Code 用 `--plugin-dir` 直接从目录加载。都不需要升版本。
 
-changesets 配置、依赖和版本同步脚本保留。明确要求首次发布或恢复版本管理后，再确定发布版本并启用发版流程；普通提交和推送不触发发布。
+推送 main 时 `pre-push` 检查三项：没有待发版的 changeset；当前版本有对应的 tag；从这个 tag 到现在，运行时文件没有未写 changeset 的改动。有待发版的 changeset 时按顺序发版：`npm run version`，提交 `chore: 发布 vX.Y.Z`，`npx changeset git-tag`，`git push --follow-tags`。推送其他分支不检查。
 
 ## 约定
 

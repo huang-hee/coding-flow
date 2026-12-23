@@ -113,8 +113,7 @@
 
 ## 首次发布
 
-由仓库主人发起，规则见 [AGENTS.md](../AGENTS.md) 的「版本」「发版」两节。
+第一版已经推到线上，版本 0.0.1。之后的发版规则见 [AGENTS.md](../AGENTS.md) 的「版本」「发版」两节。
 
-- [ ] 恢复发版规则：`AGENTS.md` 的两节、`pre-push` 检查、changeset、CHANGELOG 和版本 tag
 - [ ] 推送后逐个宿主照 README 的命令做线上安装验证
 - [ ] 定要不要提交到各家的官方插件目录

@@ -29,7 +29,7 @@
 - **`agents` 写文件或目录都行**：清单写了 `agents` 之后不再扫默认的 `agents/` 目录。本仓库沿用 `.claude-plugin/plugin.json` 里逐个列角色文件的写法。
 - **安装**：命令行 `codebuddy plugin marketplace add <仓库>` 后执行 `codebuddy plugin install coding-flow@coding-flow`。桌面端在插件页面点 `+`，输入市场地址后安装。命令见 [README](../README.md#安装)。
 - **安装是复制一份**：副本在配置目录的 `plugins/cache/` 下，整仓复制，只跳过 `.git`，不按 `files` 过滤。
-- **版本号不变时更新不刷新**：它拿清单里的版本号和已装的比，一样就当作最新，不重写缓存。更新市场再更新插件、卸载重装、移除市场后重装，缓存里都还是旧内容。卸载后删掉 `plugins/cache/coding-flow` 再装才是新的。本插件在首次发布前版本号一直不变，更新都要走这一步。
+- **版本号不变时更新不刷新**：它拿清单里的版本号和已装的比，一样就当作最新，不重写缓存。更新市场再更新插件、卸载重装、移除市场后重装，缓存里都还是旧内容。卸载后删掉 `plugins/cache/coding-flow` 再装才是新的。本地改源码时版本号不变，更新都要走这一步。
 - **直读源码**：`codebuddy --plugin-dir <目录>` 让这一次会话直接从目录加载，不复制。
 - **桌面端和命令行各有配置目录**：桌面端用 `~/.workbuddy`，命令行用 `~/.codebuddy`。按这个推断两边装的插件互不相通，要各装一次，没有实测。
 - **本地验证要连 `HOME` 一起换**：`CODEBUDDY_CONFIG_DIR` 换的是配置目录，它另外还会写系统的应用数据目录和 `~/.npm`。校验清单、加市场、安装都不用登录，技能和角色有没有加载要登录后在会话里看。做法见 [development.md](development.md#workbuddy)。
