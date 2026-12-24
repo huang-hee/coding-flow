@@ -30,14 +30,43 @@ export interface IFlowInfo {
   rank: EFlowRank
   /** 任务清单，平铺；清单里的先后就是流程的先后 */
   tasks: ITaskItem[]
+  /** 过程记录，每次进入流程到返回算一次流程，一次流程一个记录项，按先后排；没有记录项的不写 */
+  records?: IFlowRecordItem[]
+}
+
+/** 过程记录的记录项，流程文件顶层 records 数组里一次流程（进入到返回）一个；本流程没产生的那一样不写 */
+export interface IFlowRecordItem {
+  /** 决策：主会话自行做出的决定，和子任务对方案的调整 */
+  decisions?: string[]
+  /** 未按方案执行的内容和原因 */
+  unexecuted?: string[]
+  /** 误报的缺陷和判定原因 */
+  false_defects?: string[]
+  /** 用户确认跳过、没修的缺陷 */
+  skipped_defects?: string[]
+  /** 用户确认跳过、没解决的审查意见 */
+  skipped_opinions?: string[]
+  /** 停派的文档和原因 */
+  held_docs?: string[]
+  /** 这个记录项随流程完成返回的标记；还没随流程完成返回的不写 */
+  flow_finished?: true
 }
 
 /**
  * 往下执行时拿着的流程信息：从流程文件读出来的，或者临时流程信息
  *  - 临时流程信息在首聊的结果处理完之前用，还没有分支、需求名、档位，只在对象上改，不写文件
  *  - 有分支的就有流程文件，需求名、档位在新建流程文件时和分支一起写下
+ *  - 过程记录写到哪几项只在对象上记，不写进流程文件，见 IRunRecordInfo
  */
-export type TRunFlowInfo = Omit<IFlowInfo, 'name' | 'branch' | 'rank'> & Partial<Pick<IFlowInfo, 'name' | 'branch' | 'rank'>>
+export type TRunFlowInfo = Omit<IFlowInfo, 'name' | 'branch' | 'rank'> & Partial<Pick<IFlowInfo, 'name' | 'branch' | 'rank'>> & { run_record?: IRunRecordInfo }
+
+/** 这次进入流程后，过程记录写到了 records 的哪几项，都是下标 */
+export interface IRunRecordInfo {
+  /** 这次进入流程记的那一项；这次还没记过的没有 */
+  current?: number
+  /** 这次流程写成完成时打上 flow_finished 的那几项；没写成完成、没提交上撤掉了的没有 */
+  marked?: number[]
+}
 
 /** 流程状态枚举 */
 export enum EFlowStatus {

@@ -138,9 +138,29 @@ interface ITaskItem {
   items: IRoundItem[]
 }
 
+/** 过程记录的记录项，一次流程（进入到返回）一个；本流程没产生的那一样不写 */
+interface IFlowRecordItem {
+  /** 决策：主会话自行做出的决定，和子任务对方案的调整 */
+  decisions?: string[]
+  /** 未按方案执行的内容和原因 */
+  unexecuted?: string[]
+  /** 误报的缺陷和判定原因 */
+  false_defects?: string[]
+  /** 调用者确认跳过、没修的缺陷 */
+  skipped_defects?: string[]
+  /** 调用者确认跳过、没解决的意见 */
+  skipped_opinions?: string[]
+  /** 停派的文档和原因 */
+  held_docs?: string[]
+  /** 这个记录项随流程完成返回的标记；还没随流程完成返回的不写 */
+  flow_finished?: true
+}
+
 /** 流程信息结构 */
 interface IFlowInfo extends IFlowBaseInfo {
   /** 任务清单，平铺；清单里的先后就是流程的先后 */
   tasks: ITaskItem[]
+  /** 过程记录，一次流程一个记录项，按先后追加；没有记录项的不写 */
+  records?: IFlowRecordItem[]
 }
 ```

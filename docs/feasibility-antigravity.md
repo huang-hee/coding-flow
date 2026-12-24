@@ -10,7 +10,7 @@
 | 方案要点 | Antigravity 机制 | 可行性 | 说明 |
 | --- | --- | --- | --- |
 | tech-leader 是主会话身份 | 调用 `start-flow` 时读取 `roles/tech-leader.md` 正文 | 可行 | 插件不能安装即强制接管默认主会话，正好避免影响日常对话；见 §3 |
-| 六种岗位角色定义 | 共享 `roles/*.md` 与内置 `self` 子代理 | 可行，派发待实测 | `self` 继承父会话工具，`start-flow` 派发时把角色正文放在任务说明前面，见 §3 |
+| 六种岗位角色定义 | 共享 `roles/*.md` 与内置 `self` 子代理 | 可行，派发待实测 | `self` 继承父会话工具，`start-flow` 派发时在任务说明开头让它先读角色正文，见 §3 |
 | 后台任务派出不等、完工唤醒 | `invoke_subagent` 默认后台异步并发，完工自动唤醒父会话 | 可行 | 无 Codex「空闲主会话收不到回调」的限制 |
 | 前台任务做完才往后 | 主会话自己做，不派子代理 | 可行 | 与 Claude Code 口径一致 |
 | `wait` 等待：等的任务完成后接着派给原实例 | `send_message` 按 `conversationId` 续跑已有子代理 | 可行 | 保留子代理上下文，无需重派 |
@@ -39,7 +39,7 @@ Antigravity 原生识别三个清单路径：仓库根 `plugin.json`、`.antigra
 
 ## 3. 角色与多 Agent
 
-Antigravity 从插件根 `agents/*.md` 注册自定义角色，派发时用角色名作为 `invoke_subagent` 的 `TypeName`。省略 `mainAgent` 与 `subagent` 时两者默认为 `true`。本插件将共享定义放在 `roles/`，使角色选择器只显示宿主和其他来源注册的角色。`start-flow` 派发后台任务时用内置 `self` 创建通用子会话，把所选角色的正文放在任务说明前面。
+Antigravity 从插件根 `agents/*.md` 注册自定义角色，派发时用角色名作为 `invoke_subagent` 的 `TypeName`。省略 `mainAgent` 与 `subagent` 时两者默认为 `true`。本插件将共享定义放在 `roles/`，使角色选择器只显示宿主和其他来源注册的角色。`start-flow` 派发后台任务时用内置 `self` 创建通用子会话，任务说明开头让它先读所选角色的正文。
 
 - **省略 `tools` 时的真实默认工具集（文档冲突与本机实测）**：线上文档存在前后不一——`build-plugins.md` 将自定义角色 `tools` 默认值标为 `All tools`，而 `subagents.md` 标为 `[]`。以本机运行时实测为准：省略 `tools` 时，Language Server 仅向自定义角色挂载默认只读与基础工具集（内部 `view_file`〔模型侧暴露为 `read_file`〕、`search_web`、`generate_image`、`schedule`、`send_message`，以及 `manage_task` 和 MCP 资源工具），**不挂载文件创建/编辑与终端命令工具（无 `write_file`、`edit_file`、`run_command`）**。因此仅含 `name`、`description` 的自定义子代理只能读文件，无法写文件或跑命令。
 - **显式声明 `tools` 与跨端双向互斥（已实测）**：
@@ -93,7 +93,7 @@ Antigravity 内置的 `run_workflow` 通过 Python 脚本编排 `agent`、`paral
 
 - 技能正文里 `coding-flow:flow-switch-branch` 写法在 Antigravity 技能互调时的命中稳定度。
 - 点击插件卡片的 `suggestedPrompts` 时能否稳定路由到 `start-flow`。
-- `start-flow` 用 `self` 带角色正文派出、完工唤醒、续派的全链路。
+- `start-flow` 用 `self` 派出后子会话自己读角色正文、完工唤醒、续派的全链路。
 - 多子代理通过 `Workspace: "inherit"` 并发编辑同一个文件时的竞态表现。流程文件只由主会话写，不受影响。
 
 ## 附录

@@ -1,6 +1,6 @@
 # 方案在 DeepSeek Harness 上的可行性
 
-结论：技能、模板、流程文件、多 agent 派发和结构化提问在 DeepSeek Harness 里都有对应机制，没有需要降级的地方。和其他端的差别在分发和角色两处。分发上它不读 `.claude-plugin/` 等其他平台的清单，插件是一个 pnpm 包，声明写在仓库根 `package.json`，技能由 `adapters/dsh/` 的入口注册。角色上它没有 Markdown 角色文件，六个共享角色仍只维护 `roles/*.md`：主会话调用 `start-flow` 时读取 `tech-leader` 正文，后台任务由 `start-flow` 派发时把所需角色的正文放在任务说明前面。依据来自本机安装包里的源码、随包自述文档和 `dsh` 命令行实测，只读过自述、还没跑过的点单列在最后。
+结论：技能、模板、流程文件、多 agent 派发和结构化提问在 DeepSeek Harness 里都有对应机制，没有需要降级的地方。和其他端的差别在分发和角色两处。分发上它不读 `.claude-plugin/` 等其他平台的清单，插件是一个 pnpm 包，声明写在仓库根 `package.json`，技能由 `adapters/dsh/` 的入口注册。角色上它没有 Markdown 角色文件，六个共享角色仍只维护 `roles/*.md`：主会话调用 `start-flow` 时读取 `tech-leader` 正文，后台任务由 `start-flow` 派发时在任务说明开头让子代理先读所需角色的正文。依据来自本机安装包里的源码、随包自述文档和 `dsh` 命令行实测，只读过自述、还没跑过的点单列在最后。
 
 「DeepSeek Harness」指桌面端和命令行 `dsh`，命令行就是桌面端安装包里带的那一份，两者共用同一套插件加载。
 
@@ -10,7 +10,7 @@
 | 方案要点 | DeepSeek Harness 机制 | 可行性 | 说明 |
 | --- | --- | --- | --- |
 | tech-leader 是主会话身份 | 调用 `start-flow` 时读取 `roles/tech-leader.md` 正文 | 可行，已实测 | 插件不接管默认主会话；读包内文件不触发审批，见 §5 |
-| 六种岗位角色定义 | 共享 `roles/*.md`，委派工具 `subagent` 的任务消息携带角色正文 | 可行，派发待实测 | 没有 Markdown 角色文件，原生形态是模式，不采用，见 §4 |
+| 六种岗位角色定义 | 共享 `roles/*.md`，委派工具 `subagent` 的任务消息开头让子代理先读角色正文 | 可行，派发待实测 | 没有 Markdown 角色文件，原生形态是模式，不采用，见 §4 |
 | 后台任务派出不等、完工唤醒 | `subagent` 立即返回子代理名称，结束后运行时自动递送完成通知，空闲的主会话收到通知会起一次模型请求 | 可行 | 没有 Codex「空闲主会话收不到回调」的限制 |
 | 前台任务做完才往后 | 主会话自己做，不派子代理 | 可行 | 与 Claude Code 口径一致 |
 | `wait` 等待：等的任务完成后接着派给原实例 | `send_message` 按名称联系已有子代理，已结束的本地子代理会被恢复 | 可行 | 保留子代理上下文，无需重派 |
@@ -49,7 +49,7 @@ DeepSeek Harness 的插件是一个 pnpm 包，没有单独的清单文件。安
 
 DeepSeek Harness 没有 Markdown 角色文件。它的角色形态是模式（preset）：一份 YAML 写的插件列表，人设是系统提示插件里的一段前缀文本。
 
-- **角色不做成模式，由任务消息携带角色正文**：和 Codex、Antigravity 的做法一致。做成模式实测能挂上：bundle 插入一条模式行，人设前缀读包内的 `roles/*.md`，再加一条带模式白名单的委派工具。不采用是因为代价偏高：
+- **角色不做成模式，由任务消息让子代理先读角色正文**：和 Codex、Antigravity 的做法一致。做成模式实测能挂上：bundle 插入一条模式行，人设前缀读包内的 `roles/*.md`，再加一条带模式白名单的委派工具。不采用是因为代价偏高：
   - 模式不能继承，每个角色都要把标准模式的插件列表整份抄一遍，宿主升级后会和官方的标准模式走偏；
   - 补丁对插件行的 `config` 是整体替换，不做深合并；用户自己的 profile 层排在 bundle 之后，会盖掉 bundle 对已有行的改动；
   - 委派工具配了白名单，模型才有 `agent_preset` 参数，而且枚举里只有模式 id，没有描述；
@@ -82,7 +82,7 @@ DeepSeek Harness 没有 Markdown 角色文件。它的角色形态是模式（pr
 相对 Claude Code：
 
 1. 不读 `.claude-plugin/` 的清单和市场，装法是装一个包，不是加市场。
-2. 没有插件角色。Claude Code 在清单的 `agents` 里声明 `roles/*.md`，这里靠任务消息带角色正文。
+2. 没有插件角色。Claude Code 在清单的 `agents` 里声明 `roles/*.md`，这里靠任务消息让子代理先读角色正文。
 3. 技能名没有 `coding-flow:` 前缀。
 
 相对 Codex：
@@ -95,7 +95,7 @@ DeepSeek Harness 没有 Markdown 角色文件。它的角色形态是模式（pr
 相对 Antigravity：
 
 1. 两边都是从仓库地址或本地目录直接安装。Antigravity 整目录拷贝，这里从 Git 安装按 `files` 白名单取文件。
-2. 两边都由通用子代理加任务消息里的角色正文承载角色。Antigravity 用内置的 `self` 子代理，这里用 `subagent`。
+2. 两边都由通用子代理按任务消息先读角色正文来承载角色。Antigravity 用内置的 `self` 子代理，这里用 `subagent`。
 
 ## 9. 已实测与待实测
 
@@ -110,7 +110,7 @@ DeepSeek Harness 没有 Markdown 角色文件。它的角色形态是模式（pr
 
 待实测：
 
-- 后台派发全链路：`subagent` 带角色正文派出、完成通知唤醒空闲的主会话、`send_message` 续跑已结束的子代理。这几条的依据是随包自述。
+- 后台派发全链路：`subagent` 派出后自己读角色正文、完成通知唤醒空闲的主会话、`send_message` 续跑已结束的子代理。这几条的依据是随包自述。
 - `ask_user_question` 承载卡口的实际表现，以及 `dsh headless` 没有回答界面时停不停在卡口。
 - 技能正文里 `coding-flow:<技能名>` 带前缀的写法，在技能互调时能否稳定对上裸名。
 - 默认权限下 Git 命令的审批。

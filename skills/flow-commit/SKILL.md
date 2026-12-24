@@ -95,7 +95,8 @@ allowed-tools: Bash(git:*) Read
 
 ### 7. 推送
 
-- 把提交信息和 commit_id 给调用者，问要不要推送；没有 origin、连不上、问不了时按不推送
+- 没有 origin、连不上 → 不推送
+- 把提交信息和 commit_id 给调用者，按[提问并等待回复](../deep-discuss/references/ask-and-wait.md)询问是否推送，问不了时不推送
 - 不推送 → 返回
 - 推送 → `git push -u origin refs/heads/<分支>`，没强调不加 `--no-verify`，被 pre-push hook 拦下也算失败
 - 成功 → 状态 `已推送`；失败 → 保持 `已提交`，「异常列表」存入：推送失败：<异常>

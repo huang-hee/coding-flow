@@ -4,7 +4,17 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { getCurrentBranch, getRepoRoot, readFileContent, writeFileContent } from './common'
-import { buildRoundPrompt, getPluginRoot, hasRef, invokeSkill, IRoundPromptOptions, isClosedRound, PROMPT_REF } from './result-handlers/common'
+import {
+  buildFinishWrites,
+  buildRecordWrites,
+  buildRoundPrompt,
+  getPluginRoot,
+  hasRef,
+  invokeSkill,
+  IRoundPromptOptions,
+  isClosedRound,
+  PROMPT_REF,
+} from './result-handlers/common'
 import { arrangeCheckWaits, getHoldReason, replaceContent } from './result-handlers/affect-tasks'
 import { discussChange, handleReturnAdjustments, processChange, SHOW_ONLY_ADJUST_SKILLS, splitUserChange } from './result-handlers/change-flow'
 import { handleCodeReviewResult } from './result-handlers/code-review'
@@ -24,6 +34,7 @@ import {
   ESkillName,
   ETaskStatus,
   IFlowInfo,
+  IFlowRecordItem,
   IRoundItem,
   ITaskItem,
   TParamValue,
@@ -32,7 +43,7 @@ import {
 import {
   EFlowEntry,
   EFlowLayer,
-  EFlowMemoryKind,
+  EFlowRecordKind,
   EFlowWriteAction,
   EUserMessageKind,
   ICommitConfirmReplyResult,
@@ -47,6 +58,8 @@ import {
   IHandBackItem,
   INewRoundItem,
   INoFlowReplyResult,
+  IRecordAddItem,
+  IRecordUpdateItem,
   IRoundAddItem,
   IRoundResultItem,
   IRoundUpdateItem,
@@ -55,6 +68,7 @@ import {
   ITaskUpdateItem,
   IUserMessageItem,
   IUserMessageResult,
+  TFlowRecordSummary,
   TFlowSummaryInfo,
   TFlowWriteItem,
   THandBackReplyHandler,
@@ -146,7 +160,7 @@ function assertListField(record: Record<string, unknown>, field: string, path: s
 }
 
 /**
- * 检查读出来的值是不是流程文件的结构，按 IFlowInfo、ITaskItem、IRoundItem 三层查：
+ * 检查读出来的值是不是流程文件的结构，按 IFlowInfo、ITaskItem、IRoundItem 三层查，再查顶层的过程记录 IFlowRecordItem：
  *  - 只查字段在不在、类型对不对、枚举值对不对；可选字段不在不算错
  *  - 不查各字段之间是否一致，比如任务名重复、轮次序号不连续；多出来的字段不拒绝
  *  - wait 每一项得是 $ 开头的字符串；params 只查是不是数组，不查里面的每一项
@@ -188,6 +202,14 @@ function assertFlowInfo(value: unknown): asserts value is IFlowInfo {
       assertField(round, 'params', round_path, LIST_RULE, true)
     }
   }
+  // 逐项过程记录查
+  const records = assertField(value, 'records', '', LIST_RULE, true) as unknown[] | undefined
+  for (const [index, record] of (records ?? []).entries()) {
+    const record_path = `records[${index}]`
+    if (!isRecord(record)) throw new Error(`${record_path} 不是对象`)
+    for (const kind of Object.values(EFlowRecordKind)) assertListField(record, kind, record_path, STRING_RULE, true)
+    assertField(record, 'flow_finished', record_path, [(item) => item === true, '布尔值 true'], true)
+  }
 }
 
 /**
@@ -216,14 +238,15 @@ function readFlowInfo(branch: string): IFlowInfo | undefined {
  * 把流程文件内容整份写回 <仓库根>/.coding-flow/<分支名>/state.yaml，分支名取内容里的 branch
  *  - 目录不存在时先建出来
  *  - 三层各按固定先后写，每次写出来的字段顺序都一样；值为 undefined 的字段不写
- *    - 顶层：name、branch、status、projects、rank、tasks
+ *    - 顶层：name、branch、status、projects、rank、tasks、records
  *    - 任务：key、skill、status、agent、background、task_id、fail_count、hold_reason、items
  *    - 轮次：id、status、skip_reason、skill、wait、params，params 里面原样写
+ *    - 过程记录的一项：六样按 EFlowRecordKind 的先后，flow_finished 在最后
  * @param flow 流程文件内容
  * @throws 会抛出无写入权限、磁盘已满等异常
  */
 function saveFlowInfo(flow: IFlowInfo): void {
-  const { name, branch, status, projects, rank, tasks } = flow
+  const { name, branch, status, projects, rank, tasks, records } = flow
   // 三层各按固定先后重新拼对象，字段顺序就是写出来的顺序
   const ordered_flow = {
     name,
@@ -248,6 +271,10 @@ function saveFlowInfo(flow: IFlowInfo): void {
         wait,
         params,
       })),
+    })),
+    records: records?.map((record) => ({
+      ...Object.fromEntries(Object.values(EFlowRecordKind).map((kind) => [kind, record[kind]])),
+      flow_finished: record.flow_finished,
     })),
   }
   // 目录不存在时先建出来，分支名带 / 时逐层建
@@ -512,6 +539,37 @@ function updateRound(flow: TRunFlowInfo, { key, id, data }: IRoundUpdateItem): s
 }
 
 /**
+ * 记过程记录：记进这次进入流程的那一项，还没有的在 records 最后加一项；那一项里已经有的同一条不重复记
+ * @param flow 流程信息
+ * @param item 这条写入
+ */
+function addRecord(flow: TRunFlowInfo, { kind, items }: IRecordAddItem): void {
+  const records = (flow.records ??= [])
+  const run_record = (flow.run_record ??= {})
+  // 这次还没记过：在最后加一项
+  run_record.current ??= records.push({}) - 1
+  const record = records[run_record.current]
+  record[kind] = [...new Set([...(record[kind] ?? []), ...items])]
+}
+
+/**
+ * 更新过程记录的完成标记：打上时给所有没有标记的项打，记下是哪几项；撤掉时只撤这次打上的，以前完成时打上的不动
+ * @param flow 流程信息
+ * @param item 这条写入
+ */
+function markRecords(flow: TRunFlowInfo, { data }: IRecordUpdateItem): void {
+  const records = flow.records ?? []
+  const run_record = (flow.run_record ??= {})
+  if (data.flow_finished) {
+    run_record.marked = records.flatMap(({ flow_finished }, index) => (flow_finished ? [] : [index]))
+    for (const index of run_record.marked) records[index].flow_finished = true
+    return
+  }
+  for (const index of run_record.marked ?? []) delete records[index].flow_finished
+  delete run_record.marked
+}
+
+/**
  * 判断流程信息有没有流程文件：有分支的就有，需求名、档位在新建流程文件时和分支一起写下；没有分支的是临时流程信息
  * @param flow 流程信息
  * @returns 有流程文件返回 true
@@ -526,6 +584,7 @@ function hasFlowFile(flow: TRunFlowInfo): flow is IFlowInfo {
  *  - 顶层：新建时流程文件不能已经存在，需求名、分支在这时写下、之后不改；临时流程信息里带可替换标识的任务在这时去掉，正式清单由同一批的新增任务写进来；更新只改给了的字段，能改的是流程状态、涉及的项目、档位
  *  - 任务：见 addTask、updateTask；执行中的状态不用写，跟着轮次自动改，见 syncTaskStatus
  *  - 轮次：见 addRound、updateRound
+ *  - 过程记录：见 addRecord、markRecords
  *  - 整批执行完再对改完的内容做整体检查：流程是完成状态的，清单里的任务都已完成，文档停派的不算；已派发、已返回的轮次参数里不留代指，已取消的不算。整体检查只看整批的结果，不看是哪一条写的，原因里不带第几条
  *  - 没有删除任务、删除轮次、把已派发的轮次改回待派发这几种写入；已返回改回待派发只有提交推送、写文档的回退，见 updateRound
  * @param draft 流程信息，原地改；有不合规的时改到一半，调用方不要再用
@@ -539,6 +598,7 @@ export function applyFlowWrites(draft: TRunFlowInfo, write_list: TFlowWriteItem[
   //  - 新建流程文件：已经有分支、或者那个分支上已经有流程文件的不能再建；状态从有效开始，涉及的项目没给按空数组；去掉带可替换标识的任务，换成同一批新增的正式清单
   //  - 更新顶层：直接改给了的字段
   //  - 任务、轮次的新增和更新：各走各的函数，返回不合规的原因
+  //  - 过程记录：没有不合规的情况
   for (const [index, item] of write_list.entries()) {
     let error: string | undefined
     if (item.layer === EFlowLayer.FLOW && item.action === EFlowWriteAction.ADD) {
@@ -547,7 +607,9 @@ export function applyFlowWrites(draft: TRunFlowInfo, write_list: TFlowWriteItem[
       else Object.assign(draft, { name, branch, status: EFlowStatus.ACTIVE, projects, rank, tasks: draft.tasks.filter(({ replaceable }) => !replaceable) })
     } else if (item.layer === EFlowLayer.FLOW) Object.assign(draft, item.data)
     else if (item.layer === EFlowLayer.TASK) error = item.action === EFlowWriteAction.ADD ? addTask(draft, item) : updateTask(draft, item)
-    else error = item.action === EFlowWriteAction.ADD ? addRound(draft, item) : updateRound(draft, item)
+    else if (item.layer === EFlowLayer.ROUND) error = item.action === EFlowWriteAction.ADD ? addRound(draft, item) : updateRound(draft, item)
+    else if (item.action === EFlowWriteAction.ADD) addRecord(draft, item)
+    else markRecords(draft, item)
     // 不合规的记下是第几条，接着看后面的，把原因一次给全
     if (error) errors.push(`第 ${index + 1} 条：${error}`)
   }
@@ -599,9 +661,9 @@ export function writeFlowInfo(flow: TRunFlowInfo, write_list: TFlowWriteItem[]):
  *      1. 实现总结（去掉自测相关的）加实现改动的文件列表
  *      2. 测试总结加项目内测试改动的文件列表，自测文件算在里面；跳过测试的写没有测试和原因；有无法验证的用例写明哪些没验证和原因；用户确认跳过、没修的缺陷写明
  *      - 范围是上一次给 CR 的总结之后的实现轮次和测试轮次，第一次从头算；总结开头写明覆盖到实现第几轮、测试第几轮，下次从这之后算
- *      - 里面的技术方案按实现、测试返回过的调整一起更新，调整从项目记忆的决策里取
+ *      - 里面的技术方案（没有技术方案时用的是需求方案）按实现、测试返回过的调整一起更新，调整从过程记录的决策里取，打过完成标记的也算
  *      - CR 追加的轮次（二审、变更后再审）同样只写这两部分
- *    - 写总结：主会话整理整个流程的结果；过程记录（决策、未按方案执行、误报的缺陷、跳过没修的缺陷、跳过没解决的意见、停派的文档和原因）从项目记忆里按分支读回，见 readFlowMemory，一并写入
+ *    - 写总结：主会话整理整个流程的结果；过程记录（决策、未按方案执行、误报的缺陷、跳过没修的缺陷、跳过没解决的意见、停派的文档和原因）取全部没有完成标记的，见 readPendingRecords，一并写入
  *      - 一般档：不照总结模板的章节，直接整理；写明补进 spec.md 的最后一节
  *      - 复杂档：照总结模板（./templates/summary.md）的章节写：交付内容、主要改动、质量结果、遗留与交接；过程记录写进对应的章节，停派的文档和原因写进遗留与交接
  *    - 提交推送：入参先后是文件范围、目标分支、提交信息。文件范围是实现改动的文件、测试写进项目的测试文件、项目内的自测文件、流程目录 .coding-flow/<分支>/；实现、测试在补充里列的环境临时改动不算；写的文档在流程目录里。提交信息按这次需求和改动写
@@ -642,28 +704,19 @@ declare function isAgentRegistered(agent: EAgentPositionType): boolean
 declare function createTaskInstance(agent: EAgentPositionType | undefined, prompt: string): { task_id?: NonNullable<ITaskItem['task_id']>; reason?: string }
 
 /**
- * 读插件里角色定义 roles/<角色>.md frontmatter 以下的正文
+ * 插件里角色定义 roles/<角色>.md 的绝对路径；只给路径，主会话不读这份文件
  * @param agent 角色
- * @returns 去掉首尾空白的正文；文件读不到或者正文为空时返回 undefined
+ * @returns 角色文件的绝对路径
  */
-function readRoleBody(agent: EAgentPositionType): string | undefined {
-  let text: string
-  try {
-    text = readFileContent(join(getPluginRoot(), 'roles', `${agent}.md`))
-  } catch {
-    return undefined
-  }
-  // 去掉开头两行 --- 包住的 frontmatter，剩下的是正文
-  const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---[^\S\r\n]*(\r?\n|$)/, '').trim()
-  return body || undefined
+function getRoleFilePath(agent: EAgentPositionType): string {
+  return join(getPluginRoot(), 'roles', `${agent}.md`)
 }
 
 /**
  * 新开一个后台实例执行任务说明，按任务上的角色开；派出去就返回，不等实例做完
  *  - 没有角色：用默认子代理
  *  - 宿主注册了这个角色：按角色开，角色定义由宿主带上
- *  - 宿主没注册：角色正文放在任务说明前面，用默认子代理开；只在新开时带，续派给已有实例不再带
- *  - 角色正文读不到的不派，返回原因
+ *  - 宿主没注册：用默认子代理开，任务说明最前面加一句让实例先读角色正文，正文由实例自己读；只在新开时加，续派给已有实例不再加
  * @param agent 角色，没有时不传
  * @param prompt 任务说明
  * @returns 派出去了返回实例 ID；派不出去返回原因
@@ -671,11 +724,8 @@ function readRoleBody(agent: EAgentPositionType): string | undefined {
 function startTaskInstance(agent: EAgentPositionType | undefined, prompt: string): { task_id?: NonNullable<ITaskItem['task_id']>; reason?: string } {
   // 没有角色，或者宿主注册了这个角色：直接开
   if (!agent || isAgentRegistered(agent)) return createTaskInstance(agent, prompt)
-  // 宿主没注册：读插件里的角色正文，读不到就不派
-  const role_body = readRoleBody(agent)
-  if (!role_body) return { reason: `宿主没有角色 ${agent}，插件里的 roles/${agent}.md 也读不到正文` }
-  // 角色正文在前、任务说明在后，用默认子代理开
-  return createTaskInstance(undefined, `${role_body}\n\n# 任务\n\n${prompt}`)
+  // 宿主没注册：读角色正文的那一句在前、任务说明在后，用默认子代理开
+  return createTaskInstance(undefined, `先读取 ${getRoleFilePath(agent)} frontmatter 以下的正文，按该角色的职责执行。\n\n# 任务\n\n${prompt}`)
 }
 
 /**
@@ -816,25 +866,33 @@ function continueTaskRound(
 }
 
 /**
- * 模型执行：派出提交推送之前，问用户「提交并推送」，等到实际答复
- *  1. 先展示过程中记下的五样：决策、未按方案执行、误报的缺陷、跳过没修的缺陷、跳过没解决的意见，空的那一样不展示
- *     - 一般、复杂档展示总结：写成文档的给文档位置和要点；没写成的（文档停派）直接展示总结的内容，写法见 fillRefParams
- *     - 有停派的文档（清单里记了停派原因的）：一起展示是哪份、什么原因，用户可以先处理，处理好了答复里写明，或者直接提交
- *  2. 再列出要提交的文件清单和提交信息，用户可以去掉其中的项目文件，流程目录也是流程产物、跟着提交，被忽略了的除外；实现、测试在补充里列的环境临时改动不在文件范围里，一起展示给用户
- *  - 用户看到不认可的直接说要改，答复里带上要改的内容，按变更走
- * @param flow 流程信息
- * @param params 换成明文的入参：文件范围、目标分支、提交信息
- * @param memory 过程中记下的几样，见 readFlowMemory
- * @returns 用户的答复，见 ICommitConfirmReplyResult
+ * 模型执行：按展示顺序整理非空的过程记录、一般和复杂档的总结、文件清单、提交信息、环境临时改动。
+ * 总结有文档时列位置和要点，否则列全文。已汇报过的过程记录仍逐条列出。
  */
-declare function confirmCommit(flow: IFlowInfo, params: TParamValue[], memory: Record<EFlowMemoryKind, string[]>): Promise<ICommitConfirmReplyResult>
+declare function buildCommitPreview(flow: IFlowInfo, params: TParamValue[], records: TFlowRecordSummary): string
+
+/** 模型执行：逐类逐条核对过程记录，再核对适用的总结、提交范围、说明和环境临时改动。 */
+declare function isCommitPreviewComplete(preview: string, flow: IFlowInfo, params: TParamValue[], records: TFlowRecordSummary): boolean
+
+/** 模型执行：先完整展示，再询问是否提交并推送，等实际答复。可去掉项目文件、提出变更或先处理停派的文档。 */
+declare function askCommitConfirmation(preview: string): Promise<ICommitConfirmReplyResult>
+
+/** 每次确认都从最新流程重新汇总，缺项时重新组装并核对。 */
+async function confirmCommit(flow: IFlowInfo, params: TParamValue[]): Promise<ICommitConfirmReplyResult> {
+  const records = readPendingRecords(flow)
+  let preview: string
+  do {
+    preview = buildCommitPreview(flow, params, records)
+  } while (!isCommitPreviewComplete(preview, flow, params, records))
+  return askCommitConfirmation(preview)
+}
 
 /**
  * 派发当下能派的轮次并回写，按定位给的先后派一遍就返回：
  *  - 后台子任务：有实例 ID 的续派给那个实例，续不上就新开；没有的新开。任务里有做完的轮次、这次要新开的，内容整理过再发，见 buildHandoverPrompt；续派的只发这一轮的。派出去之后一次写入：已派发、换成明文的入参、新开时的实例 ID
  *  - 主任务：先写入已派发和换成明文的入参，再由主会话自己调用技能（不管是否调用过都调用），技能的返回放进结果，交给结果处理；当前会话里找不到前面各轮的，内容同样整理过再调，见 lacksEarlierContext
  *  - 提交推送：入参换成明文（文件范围、提交信息）后先问用户确认提交，见 confirmCommit；没提交上回退的那一轮已经是明文，派出前同样过一遍 fillRefParams，补上回退之后的改动
- *    - 用户确认：用户去掉了项目文件的按去掉之后的文件范围；先一批写成最终的样子（这一轮已派发再已返回、任务已完成、流程完成），再由主会话调 flow-commit；没提交上的由结果处理改回，见 handleFlowCommitResult
+ *    - 用户确认：用户去掉了项目文件的按去掉之后的文件范围；先一批写成最终的样子（这一轮已派发再已返回、任务已完成、流程完成，见 buildFinishWrites），再由主会话调 flow-commit；没提交上的由结果处理改回，见 handleFlowCommitResult
  *    - 用户说先不提交、说要改、停派的文档处理好了：什么都不写，这一轮保持待派发，答复放进结果，由往下执行处理；后面的不再派
  *  - 任务说明按这一轮加的内容见 buildPromptOptions
  *  - 入参里有代指的，派出前先整理成明文；整理完还有代指的不派
@@ -868,7 +926,7 @@ export async function dispatchRunnableRounds(flow: TRunFlowInfo): Promise<IFlowD
     const prompt = buildRoundPrompt(skill, background, params, options)
     // 提交推送：先问用户确认提交，确认了先写成最终的样子再调技能
     if (is_commit && hasFlowFile(flow)) {
-      const reply = await confirmCommit(flow, params ?? [], readFlowMemory(flow.branch))
+      const reply = await confirmCommit(flow, params ?? [])
       if (reply.declined) return { ...res, commit_reply: { declined: true } }
       if (reply.change) return { ...res, commit_reply: { change: reply.change } }
       if (reply.docs_fixed) return { ...res, commit_reply: { docs_fixed: true } }
@@ -878,7 +936,7 @@ export async function dispatchRunnableRounds(flow: TRunFlowInfo): Promise<IFlowD
         round_write,
         { layer: EFlowLayer.ROUND, action: EFlowWriteAction.UPDATE, key, id, data: { status: ERoundStatus.DONE } },
         { layer: EFlowLayer.TASK, action: EFlowWriteAction.UPDATE, key, data: { status: ETaskStatus.DONE } },
-        { layer: EFlowLayer.FLOW, action: EFlowWriteAction.UPDATE, data: { status: EFlowStatus.FINISHED } },
+        ...buildFinishWrites(),
       ])
       if (!success) return fail(`${key} 的第 ${id} 轮确认提交后没记上，没有提交：${errors?.join('；')}`)
       const commit_prompt = lacksEarlierContext(task, id)
@@ -1009,7 +1067,7 @@ const HAND_BACK_HANDLERS: Partial<Record<ESkillName, THandBackReplyHandler>> = {
 /**
  * 答复一份中途交回：这一轮保持已派发，流程文件不动，答复发给原来的实例接着做
  *  - 按技能取答复，没有自己一套的按默认的答复：交回的问题主会话先定，定不了的问用户，见 replyHandBack
- *  - 主会话自己定的记进决策，见 settleQuestions
+ *  - 主会话自己定的，这一轮做完返回时记进决策，见 settleQuestions
  *  - 发答复见 continueTaskRound：原来的实例续不上就新开，这次的答复整理进内容，记下新的实例 ID
  * @param flow 流程信息，记新实例 ID 时原地改
  * @param item 交回的内容
@@ -1052,12 +1110,21 @@ function buildClosingWrites(flow: TRunFlowInfo, write_list: TFlowWriteItem[], ne
 }
 
 /**
+ * 模型执行：从上下文里读出这一轮中途交回时主会话自己定的，这一轮做完返回时记进决策；没有交回过、换了会话找不到的为空数组
+ * @param key 这一轮所在任务的任务名
+ * @param id 轮次序号
+ * @returns 主会话定的，一条一项，写明问题和怎么定的
+ */
+declare function readHandBackDecisions(key: string, id: number): string[]
+
+/**
  * 处理一轮的返回，一次一条：主任务的执行结果，或者后台子任务做完的交回
  *  - 是哪个任务、哪一轮、哪个技能由调用方从上下文带上，不去流程信息里找；带错了写入时对不上已派发的轮次，写不进去
  *  - 按技能走对应的处理，拿到后续的写入；要问用户的，处理里问完才返回
  *  - 后台子任务返回成功的：技能自己的处理之后，统一处理返回里列出的调整，见 handleReturnAdjustments；在技能自己的处理写完的样子上算，比如出稿先把稿子填进实现的样式和布局那一轮，调整再往同一轮补内容，不把稿子盖掉
  *  - 实现、执行测试、CR：不论成功与否都看返回里列出的调整
  *  - 这一轮已经记了已返回的（确认提交时先写的）不再记一次
+ *  - 后台子任务这一轮中途交回时主会话自己定的，在这一批里记进决策，见 readHandBackDecisions
  *  - 这一轮处理完才记已返回，和技能自己的处理、调整的写入一批写：有流程文件的，处理中途换会话，这一轮仍是已派发，按接上中断重做；首聊没有流程文件，换会话后临时流程信息就没了，下次继续时重新建临时流程信息、从首聊开始
  *  - 处理要求中断的什么都不写，这一轮保持已派发，有流程文件的下次继续时由接上中断重新调起
  *  - 没有对应的处理、处理要求中断或者写不进去，返回失败，按中断处理
@@ -1079,6 +1146,7 @@ export async function handleRoundResult(flow: TRunFlowInfo, item: IRoundResultIt
   const returned = flow.tasks.find((task) => task.key === key)?.items.find((round) => round.id === id)?.status === ERoundStatus.DONE
   const write_list: TFlowWriteItem[] = [
     ...(returned ? [] : [{ layer: EFlowLayer.ROUND, action: EFlowWriteAction.UPDATE, key, id, data: { status: ERoundStatus.DONE } } as const]),
+    ...(item.background ? buildRecordWrites(EFlowRecordKind.DECISION, readHandBackDecisions(key, id)) : []),
     ...follow.write_list,
   ]
   const notes = [...(follow.errors ?? [])]
@@ -1269,11 +1337,40 @@ declare function isRelatedToFlow(flow: IFlowInfo, request: string, discussed?: I
 declare function stopRunningInstances(flow: TRunFlowInfo): void
 
 /**
- * 模型执行：从项目记忆里按分支读回过程中记下的几样，见 EFlowMemoryKind；没有记的那一样给空数组
- * @param branch 工作分支名
- * @returns 按分支读回来的
+ * 把几项过程记录合起来：六样各按先后接上，同一条只留一次，没有内容的那一样不带
+ * @param records 要合的几项
+ * @returns 合起来的
  */
-declare function readFlowMemory(branch: string): Record<EFlowMemoryKind, string[]>
+function mergeRecords(records: IFlowRecordItem[]): TFlowRecordSummary {
+  const res: TFlowRecordSummary = {}
+  for (const kind of Object.values(EFlowRecordKind)) {
+    const list = [...new Set(records.flatMap((record) => record[kind] ?? []))]
+    if (list.length > 0) res[kind] = list
+  }
+  return res
+}
+
+/**
+ * 取还没随流程完成返回过的过程记录：全部没有 flow_finished 的项合起来，写总结、确认提交用
+ * @param flow 流程信息
+ * @returns 合起来的
+ */
+function readPendingRecords(flow: TRunFlowInfo): TFlowRecordSummary {
+  return mergeRecords((flow.records ?? []).filter(({ flow_finished }) => !flow_finished))
+}
+
+/**
+ * 取返回时带的过程记录
+ *  - 流程完成：这次打上标记的那几项合起来，以前完成时返回过的不带
+ *  - 中断、暂停、终止：只带这次进入流程记的那一项
+ * @param flow 流程信息
+ * @returns 合起来的
+ */
+function readReturnRecords({ status, records = [], run_record = {} }: TRunFlowInfo): TFlowRecordSummary {
+  const { current, marked = [] } = run_record
+  const indexes = status === EFlowStatus.FINISHED ? marked : current === undefined ? [] : [current]
+  return mergeRecords(indexes.map((index) => records[index]))
+}
 
 /**
  * 模型执行：把一个执行过的任务概括成一句话：做了什么、结果如何
@@ -1336,9 +1433,9 @@ async function handleLaterRequest(flow: IFlowInfo, request: string): Promise<{ f
  * 按入口拿到流程信息，见 runFlow
  * @param entry 从哪个入口进
  * @param content 新需求时这次要做的事；变更时是变更内容；继续、无时不传
- * @returns 流程信息；停下时返回原因，已完成的流程上没有要做的什么都不返回
+ * @returns 流程信息；停下时返回原因，已完成的流程上没有要做的什么都不返回；进行中的流程上变更没写完就停下的，流程信息和原因都返回，stopped 为 true，已经写上的那部分过程记录返回时要用
  */
-async function openFlow(entry: EFlowEntry, content?: string): Promise<{ flow?: TRunFlowInfo; errors?: string[] }> {
+async function openFlow(entry: EFlowEntry, content?: string): Promise<{ flow?: TRunFlowInfo; errors?: string[]; stopped?: true }> {
   // 新需求：建临时的
   if (entry === EFlowEntry.NEW) return { flow: createTempFlowInfo(content) }
   // 继续、变更、无：读当前分支的流程文件；继续、变更没有的问用户切分支还是开新流程，无的一定有，见 EFlowEntry.NONE
@@ -1372,7 +1469,7 @@ async function openFlow(entry: EFlowEntry, content?: string): Promise<{ flow?: T
   // 变更：已完成、已终止的先看有没有关系；进行中的直接写变更
   if (flow.status !== EFlowStatus.ACTIVE) return handleLaterRequest(flow, content ?? '')
   const changed = await applyChange(flow, content ?? '')
-  return changed.success ? { flow, errors: changed.errors } : { errors: changed.errors }
+  return { flow, errors: changed.errors, ...(changed.success ? {} : { stopped: true }) }
 }
 
 /**
@@ -1395,7 +1492,7 @@ async function openFlow(entry: EFlowEntry, content?: string): Promise<{ flow?: T
  *  - 不管停在哪，返回的都是这几样：
  *    - 流程进度：返回时最新的流程状态，加上执行过的任务和结果、没执行的任务，见 buildFlowProgress；还没有定下分支的，比如首聊没聊完，看当前分支的流程文件，没有文件的只有流程状态，是没有
  *    - 异常：各轮处理带出的一路收着，返回时都带上
- *    - 总结：过程中记下的几样从项目记忆里按分支读回来，空的不带；提交过的带上提交信息，取 flow-commit 的返回，提交了、没推上去的写明没推送；都没有时不返回，见 TFlowSummaryInfo
+ *    - 总结：过程记录见 readReturnRecords，空的不带；提交过的带上提交信息，取 flow-commit 的返回，提交了、没推上去的写明没推送；都没有时不返回，见 TFlowSummaryInfo
  * @param entry 从哪个入口进，见 EFlowEntry
  * @param content 新需求时这次要做的事，入口读好的「内容」；变更时是变更内容；继续、无时不传
  * @returns 见 IFlowRunResult
@@ -1413,12 +1510,12 @@ export async function runFlow(entry: EFlowEntry, content?: string): Promise<IFlo
     // 流程信息还没有定下分支的，看当前分支的流程文件
     const progress = buildFlowProgress(opened.flow?.branch ? opened.flow : readFlowInfo(branch))
     const summary: TFlowSummaryInfo = {
-      ...Object.fromEntries(Object.entries(readFlowMemory(branch)).filter(([, list]) => list.length > 0)),
+      ...(opened.flow ? readReturnRecords(opened.flow) : {}),
       ...(commit ? { commit } : {}),
     }
     return { progress, ...(all.length > 0 ? { errors: all } : {}), ...(Object.keys(summary).length > 0 ? { summary } : {}) }
   }
-  if (!opened.flow) return finish(opened.errors)
+  if (!opened.flow || opened.stopped) return finish(opened.errors)
   notes.push(...(opened.errors ?? []))
   const flow = opened.flow
   // 一轮处理完，记下 flow-commit 的提交信息：推送成功的，提交了、没推上去的
@@ -1474,7 +1571,7 @@ export async function runFlow(entry: EFlowEntry, content?: string): Promise<IFlo
       }
       // 清单都已完成：流程记完成
       if (locate.all_done) {
-        const finished = writeFlowInfo(flow, [{ layer: EFlowLayer.FLOW, action: EFlowWriteAction.UPDATE, data: { status: EFlowStatus.FINISHED } }])
+        const finished = writeFlowInfo(flow, buildFinishWrites())
         return finish(finished.errors)
       }
       // 主任务没做、后台也没有在跑的：卡住，带上每一轮不能派的原因

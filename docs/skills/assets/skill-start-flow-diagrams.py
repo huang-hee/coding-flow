@@ -59,7 +59,7 @@ def logic_map() -> None:
         '返修：测试有缺陷、审查不通过都给实现追加一轮，改完回归、再审。连着没通过超过上限（简单 2、一般 3、复杂 5）才问用户。',
         '中途交回：后台子任务拿不准的攒到一起交回，主会话先定，定不了的问用户。答复发给原来的实例，这一轮保持已派发。',
         '中断：处理结果是中断的什么都不写，这一轮保持已派发，流程保持进行中，下次继续时接上。',
-        '过程记录六样（决策、未按方案执行、误报的缺陷、跳过没修的缺陷、跳过没解决的意见、停派的文档）带着分支名存进项目记忆。',
+        '过程记录六样（决策、未按方案执行、误报的缺陷、跳过没修的缺陷、跳过没解决的意见、停派的文档）存进流程文件顶层的 records。',
     ])
     d.legend(70, bottom + 24, [('key', '核心对象'), ('lav', '输入与处理'), ('apricot', '进度与确认'), ('mint', '返回')])
     d.footer(70, bottom + 58, '读图：左侧两样决定怎么进来；右侧自上而下是一轮的派出和交回，写回清单后再派下一轮。', w=1150)
@@ -202,10 +202,10 @@ def readme_flow() -> None:
         top, h = tops[key]
         return d.box(cols[col] + x, top + 16, w, h - 32, title, sub, role=role, dashed=role == 'pending')
 
-    # 简单档：聊完直接做
+    # 简单档：确认后直接做，实现和测试在当前会话里，只有代码审查派到后台
     skip_tech = cell('tech', 0, '不再聊', '要定的已经定了', role='pending')
     top, h = tops['work']
-    simple_work = d.box(cols[0], top + 98, col_w, 72, '实现', '一个任务改完并自测 · 不写文档')
+    simple_work = d.box(cols[0], top + 98, col_w, 72, '实现', '当前会话里改完并自测 · 不写文档')
     chain = {0: [heads[0], skip_tech, simple_work]}
     for col, doc in ((1, '全部写进一份，聊完一段补一节'), (2, '需求、技术、UI、测试各写一份')):
         half = 150
@@ -223,8 +223,11 @@ def readme_flow() -> None:
         d.edge(recheck, box, src='B', dst=((col_w - half / 2) / col_w, 0))
         chain[col] = [box]
     for col, limit in enumerate((2, 3, 5)):
-        chain[col].append(cell('test', col, '测试', f'没过就修了再测，最多连修 {limit} 轮'))
-        chain[col].append(cell('review', col, '代码审查', f'要改的改完重测、再审，最多 {limit} 轮'))
+        test_sub, review_sub = f'没过就修了再测，最多连修 {limit} 轮', f'要改的改完重测、再审，最多 {limit} 轮'
+        if col == 0:
+            test_sub, review_sub = f'当前会话里测，{test_sub}', f'派到后台审，{review_sub}'
+        chain[col].append(cell('test', col, '测试', test_sub))
+        chain[col].append(cell('review', col, '代码审查', review_sub))
     chain[0].append(cell('summary', 0, '不写总结', None, role='pending'))
     chain[1].append(cell('summary', 1, '写总结', '补进那一份文档的最后'))
     chain[2].append(cell('summary', 2, '写总结', '单独一份'))

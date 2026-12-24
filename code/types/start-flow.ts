@@ -5,7 +5,7 @@ import { EDiscussScene, IDiscussResult } from './deep-discuss'
 import { EImplementScene } from './implement'
 import { ISkillResult } from './skill'
 
-/** 流程文件的三层，每条写入都要点名写的是哪一层 */
+/** 流程文件的三层和顶层里的过程记录，每条写入都要点名写的是哪一样 */
 export enum EFlowLayer {
   /** 顶层：需求名、流程状态、涉及的项目、档位 */
   FLOW = 'flow',
@@ -13,6 +13,8 @@ export enum EFlowLayer {
   TASK = 'task',
   /** 轮次 */
   ROUND = 'round',
+  /** 过程记录，顶层的 records */
+  RECORD = 'record',
 }
 
 /** 写入动作枚举 */
@@ -126,8 +128,31 @@ export interface IRoundUpdateItem {
   }
 }
 
-/** 一条写入：点名哪一层、新增还是更新 */
-export type TFlowWriteItem = IFlowAddItem | IFlowUpdateItem | ITaskAddItem | ITaskUpdateItem | IRoundAddItem | IRoundUpdateItem
+/** 新增过程记录：记进这次进入流程的那一项，还没有那一项的在 records 最后加一项；那一项里已经有的同一条不重复记 */
+export interface IRecordAddItem {
+  /** 写哪一样：过程记录 */
+  layer: EFlowLayer.RECORD
+  /** 动作：新增 */
+  action: EFlowWriteAction.ADD
+  /** 记成哪一样 */
+  kind: EFlowRecordKind
+  /** 要记的内容，一条一项，写清是什么、为什么 */
+  items: string[]
+}
+
+/** 更新过程记录的完成标记：和流程状态写成完成、没提交上改回进行中同一批写 */
+export interface IRecordUpdateItem {
+  /** 写哪一样：过程记录 */
+  layer: EFlowLayer.RECORD
+  /** 动作：更新 */
+  action: EFlowWriteAction.UPDATE
+  /** 写 true 给所有没有标记的项打上，写 false 把这次打上的撤掉 */
+  data: { flow_finished: boolean }
+}
+
+/** 一条写入：点名哪一样、新增还是更新 */
+export type TFlowWriteItem =
+  IFlowAddItem | IFlowUpdateItem | ITaskAddItem | ITaskUpdateItem | IRoundAddItem | IRoundUpdateItem | IRecordAddItem | IRecordUpdateItem
 
 /**
  * 当下能派的一轮，带上派出要用的信息
@@ -361,8 +386,8 @@ export interface INoFlowReplyResult {
   new_flow?: true
 }
 
-/** 项目记忆里按分支记的几样，过程中产生时记，返回时按分支读回来汇总进总结 */
-export enum EFlowMemoryKind {
+/** 过程记录的六样，取值是 IFlowRecordItem 里的字段名 */
+export enum EFlowRecordKind {
   /** 模型自己做的决策：子任务返回里对方案的调整（写文档的只记采用了的）、主会话答复中途交回时自己定的、主会话对卡点的处理、对非必改意见的取舍、对未提交原因的处理、测试自行拟定的判定依据 */
   DECISION = 'decisions',
   /** 未按方案执行的内容和原因：非本项目、跳过、不做的任务，用户确认不处理的卡点，跳过的测试或 CR，没验证的用例 */
@@ -377,8 +402,11 @@ export enum EFlowMemoryKind {
   HELD_DOC = 'held_docs',
 }
 
-/** 流程的总结：过程中记下的几样从项目记忆里按分支读回来，没有记的那几样不带；提交信息取 flow-commit 的返回 */
-export type TFlowSummaryInfo = Partial<Record<EFlowMemoryKind, string[]>> & {
+/** 几项过程记录合起来的：同一条只有一次，没有内容的那几样不带 */
+export type TFlowRecordSummary = Partial<Record<EFlowRecordKind, string[]>>
+
+/** 流程的总结：过程记录带哪几项见 readReturnRecords；提交信息取 flow-commit 的返回 */
+export type TFlowSummaryInfo = TFlowRecordSummary & {
   /** 提交信息：提交说明、提交号、合并请求链接；提交了、没推上去的 unpushed 为 true；没提交上时不返回 */
   commit?: { message: string; commit_id: string; pr_link?: string; unpushed?: true }
 }

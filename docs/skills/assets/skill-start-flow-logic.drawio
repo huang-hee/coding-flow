@@ -138,7 +138,7 @@
         <mxCell id="v35" value="中断：处理结果是中断的什么都不写，这一轮保持已派发，流程保持进行中，下次继续时接上。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="1236" width="1114" height="24" />
         </mxCell>
-        <mxCell id="v36" value="过程记录六样（决策、未按方案执行、误报的缺陷、跳过没修的缺陷、跳过没解决的意见、停派的文档）带着分支名存进项目记忆。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+        <mxCell id="v36" value="过程记录六样（决策、未按方案执行、误报的缺陷、跳过没修的缺陷、跳过没解决的意见、停派的文档）存进流程文件顶层的 records。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="1268" width="1114" height="24" />
         </mxCell>
         <mxCell id="v37" value="" style="rounded=1;arcSize=4;absoluteArcSize=1;fillColor=#3B6FC2;strokeColor=#3B6FC2;" vertex="1" parent="1">

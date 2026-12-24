@@ -227,7 +227,7 @@ function addNextRound(flow: IFlowInfo, key: string): TFlowWriteItem[] {
   if (!task || isUnusedTask(task)) {
     if (key === 'run_test') {
       const schemes = task ? readChattedSchemes(flow, tasks, key) : []
-      return createTask(tasks, buildRunTestTask(toContentParam([...schemes, ...buildRetestContent(flow)])), rank)
+      return createTask(tasks, buildRunTestTask(toContentParam([...schemes, ...buildRetestContent(flow)]), rank), rank)
     }
     if (!hasProjectFileChanged(flow)) return []
     const data = key === 'code_review' ? buildReviewTask(toContentParam([...buildCreatedSchemes(flow, tasks, key), PROMPT_REF])) : buildCommitTask(branch)
@@ -390,7 +390,9 @@ export function addSupplementTask(flow: IFlowInfo, key: 'run_test' | 'code_revie
     key,
   )
   const data =
-    key === 'run_test' ? buildRunTestTask(toContentParam([...schemes, ...content])) : buildReviewTask(toContentParam([...schemes, ...content, PROMPT_REF]))
+    key === 'run_test'
+      ? buildRunTestTask(toContentParam([...schemes, ...content]), flow.rank)
+      : buildReviewTask(toContentParam([...schemes, ...content, PROMPT_REF]))
   return createTask(flow.tasks, data, flow.rank)
 }
 
@@ -425,7 +427,7 @@ export function declineCheck(tasks: ITaskItem[], key: 'run_test' | 'code_review'
   }
   // 没有还没派出的：加一轮，下面一起取消
   if (!findQueuedRound(listed)) {
-    const data = key === 'run_test' ? buildRunTestTask(toContentParam(content)) : buildReviewTask(toContentParam(content))
+    const data = key === 'run_test' ? buildRunTestTask(toContentParam(content), rank) : buildReviewTask(toContentParam(content))
     if (listed) write_list.push(appendPreviewRound(tasks, key, { params: data.items[0].params }))
     else write_list.push(...createTask(tasks, data, rank))
   }

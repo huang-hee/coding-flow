@@ -8,9 +8,9 @@
 | --- | --- | --- | --- |
 | `req_discuss`、`tech_discuss`、`ui_discuss`、`test_discuss`、`review_discuss` | 聊需求、技术、UI、测试、CR 方案 | deep-discuss | 主任务 |
 | `write_req_spec`、`write_tech_spec`、`write_ui_spec`、`write_test_spec` | 写需求、技术、UI、测试文档 | write-file、update-file | 后台任务，依次是 pd-assistant、engineer、ui、tester |
-| `implement`（简单档）、`implement_<项目名>` | 实现 | implement | 后台任务，engineer |
+| `implement`（简单档）、`implement_<项目名>` | 实现 | implement | 简单档主任务；一般、复杂档后台任务，engineer |
 | `design_discuss` | 出稿 | design-ui | 后台任务，ui |
-| `run_test` | 执行测试 | run-test | 后台任务，tester |
+| `run_test` | 执行测试 | run-test | 简单档主任务；一般、复杂档后台任务，tester |
 | `code_review` | 代码审查 | code-review | 后台任务，reviewer |
 | `flow_summary` | 写总结 | write-file、update-file | 主任务 |
 | `commit_push` | 提交推送 | flow-commit | 主任务 |

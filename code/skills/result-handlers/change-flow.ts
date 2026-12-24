@@ -6,7 +6,7 @@ import { EImplementScene } from '../../types/implement'
 import { ISkillResult } from '../../types/skill'
 import {
   EFlowLayer,
-  EFlowMemoryKind,
+  EFlowRecordKind,
   EFlowWriteAction,
   IAdjustConfirmReplyResult,
   IAdjustDecideResult,
@@ -27,7 +27,7 @@ import { applyFlowWrites } from '../start-flow'
 import { appendAffectedRound, buildPreview, CHECK_KEYS, fillImplementTasks, formatChanges, getContent, routeChange, writeAffected } from './affect-tasks'
 import { DISCUSS_KEYS, formatSchemes, getWriteScene, isImplementKey, SCENE_ORDER } from './arrange-tasks'
 import { buildScopeBase, checkScope, withScopeWrites } from './change-scope'
-import { buildRoundPrompt, invokeSkill, isDeclineReason, isUnusedTask, rememberFlowItems, showToUser } from './common'
+import { buildRecordWrites, buildRoundPrompt, invokeSkill, isDeclineReason, isUnusedTask, showToUser } from './common'
 import { addSupplementTask, declineCheck } from './next-step'
 
 /** 返回里的调整只展示、记进决策、不停下确认的技能，不论这一轮成功与否都看，见 handleReturnAdjustments */
@@ -106,6 +106,7 @@ declare function readChangeSchemes(data: IDiscussResult | undefined): ISchemeIte
 /**
  * 模型执行：从子任务的返回里读出它列出的调整，一条一项，不筛选，有就列
  *  - 补充里列的对方案（写文档是内容，实现是实现内容，测试是测试方案，CR 是 CR 方案）的调整
+ *  - 简单档的实现、执行测试是主会话自己做的，做的时候对方案的调整也算，返回里没列的一样带上
  *  - 出稿另外带上「超出内容的调整」
  *  - 每条写清改了什么、影响范围是什么
  * @param result 子任务的返回
@@ -266,20 +267,20 @@ function writeChatted(flow: IFlowInfo, schemes: ISchemeItem[]): TFlowWriteItem[]
 }
 
 /**
- * 用户说不做了的记进项目记忆，确认提交时展示：
+ * 用户说不做了的记进过程记录，和这次变更一批写，确认提交时展示：
  *  - 整个不用测、不用审而取消的：记进未按方案执行
  *  - 不改了的 CR 意见、缺陷，从还没派出、正在跑的实现里去掉的：记进跳过没解决的意见、跳过没修的缺陷
  *  - 一条的第一行是「意见 O1：」「缺陷 D1：」，改过的内容里还有同一个开头的不算去掉
  * @param flow 写之前的流程信息
  * @param write_list 这次变更的写入
+ * @returns 过程记录的写入；没有的为空数组
  */
-function rememberSkipped(flow: IFlowInfo, write_list: TFlowWriteItem[]): void {
+function buildSkippedRecords(flow: IFlowInfo, write_list: TFlowWriteItem[]): TFlowWriteItem[] {
   const declined = write_list.flatMap((item) => {
     if (item.layer !== EFlowLayer.ROUND || item.action !== EFlowWriteAction.UPDATE) return []
     const { skip_reason } = item.data
     return isDeclineReason(skip_reason) ? [`${item.key === 'run_test' ? '跳过测试' : '跳过 CR'}，${skip_reason}`] : []
   })
-  rememberFlowItems(flow.branch, EFlowMemoryKind.UNEXECUTED, declined)
   const titleOf = (value: unknown) => (typeof value === 'string' ? /^(意见|缺陷) .+：(?=\n)/.exec(value)?.[0] : undefined)
   const removed = write_list.flatMap((item) => {
     if (item.layer !== EFlowLayer.ROUND || item.action !== EFlowWriteAction.UPDATE || !isImplementKey(item.key)) return []
@@ -289,16 +290,17 @@ function rememberSkipped(flow: IFlowInfo, write_list: TFlowWriteItem[]): void {
     const left = status === ERoundStatus.CANCELED ? [] : getContent(params, ESkillName.IMPLEMENT).map(titleOf)
     return getContent(round.params, ESkillName.IMPLEMENT).filter((value): value is string => titleOf(value) !== undefined && !left.includes(titleOf(value)))
   })
-  rememberFlowItems(
-    flow.branch,
-    EFlowMemoryKind.SKIPPED_OPINION,
-    removed.filter((value) => value.startsWith('意见')),
-  )
-  rememberFlowItems(
-    flow.branch,
-    EFlowMemoryKind.SKIPPED_DEFECT,
-    removed.filter((value) => value.startsWith('缺陷')),
-  )
+  return [
+    ...buildRecordWrites(EFlowRecordKind.UNEXECUTED, declined),
+    ...buildRecordWrites(
+      EFlowRecordKind.SKIPPED_OPINION,
+      removed.filter((value) => value.startsWith('意见')),
+    ),
+    ...buildRecordWrites(
+      EFlowRecordKind.SKIPPED_DEFECT,
+      removed.filter((value) => value.startsWith('缺陷')),
+    ),
+  ]
 }
 
 /**
@@ -405,7 +407,7 @@ function processScopedChange(flow: IFlowInfo, from: string, change?: string, adj
  *  - 已经分好、不用再聊的，见 IChattedChangeInfo：直接写，见 writeChattedChange；简单档进行中的变更由 applyChange 分两次给
  *  - 简单档实现返回后用户选的改方案：这时没有别的轮次在跑，还没定的当场聊完，和说清楚的、这一轮的返回一批写，见 discussChange；没聊完（用户不做了）的中断，什么都不写
  *  - 其余见 processScopedChange，还没定的给讨论任务追加一轮
- *  - 用户说整个不用测、不用审的，不改了的 CR 意见、缺陷，记进项目记忆，见 rememberSkipped
+ *  - 用户说整个不用测、不用审的，不改了的 CR 意见、缺陷，记进过程记录，见 buildSkippedRecords
  * @param flow 流程信息，只读
  * @param from 哪一场来的，写进异常信息
  * @param change 用户要改的内容；只有认可过的调整时不传
@@ -424,8 +426,7 @@ export async function processChange(
   if (talked?.result && !talked.result.success) return { interrupted: true, reason: `变更没聊完：${talked.result.reason ?? '用户不做了'}` }
   const settled = chatted ?? talked?.chatted
   const changed = settled ? writeChattedChange(flow, from, settled) : processScopedChange(flow, from, change, adjusted)
-  rememberSkipped(flow, changed.write_list)
-  return changed
+  return { ...changed, write_list: [...changed.write_list, ...buildSkippedRecords(flow, changed.write_list)] }
 }
 
 /**
@@ -445,15 +446,15 @@ async function settleDocAdjustments(flow: IFlowInfo, item: IRoundResultItem, adj
   const task = draft.tasks.find((target) => target.key === key)!
   const reverted = rejected.length > 0 ? [appendAffectedRound(draft.tasks, task, rejected, flow.rank)] : []
   if (accepted.length === 0) return { write_list: reverted }
-  rememberFlowItems(flow.branch, EFlowMemoryKind.DECISION, accepted)
+  const records = buildRecordWrites(EFlowRecordKind.DECISION, accepted)
   const changed = await processChange(draft, `${key} 的第 ${id} 轮`, undefined, { approved: accepted, key })
-  return 'interrupted' in changed ? changed : { ...changed, write_list: [...reverted, ...changed.write_list] }
+  return 'interrupted' in changed ? changed : { ...changed, write_list: [...records, ...reverted, ...changed.write_list] }
 }
 
 /**
  * 统一处理返回里列出的调整，各技能共用；在技能自己的处理写完的样子上算
  *  - 没有调整：什么都不写
- *  - 实现、执行测试、CR：成功与否都调；调整展示、记进项目记忆的决策，不确认，流程照常往下；一般、复杂档再把文档更新成调整后的，照受影响的任务那一条规则落到写文档任务上，别的任务不动
+ *  - 实现、执行测试、CR：成功与否都调；调整展示、记进决策，不确认，流程照常往下；一般、复杂档再把文档更新成调整后的，照受影响的任务那一条规则落到写文档任务上，别的任务不动
  *  - 写文档、更新文档：主会话定采用不采用，见 settleDocAdjustments
  *  - 出稿：列给用户确认一次，见 confirmAdjustments；不做了：中断，什么都不写，这一轮保持已派发
  *  - 出稿的调整都认可、有要改的都走变更处理，见 processChange：都认可的只带认可的调整，有要改的带上要改的和认可的那些
@@ -469,12 +470,13 @@ export async function handleReturnAdjustments(flow: IFlowInfo, item: IRoundResul
   // 实现、执行测试、CR：展示、记进决策
   if (SHOW_ONLY_ADJUST_SKILLS.includes(skill)) {
     showToUser(`${key} 的第 ${id} 轮对方案做了调整：\n${adjustments.join('\n')}`)
-    rememberFlowItems(flow.branch, EFlowMemoryKind.DECISION, adjustments)
-    if (flow.rank === EFlowRank.SIMPLE) return { write_list: [] }
+    const records = buildRecordWrites(EFlowRecordKind.DECISION, adjustments)
+    if (flow.rank === EFlowRank.SIMPLE) return { write_list: records }
     // 一般、复杂档：文档更新成调整后的
     const preview = buildPreview(flow.tasks, [])
     const docs = findChangeAffected(preview, adjustments, key).affected.filter((target) => getWriteScene(target.key) !== undefined)
-    return writeAffected(preview, [], docs, [], buildChangeContext(flow, `${key} 的第 ${id} 轮`))
+    const written = writeAffected(preview, [], docs, [], buildChangeContext(flow, `${key} 的第 ${id} 轮`))
+    return { ...written, write_list: [...records, ...written.write_list] }
   }
   // 写文档：主会话定采用不采用
   if (skill === ESkillName.WRITE_FILE || skill === ESkillName.UPDATE_FILE) return settleDocAdjustments(flow, item, adjustments)

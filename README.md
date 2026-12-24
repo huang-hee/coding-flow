@@ -54,6 +54,12 @@ claude plugin uninstall coding-flow@coding-flow
 claude plugin marketplace remove coding-flow
 ```
 
+桌面端也可以在界面里装：从侧边栏进「插件」，点右侧的「添加」，选「添加市场」，再选「从仓库添加」，输入 `huang-hee/coding-flow`，点「同步」，然后添加并启用 coding-flow。桌面端装好后，命令行里也直接可用。
+
+桌面端卸载：在侧边栏的「插件」里点插件右侧的三个点，选「移除」。
+
+桌面端移除市场：在侧边栏的「插件」里点右侧的「添加」，选「管理市场」，再点市场右侧的三个点，选「移除」，从这个市场装的插件会一并移除。
+
 技能用 `/coding-flow:<技能名>` 调起，角色注册为 `coding-flow:<角色名>`。后台角色写文件、执行命令需要授权，在自己的 settings 里放行，或者用 auto 权限模式。
 
 要让整场会话都按 tech-leader 跑，启动时指定 `claude --agent coding-flow:tech-leader`，或者在自己的 settings 里把 `agent` 设成这个名字。
@@ -68,6 +74,8 @@ codex plugin marketplace add huang-hee/coding-flow
 codex plugin add coding-flow@coding-flow
 ```
 
+命令行和桌面端读的是同一份配置，在一端装好，另一端直接可用，不用再装一次；卸载、移除市场也是两端一起生效。
+
 更新：先刷新市场，再装一次。
 
 ```bash
@@ -81,6 +89,12 @@ codex plugin add coding-flow@coding-flow
 codex plugin remove coding-flow@coding-flow
 codex plugin marketplace remove coding-flow
 ```
+
+桌面端也可以在界面里装：从侧边栏进「插件」，点「管理」，选「添加插件市场」，输入 `huang-hee/coding-flow`，添加完回到「插件」里安装 coding-flow。
+
+桌面端卸载：在「管理」里点进 coding-flow，选「卸载」。
+
+桌面端移除市场：在「插件」页切到市场页面，把 coding-flow 这个市场删除。
 
 安装并启用后，新开会话才能用上技能。
 
@@ -382,7 +396,7 @@ codebuddy plugin marketplace remove coding-flow
 
 技能名带不带前缀看[支持的 agent](#支持的-agent)的「技能名」一列：带前缀的是 `coding-flow:start-flow`，不带的是 `start-flow`。各 agent 里具体怎么输入，[安装](#安装)那一块写了的照它输入，没写的在对话里点名 `start-flow`。
 
-调起后由 tech-leader 主导这场会话：把诉求聊清楚，按档位排任务，派给各个角色在后台做，要你拿主意的地方停下来问。
+调起后由 tech-leader 主导这场会话：把诉求聊清楚，按档位排任务，要你拿主意的地方停下来问。简单的改动它在当前会话里直接实现和测试，只把代码审查派到后台；其余的派给各个角色在后台做。
 
 ![一次需求怎么走](docs/assets/readme-flow.png)
 
@@ -423,7 +437,7 @@ codebuddy plugin marketplace remove coding-flow
 
 ### 换会话接着做
 
-进度记在业务仓库的 `.coding-flow/<分支名>/state.yaml`，流程写的文档也在这个目录，和代码一起提交。换一个会话时，切到那个分支再调起一次，说「接着做」就行。
+进度记在业务仓库的 `.coding-flow/<分支名>/state.yaml`，过程中的决定、跳过没修的问题这些过程记录也在这个文件里；流程写的文档也在这个目录，和代码一起提交。换一个会话时，切到那个分支再调起一次，说「接着做」就行。
 
 建议给项目定一个统一的位置存放需求开发的记忆，比如项目背景、约定和已经定下的结论，让各个子代理直接读，少重复翻项目。这一条插件里还没做，能省多少也没验证，列在 [todo.md](docs/todo.md) 的下一阶段。
 
@@ -433,7 +447,7 @@ codebuddy plugin marketplace remove coding-flow
 
 - 流程进度：现在的状态，做过的任务和结果，还没做的任务。
 - 异常：停下来的原因，没有就不返回。
-- 总结：过程中自行做的决定、没按方案做的内容、误报和跳过没修的问题、没写成的文档、提交信息，有哪样返回哪样。
+- 总结：过程中自行做的决定、没按方案做的内容、误报和跳过没修的问题、没写成的文档、提交信息，有哪样返回哪样。提交信息之外的几样是过程记录，每次调起到返回算一次流程：流程没走完就停下的，只返回本次流程的过程记录；流程走完时，之前中途停下的那几次流程的也一起返回，内容相同的只留一条。
 
 返回之后 tech-leader 不再主导会话。
 
@@ -444,8 +458,8 @@ codebuddy plugin marketplace remove coding-flow
 <!-- prettier-ignore -->
 | Agent | 安装和加载 | 真实模型跑流程 | 线上安装 | 清单 | 技能名 | 角色 | 可行性报告 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | 命令行已验证 | 已验证 | 命令行已验证 | `.claude-plugin/` | 带前缀，`coding-flow:<技能名>` | 注册成插件角色 | [报告](docs/feasibility-claude-code.md) |
-| Codex | 命令行已验证 | 未验证 | 未验证 | `.codex-plugin/plugin.json`，市场清单和 Claude Code 共用 | 带前缀，`coding-flow:<技能名>` | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-codex.md) |
+| Claude Code | 已验证 | 已验证 | 已验证 | `.claude-plugin/` | 带前缀，`coding-flow:<技能名>` | 注册成插件角色 | [报告](docs/feasibility-claude-code.md) |
+| Codex | 已验证 | 已验证 | 已验证 | `.codex-plugin/plugin.json`，市场清单和 Claude Code 共用 | 带前缀，`coding-flow:<技能名>` | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-codex.md) |
 | Antigravity | 命令行已验证 | 未验证 | 未验证 | `.antigravity-plugin/plugin.json` | 不带前缀 | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-antigravity.md) |
 | GitHub Copilot | 命令行已验证 | 未验证 | 未验证 | `.github/plugin/`，VS Code 的插件清单读 `.claude-plugin/plugin.json` | 带前缀，`/coding-flow:<技能名>` | 注册成插件角色 | [报告](docs/feasibility-copilot.md) |
 | DeepSeek Harness | 命令行已验证 | 未验证 | 未验证 | 仓库根 `package.json` 和 `adapters/dsh/` | 不带前缀 | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-deepseek-harness.md) |
@@ -483,7 +497,7 @@ codebuddy plugin marketplace remove coding-flow
 <!-- prettier-ignore -->
 | 资产 | 有哪些 | 生成方式 | 人工 CR |
 | --- | --- | --- | --- |
-| 六个角色，[`roles/`](roles/) | tech-leader 主导会话、和你对话；pd-assistant 写需求文档，ui 写 UI 方案和出稿，engineer 写技术方案和实现，tester 写测试方案和测试，reviewer 审查代码，都在后台 | 人工手写 | 已完成 |
+| 六个角色，[`roles/`](roles/) | tech-leader 主导会话、和你对话；pd-assistant 写需求文档，ui 写 UI 方案和出稿，engineer 写技术方案和实现，tester 写测试方案和测试，reviewer 审查代码，都在后台；简单档的实现和测试由 tech-leader 自己做 | 人工手写 | 已完成 |
 | 五份文档模板，[`skills/start-flow/templates/`](skills/start-flow/templates/) | 需求、技术方案、UI 方案、测试方案、交付总结 | 骨架人定，内容 agent 生成 | 已完成，改过 |
 
 ## 文档

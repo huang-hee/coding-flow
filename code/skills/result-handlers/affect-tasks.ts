@@ -769,7 +769,7 @@ export function recomputeWaits(preview: ITaskItem[], rank: EFlowRank): { key: st
  *  - 只补实现，排在执行测试、CR、提交前面；执行测试、CR、提交推送用到哪个当场建哪个，实现做完后由 addNextRounds 建或者加轮次
  *  - 已经有、还没派出的执行测试和 CR：多了实现结果这一部分，还没定，内容最后补一个代指（见 fillSettledParts）；内容里一份方案都没有的执行测试不补（按补的用例当场建的，见 addSupplementTask），实现做完时把这次要测的接在后面
  *  - 等待：没派出的轮次，新补的和已经有的，按补好的清单重新算，见 recomputeWaits
- *  - 任务名、角色、入参写法和简单档排清单时一样
+ *  - 任务名、入参写法和简单档排清单时一样，也是主任务
  * @param tasks 清单，写入边算边放进去
  * @param branch 工作分支名
  * @param scene 实现的场景类型：变更是 requirement、缺陷是 bug-fix、CR 意见是 review-items-handle

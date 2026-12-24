@@ -4,9 +4,9 @@ import { IFlowInfo, TRunFlowInfo } from '../../types/common'
 import { EImplementScene } from '../../types/implement'
 import { ERunTestStatus, IDefectItem, IRunTestResult } from '../../types/run-test'
 import { ISkillResult } from '../../types/skill'
-import { EFlowMemoryKind, IBlockerReplyResult, IHandleInterruptResult, IHandleWriteResult, IRoundResultItem, TFlowWriteItem } from '../../types/start-flow'
+import { EFlowRecordKind, IBlockerReplyResult, IHandleInterruptResult, IHandleWriteResult, IRoundResultItem, TFlowWriteItem } from '../../types/start-flow'
 import { appendPreviewRound, getContent, replaceContent, updateRoundParams } from './affect-tasks'
-import { buildTaskDoneWrite, clearFailure, countFailure, findQueuedRound, rememberFlowItems, showToUser } from './common'
+import { buildRecordWrites, buildTaskDoneWrite, clearFailure, countFailure, findQueuedRound, showToUser } from './common'
 import { askBlockers } from './implement'
 import { addNextRounds } from './next-step'
 import { appendImplementRound, buildReturnedDraft, isFlowFileInfo } from './simple-rounds'
@@ -15,7 +15,7 @@ import { appendImplementRound, buildReturnedDraft, isFlowFileInfo } from './simp
 const SKIP_TEST_MARKS = ['没有验收标准', '没有可执行的用例']
 
 /**
- * 模型执行：从执行测试的返回里读出要展示的、记进项目记忆的
+ * 模型执行：从执行测试的返回里读出要展示的、记进过程记录的
  *  - 展示：无法验证的用例和原因；测试自行拟定的判定依据（补充里列的）；环境临时改动（补充里单独列的，汇总提交的文件范围时排除）
  *  - 决策：测试自行拟定的判定依据
  *  - 返回的原因里「以下规则与默认做法不一致，已按规则执行：…」这一句是固定要求带出来的，不当异常，不展示
@@ -104,29 +104,30 @@ export async function handleRunTestResult(flow: TRunFlowInfo, item: IRoundResult
   if (!task) return { interrupted: true, reason: `清单里没有任务 ${item.key}` }
   const result = item.result as ISkillResult<IRunTestResult>
   const { status, defect_list = [] } = result.data ?? {}
-  const { branch, rank } = flow
-  // 按误报处理的问题：记进误报的缺陷
-  rememberFlowItems(branch, EFlowMemoryKind.FALSE_DEFECT, readFalseDefects(result))
+  // 过程记录的写入，和这一轮的处理一批写；按误报处理的问题记进误报的缺陷
+  const records = buildRecordWrites(EFlowRecordKind.FALSE_DEFECT, readFalseDefects(result))
   const done = buildTaskDoneWrite(flow, item.key, item.id)
-  const goOn = (write_list: TFlowWriteItem[]): IHandleWriteResult => ({ write_list: [...write_list, ...addNextRounds(flow, item, write_list)] })
+  const goOn = (write_list: TFlowWriteItem[]): IHandleWriteResult => ({ write_list: [...records, ...write_list, ...addNextRounds(flow, item, write_list)] })
   // 中断：冒烟带着缺陷的当缺陷处理，跳过测试的往下，其余直接中断
   if ((status === ERunTestStatus.INTERRUPTED || !status) && defect_list.length === 0) {
     const reason = result.reason ?? 'run-test 返回中断'
     if (!SKIP_TEST_MARKS.some((mark) => reason.includes(mark))) return { interrupted: true, reason }
     const skipped = `跳过测试：${reason}`
     showToUser(`${item.key} 的第 ${item.id} 轮${skipped}`)
-    rememberFlowItems(branch, EFlowMemoryKind.UNEXECUTED, [skipped])
+    records.push(...buildRecordWrites(EFlowRecordKind.UNEXECUTED, [skipped]))
     return goOn(done)
   }
   // 展示返回里带的，拟定的判定依据记进决策
   const notes = readTestNotes(result)
   if (notes.shown.length > 0) showToUser(`${item.key} 的第 ${item.id} 轮测试：\n${notes.shown.join('\n')}`)
-  rememberFlowItems(branch, EFlowMemoryKind.DECISION, notes.decisions)
+  records.push(...buildRecordWrites(EFlowRecordKind.DECISION, notes.decisions))
   // 无法验证的用例：卡点主会话先解决，解决不了问用户；没验证的记进未按方案执行
   const sorted = sortUnverified(flow, result)
   const replied: IBlockerReplyResult = sorted.blocked.length > 0 ? await askBlockers(sorted.blocked) : { solved: [], declined: [] }
-  rememberFlowItems(branch, EFlowMemoryKind.DECISION, sorted.solved)
-  rememberFlowItems(branch, EFlowMemoryKind.UNEXECUTED, [...sorted.open, ...replied.declined])
+  records.push(
+    ...buildRecordWrites(EFlowRecordKind.DECISION, sorted.solved),
+    ...buildRecordWrites(EFlowRecordKind.UNEXECUTED, [...sorted.open, ...replied.declined]),
+  )
   const solved = [...sorted.solved, ...replied.solved]
   // 执行测试还要接着测的，任务等它做完，不记完成
   const closed = solved.length > 0 ? [] : done
@@ -135,13 +136,13 @@ export async function handleRunTestResult(flow: TRunFlowInfo, item: IRoundResult
   if (defect_list.length === 0) return goOn(withRetest([...closed, ...clearFailure(task)]))
   // 有缺陷：次数加 1，没到上限直接返修，到上限问用户
   const defects = defect_list.map(formatDefect)
-  const { write, ask_user } = countFailure(task, rank)
+  const { write, ask_user } = countFailure(task, flow.rank)
   const counted: TFlowWriteItem[] = [...closed, write]
-  if (!ask_user) return { write_list: withRetest([...counted, ...appendImplementRound(flow, EImplementScene.BUG_FIX, defects)]) }
+  if (!ask_user) return { write_list: withRetest([...records, ...counted, ...appendImplementRound(flow, EImplementScene.BUG_FIX, defects)]) }
   const cleared = [...counted, ...clearFailure({ ...task, fail_count: 1 })]
   if (await askSkipTest(defects)) {
-    rememberFlowItems(branch, EFlowMemoryKind.SKIPPED_DEFECT, defects)
+    records.push(...buildRecordWrites(EFlowRecordKind.SKIPPED_DEFECT, defects))
     return goOn(withRetest(cleared))
   }
-  return { write_list: withRetest([...cleared, ...appendImplementRound(flow, EImplementScene.BUG_FIX, defects)]) }
+  return { write_list: withRetest([...records, ...cleared, ...appendImplementRound(flow, EImplementScene.BUG_FIX, defects)]) }
 }

@@ -6,7 +6,7 @@ import { ISkillResult } from '../../types/skill'
 import {
   EDocFailureKind,
   EFlowLayer,
-  EFlowMemoryKind,
+  EFlowRecordKind,
   EFlowWriteAction,
   IDocFailureJudgeResult,
   IHandleInterruptResult,
@@ -15,7 +15,7 @@ import {
   TFlowWriteItem,
 } from '../../types/start-flow'
 import { appendAffectedRound, getDocPath, replaceContent } from './affect-tasks'
-import { buildTaskDoneWrite, rememberFlowItems, showToUser } from './common'
+import { buildRecordWrites, buildTaskDoneWrite, showToUser } from './common'
 import { addNextRounds } from './next-step'
 import { buildReturnedDraft, isFlowFileInfo } from './simple-rounds'
 
@@ -50,7 +50,7 @@ declare function judgeDocFailure(flow: IFlowInfo, item: IRoundResultItem): Promi
  *    - 内容给错了：这一轮改回待派发，换成改好的内容重派
  *    - 文档本来就是最新的：按写成了处理
  *    - 问题在环境上：停派
- *  - 停派：这一轮改回待派发、不重派，原因记在任务上，写同一份文档的轮次都不派出，见 getHoldReason；之后给它的更新照常写进没派出的轮次、照常追加；流程照常往下，写总结停派的照样加提交推送，见 addNextRounds。异常展示、记进项目记忆，跟着返回；用户处理好了解除，见 releaseHeldDocs
+ *  - 停派：这一轮改回待派发、不重派，原因记在任务上，写同一份文档的轮次都不派出，见 getHoldReason；之后给它的更新照常写进没派出的轮次、照常追加；流程照常往下，写总结停派的照样加提交推送，见 addNextRounds。异常展示、记进停派的文档，跟着返回；用户处理好了解除，见 releaseHeldDocs
  * @param flow 流程信息，只读
  * @param item 这一轮的返回
  * @returns 写入和异常信息，或者要求中断
@@ -87,8 +87,11 @@ export async function handleWriteDocResult(flow: TRunFlowInfo, item: IRoundResul
     const reason = result.reason ?? (interrupted ? '写到一半被打断' : '没写成，没有给出原因')
     const line = `文档 ${getDocPath(task)} 停派，${key} 的第 ${id} 轮没写成：${reason}`
     showToUser(line)
-    rememberFlowItems(flow.branch, EFlowMemoryKind.HELD_DOC, [line])
-    const held: TFlowWriteItem[] = [...reopen, { layer: EFlowLayer.TASK, action: EFlowWriteAction.UPDATE, key, data: { hold_reason: reason } }]
+    const held: TFlowWriteItem[] = [
+      ...reopen,
+      { layer: EFlowLayer.TASK, action: EFlowWriteAction.UPDATE, key, data: { hold_reason: reason } },
+      ...buildRecordWrites(EFlowRecordKind.HELD_DOC, [line]),
+    ]
     return { write_list: [...held, ...addNextRounds(flow, item, held)], errors: [line] }
   }
   // 写成了：有该改没改上的追加一轮
@@ -99,16 +102,17 @@ export async function handleWriteDocResult(flow: TRunFlowInfo, item: IRoundResul
 }
 
 /**
- * 用户说停派的文档处理好了：去掉停派的原因，积压的轮次照原来的先后接着派；记进项目记忆
+ * 用户说停派的文档处理好了：去掉停派的原因，积压的轮次照原来的先后接着派；记进停派的文档
  * @param flow 流程信息，只读
  * @returns 写入；没有停派的为空数组
  */
 export function releaseHeldDocs(flow: IFlowInfo): TFlowWriteItem[] {
   const held = flow.tasks.filter(({ hold_reason }) => hold_reason)
-  rememberFlowItems(
-    flow.branch,
-    EFlowMemoryKind.HELD_DOC,
-    held.map((task) => `文档 ${getDocPath(task)} 处理好了，接着写`),
-  )
-  return held.map(({ key }) => ({ layer: EFlowLayer.TASK, action: EFlowWriteAction.UPDATE, key, data: { hold_reason: '' } }))
+  return [
+    ...held.map(({ key }) => ({ layer: EFlowLayer.TASK, action: EFlowWriteAction.UPDATE, key, data: { hold_reason: '' } }) as const),
+    ...buildRecordWrites(
+      EFlowRecordKind.HELD_DOC,
+      held.map((task) => `文档 ${getDocPath(task)} 处理好了，接着写`),
+    ),
+  ]
 }

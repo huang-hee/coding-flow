@@ -4,8 +4,8 @@ import { TRunFlowInfo } from '../../types/common'
 import { ECodeReviewStatus, ICodeReviewResult, IReviewOpinion } from '../../types/code-review'
 import { EImplementScene } from '../../types/implement'
 import { ISkillResult } from '../../types/skill'
-import { EFlowMemoryKind, IHandleInterruptResult, IHandleWriteResult, IOpinionDecideResult, IRoundResultItem, TFlowWriteItem } from '../../types/start-flow'
-import { buildTaskDoneWrite, clearFailure, countFailure, rememberFlowItems, showToUser } from './common'
+import { EFlowRecordKind, IHandleInterruptResult, IHandleWriteResult, IOpinionDecideResult, IRoundResultItem, TFlowWriteItem } from '../../types/start-flow'
+import { buildRecordWrites, buildTaskDoneWrite, clearFailure, countFailure, showToUser } from './common'
 import { addNextRounds } from './next-step'
 import { appendImplementRound, isFlowFileInfo } from './simple-rounds'
 
@@ -54,36 +54,39 @@ export async function handleCodeReviewResult(flow: TRunFlowInfo, item: IRoundRes
   if (!task) return { interrupted: true, reason: `清单里没有任务 ${item.key}` }
   const result = item.result as ISkillResult<ICodeReviewResult>
   const { status, opinion_list = [] } = result.data ?? {}
-  const { branch, rank } = flow
+  // 过程记录的写入，和这一轮的处理一批写
+  const records: TFlowWriteItem[] = []
   const done = buildTaskDoneWrite(flow, item.key, item.id)
-  const goOn = (write_list: TFlowWriteItem[]): IHandleWriteResult => ({ write_list: [...write_list, ...addNextRounds(flow, item, write_list)] })
+  const goOn = (write_list: TFlowWriteItem[]): IHandleWriteResult => ({ write_list: [...records, ...write_list, ...addNextRounds(flow, item, write_list)] })
   // 中断：跳过 CR 的往下走，其余直接中断
   if (status === ECodeReviewStatus.INTERRUPTED || !status) {
     const reason = result.reason ?? 'code-review 返回中断'
     if (!SKIP_REVIEW_MARKS.some((mark) => reason.includes(mark))) return { interrupted: true, reason }
     const skipped = `跳过 CR：${reason}`
     showToUser(`${item.key} 的第 ${item.id} 轮${skipped}`)
-    rememberFlowItems(branch, EFlowMemoryKind.UNEXECUTED, [skipped])
+    records.push(...buildRecordWrites(EFlowRecordKind.UNEXECUTED, [skipped]))
     return goOn(done)
   }
   // 非必改意见：主会话定，定不了问用户，决定记进决策
   const optional = opinion_list.filter(({ required }) => !required).map(formatOpinion)
   const decided: IOpinionDecideResult = optional.length > 0 ? await decideOptionalOpinions(flow, optional) : { fix: [], keep: [], open: [] }
-  rememberFlowItems(branch, EFlowMemoryKind.DECISION, [...decided.fix.map((line) => `要改：${line}`), ...decided.keep.map((line) => `不改：${line}`)])
+  const decisions = [...decided.fix.map((line) => `要改：${line}`), ...decided.keep.map((line) => `不改：${line}`)]
+  records.push(...buildRecordWrites(EFlowRecordKind.DECISION, decisions))
   // 通过：有要改的给实现追加一轮，没有就往下
   if (status === ECodeReviewStatus.PASSED) {
     const passed: TFlowWriteItem[] = [...done, ...clearFailure(task)]
     if (decided.fix.length === 0) return goOn(passed)
-    return { write_list: [...passed, ...appendImplementRound(flow, EImplementScene.REVIEW_ITEMS_HANDLE, decided.fix)] }
+    return { write_list: [...records, ...passed, ...appendImplementRound(flow, EImplementScene.REVIEW_ITEMS_HANDLE, decided.fix)] }
   }
   // 不通过：次数加 1，没到上限直接返修，到上限问用户
   const opinions = [...opinion_list.filter(({ required }) => required).map(formatOpinion), ...decided.fix]
-  const { write, ask_user } = countFailure(task, rank)
+  const { write, ask_user } = countFailure(task, flow.rank)
   const counted: TFlowWriteItem[] = [...done, write]
-  if (!ask_user) return { write_list: [...counted, ...appendImplementRound(flow, EImplementScene.REVIEW_ITEMS_HANDLE, opinions)] }
+  if (!ask_user) return { write_list: [...records, ...counted, ...appendImplementRound(flow, EImplementScene.REVIEW_ITEMS_HANDLE, opinions)] }
   if (await askSkipReview(opinions)) {
-    rememberFlowItems(branch, EFlowMemoryKind.SKIPPED_OPINION, opinions)
+    records.push(...buildRecordWrites(EFlowRecordKind.SKIPPED_OPINION, opinions))
     return goOn([...counted, ...clearFailure({ ...task, fail_count: 1 })])
   }
-  return { write_list: [...counted, ...clearFailure({ ...task, fail_count: 1 }), ...appendImplementRound(flow, EImplementScene.REVIEW_ITEMS_HANDLE, opinions)] }
+  const cleared = [...counted, ...clearFailure({ ...task, fail_count: 1 })]
+  return { write_list: [...records, ...cleared, ...appendImplementRound(flow, EImplementScene.REVIEW_ITEMS_HANDLE, opinions)] }
 }

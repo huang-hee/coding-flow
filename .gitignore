@@ -11,3 +11,4 @@ package-lock.json
 /.netlify/
 .venv/
 __pycache__/
+/.coding-flow/

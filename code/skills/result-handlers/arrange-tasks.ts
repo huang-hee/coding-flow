@@ -323,23 +323,25 @@ function buildSummaryTask(info: ITaskArrangeInfo): INewTaskItem {
 }
 
 /**
- * 生成简单档的实现任务：一个任务一轮；入参按 implement 的先后：场景类型、内容、工作分支
+ * 生成简单档的实现任务：主任务，一个任务一轮；入参按 implement 的先后：场景类型、内容、工作分支
  * @param scene 实现的场景类型
  * @param content 内容
  * @param branch 工作分支名
  * @returns 实现任务，等待由调用方写
  */
 export function buildImplementTask(scene: EImplementScene, content: TParamValue, branch: string): INewTaskItem {
-  return { key: 'implement', agent: EAgentPositionType.ENGINEER, background: true, skill: ESkillName.IMPLEMENT, items: [{ params: [scene, content, branch] }] }
+  return { key: 'implement', skill: ESkillName.IMPLEMENT, items: [{ params: [scene, content, branch] }] }
 }
 
 /**
- * 生成执行测试任务，一轮
+ * 生成执行测试任务，一轮；简单档是主任务，一般、复杂档派给测试
  * @param content 内容
+ * @param rank 档位
  * @returns 执行测试任务，等待由调用方写
  */
-export function buildRunTestTask(content: TParamValue): INewTaskItem {
-  return { key: 'run_test', agent: EAgentPositionType.TESTER, background: true, skill: ESkillName.RUN_TEST, items: [{ params: [content] }] }
+export function buildRunTestTask(content: TParamValue, rank: EFlowRank): INewTaskItem {
+  const executor = rank === EFlowRank.SIMPLE ? {} : { agent: EAgentPositionType.TESTER, background: true as const }
+  return { key: 'run_test', ...executor, skill: ESkillName.RUN_TEST, items: [{ params: [content] }] }
 }
 
 /**
@@ -439,7 +441,7 @@ function arrangeSimpleTasks(info: ITaskArrangeInfo): TArrangedTaskItem[] {
   if (has_implement || chatted.includes(EDiscussScene.TEST)) {
     const content = buildSimpleContent('run_test', schemes)
     res.push({
-      ...buildRunTestTask(PROMPT_REF),
+      ...buildRunTestTask(PROMPT_REF, EFlowRank.SIMPLE),
       build: (_, ref) => [toContentParam(content, ref)].filter((value): value is TParamValue => value !== undefined),
     })
   }
@@ -529,7 +531,7 @@ export function arrangeTasks(info: ITaskArrangeInfo): INewTaskItem[] {
         ...discussOf(EDiscussScene.TEST),
         ...writeOf(EDiscussScene.TEST),
         ...discussOf(EDiscussScene.REVIEW),
-        buildRunTestTask(PROMPT_REF),
+        buildRunTestTask(PROMPT_REF, rank),
         buildReviewTask(PROMPT_REF),
         buildSummaryTask(info),
         buildCommitTask(branch),

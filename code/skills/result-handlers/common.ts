@@ -1,9 +1,9 @@
-/** @module 派发和结果处理都要用的：参数值里的代指、插件根目录、主会话调起技能、生成任务说明和后台子任务的执行要求、固定要求、一轮返回后记任务完成、执行测试和 CR 连着没通过的次数、项目记忆 */
+/** @module 派发和结果处理都要用的：参数值里的代指、插件根目录、主会话调起技能、生成任务说明和后台子任务的执行要求、固定要求、一轮返回后记任务完成、执行测试和 CR 连着没通过的次数、过程记录的写入 */
 
 import { join } from 'node:path'
 import { stringify } from 'yaml'
-import { EFlowRank, ERoundStatus, ESkillName, ETaskStatus, IRoundItem, ITaskItem, TParamValue, TRunFlowInfo } from '../../types/common'
-import { EFlowLayer, EFlowMemoryKind, EFlowWriteAction, ITaskUpdateItem, TFlowWriteItem } from '../../types/start-flow'
+import { EFlowRank, EFlowStatus, ERoundStatus, ESkillName, ETaskStatus, IRoundItem, ITaskItem, TParamValue, TRunFlowInfo } from '../../types/common'
+import { EFlowLayer, EFlowRecordKind, EFlowWriteAction, ITaskUpdateItem, TFlowWriteItem } from '../../types/start-flow'
 import { ISkillResult } from '../../types/skill'
 
 /** 参数值里的代指，见 TRef */
@@ -329,13 +329,25 @@ export function clearFailure(task: ITaskItem): ITaskUpdateItem[] {
 }
 
 /**
- * 模型执行：把几条内容带着分支名记进项目记忆，用宿主的记忆机制；返回时按分支读回来，见 readFlowMemory
- *  - 一条一项，写清是什么、为什么；同一条已经记过的不重复记
- * @param branch 工作分支名
- * @param kind 记成哪一样，见 EFlowMemoryKind
- * @param items 要记的内容；为空数组时什么都不记
+ * 生成过程记录的写入，跟着这一轮的处理结果一批写，不单独写一次
+ * @param kind 记成哪一样，见 EFlowRecordKind
+ * @param items 要记的内容，一条一项，写清是什么、为什么
+ * @returns 写入；没有要记的为空数组
  */
-export declare function rememberFlowItems(branch: string, kind: EFlowMemoryKind, items: string[]): void
+export function buildRecordWrites(kind: EFlowRecordKind, items: string[]): TFlowWriteItem[] {
+  return items.length > 0 ? [{ layer: EFlowLayer.RECORD, action: EFlowWriteAction.ADD, kind, items }] : []
+}
+
+/**
+ * 生成流程记完成的写入：流程状态写成完成，没有标记的过程记录都打上 flow_finished
+ * @returns 写入
+ */
+export function buildFinishWrites(): TFlowWriteItem[] {
+  return [
+    { layer: EFlowLayer.FLOW, action: EFlowWriteAction.UPDATE, data: { status: EFlowStatus.FINISHED } },
+    { layer: EFlowLayer.RECORD, action: EFlowWriteAction.UPDATE, data: { flow_finished: true } },
+  ]
+}
 
 /**
  * 模型执行：在主会话里把这段话告诉用户，不停下等回复，流程照常往下

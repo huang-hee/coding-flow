@@ -4,7 +4,7 @@ import { IFlowInfo, TRunFlowInfo } from '../../types/common'
 import { EImplementScene, EImplementStatus, IImplementResult } from '../../types/implement'
 import { ISkillResult } from '../../types/skill'
 import {
-  EFlowMemoryKind,
+  EFlowRecordKind,
   EUndoneOption,
   IBlockerReplyResult,
   IHandleInterruptResult,
@@ -14,7 +14,7 @@ import {
   IUnfinishedSortResult,
   TFlowWriteItem,
 } from '../../types/start-flow'
-import { buildTaskDoneWrite, rememberFlowItems, showToUser } from './common'
+import { buildRecordWrites, buildTaskDoneWrite, showToUser } from './common'
 import { addNextRounds } from './next-step'
 import { appendImplementRound, buildReturnedDraft, changeAfterReturn, isFlowFileInfo } from './simple-rounds'
 
@@ -105,17 +105,16 @@ export async function handleImplementResult(flow: TRunFlowInfo, item: IRoundResu
   // 展示返回里带的，非本项目、跳过、不做的记进未按方案执行
   const notes = readImplementNotes(result)
   if (notes.shown.length > 0) showToUser(`${item.key} 的第 ${item.id} 轮实现：\n${notes.shown.join('\n')}`)
-  rememberFlowItems(flow.branch, EFlowMemoryKind.UNEXECUTED, notes.unexecuted)
+  const records = buildRecordWrites(EFlowRecordKind.UNEXECUTED, notes.unexecuted)
   // 完成
-  if (status === EImplementStatus.COMPLETED) return goOn(flow, item)
+  if (status === EImplementStatus.COMPLETED) return goOn(flow, item, records)
   // 部分完成，卡点：主会话解决了的，加上用户给了办法的
   const sorted = sortUnfinished(flow, result)
   const replied: IBlockerReplyResult = sorted.blocked.length > 0 ? await askBlockers(sorted.blocked) : { solved: [], declined: [] }
-  rememberFlowItems(flow.branch, EFlowMemoryKind.DECISION, sorted.solved)
-  rememberFlowItems(flow.branch, EFlowMemoryKind.UNEXECUTED, replied.declined)
+  records.push(...buildRecordWrites(EFlowRecordKind.DECISION, sorted.solved), ...buildRecordWrites(EFlowRecordKind.UNEXECUTED, replied.declined))
   const solved = [...sorted.solved, ...replied.solved]
-  // 对方项目的问题：给对方的实现
-  const others = sorted.other_project?.length ? appendImplementRound(flow, EImplementScene.BUG_FIX, sorted.other_project) : []
+  // 对方项目的问题：给对方的实现；和过程记录一起放在前面写
+  const others = [...records, ...(sorted.other_project?.length ? appendImplementRound(flow, EImplementScene.BUG_FIX, sorted.other_project) : [])]
   // 其余没定过的：问三个选项
   const reply = sorted.open.length > 0 ? await askUndoneOption(sorted.open) : undefined
   // 改方案：走变更，卡点解决了的那部分照样给实现
