@@ -315,7 +315,16 @@ QWEN_HOME=/tmp/qwen-probe qwen extensions list
 
 本地开发时，Codex 通过 `npm run plugin:reload` 或开发 hook 刷新已安装缓存；Antigravity 用 `plugins.json` 的 entries 直读源码，无需刷新；Grok 执行 `grok plugin update coding-flow` 重新复制；GitHub Copilot、DeepSeek Harness、opencode 和 Pi 的本地目录安装直读源码；Qwen Code 卸载重装；Qoder 执行 `qodercli plugins update coding-flow@coding-flow`；WorkBuddy 删掉缓存后重装；Claude Code 用 `--plugin-dir` 直接从目录加载。都不需要升版本。
 
-推送 main 时 `pre-push` 检查三项：没有待发版的 changeset；当前版本有对应的 tag；从这个 tag 到现在，运行时文件没有未写 changeset 的改动。有待发版的 changeset 时按顺序发版：`npm run version`，提交 `chore: 发布 vX.Y.Z`，`npx changeset git-tag`，`git push --follow-tags`。推送其他分支不检查。
+推送 main 用 `npm run release`。它只能在 main 上、工作区干净、远端 main 没有本地没有的提交时执行，建 Release 用的是本机已登录的 GitHub CLI（`gh`）。执行时按仓库状态依次做四步，做完的跳过：
+
+1. 有待发版的 changeset 就 `npm run version`，提交 `chore: 发布 vX.Y.Z`
+2. 当前版本没有 tag 就打 `vX.Y.Z`
+3. `git push --follow-tags origin main`
+4. `CHANGELOG.md` 里有、远端有 tag、还没有 Release 的版本，从低到高逐个建 GitHub Release，标题 `vX.Y.Z`，说明取 `CHANGELOG.md` 里该版本的段落
+
+没有待发版的 changeset 时不升版本，tag 和 Release 都不缺就只推送。中途失败会停在那一步，不回滚，修好后重新执行。`npm run release -- --dry-run` 只打印将要执行的步骤，不改任何东西。
+
+推送 main 时 `pre-push` 检查三项：没有待发版的 changeset；当前版本有对应的 tag；从这个 tag 到现在，运行时文件没有未写 changeset 的改动。`npm run release` 在推送前已经升完版本、打好 tag，这三项会通过；直接 `git push` 被拦下时改用 `npm run release`。推送其他分支不检查。
 
 ## 约定
 

@@ -30,12 +30,12 @@ $pushing_main || exit 0
 # git ls-tree 列出 HEAD 里 .changeset/ 下的文件；grep 没有匹配时退出码为 1，|| true 防止 -e 让脚本在这里退出
 pending=$(git ls-tree --name-only HEAD .changeset/ | grep -E '^\.changeset/[^/]+\.md$' | grep -v '^\.changeset/README\.md$' || true)
 # ${pending//$'\n'/、} 把换行替换成顿号，多个文件显示在一行里
-[ -z "$pending" ] || fail "还有没发版的 changeset（${pending//$'\n'/、}）：先 npm run version，提交后打 tag 再推送"
+[ -z "$pending" ] || fail "还有没发版的 changeset（${pending//$'\n'/、}）：改用 npm run release 推送，它会先升版本、提交、打 tag"
 
 # 2. 当前版本要有对应的 tag，第 3 项以它作为上次发布的位置
 # 读 HEAD 里的 package.json 而不是工作区的文件，工作区里没提交的改动不影响本次推送的版本号
 version=$(git show HEAD:package.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
-git rev-parse -q --verify "refs/tags/v$version" >/dev/null || fail "版本 $version 还没有 tag v$version：先 npx changeset git-tag，再 git push --follow-tags"
+git rev-parse -q --verify "refs/tags/v$version" >/dev/null || fail "版本 $version 还没有 tag v$version：改用 npm run release 推送，它会先打 tag"
 
 # 3. 从上次发布到现在，运行时文件有改动就必须写 changeset 并发版
 [ -x node_modules/.bin/changeset ] || fail "缺少 changesets：先执行 npm install"
@@ -45,4 +45,4 @@ git rev-parse -q --verify "refs/tags/v$version" >/dev/null || fail "版本 $vers
 # 用 GIT_CONFIG_* 环境变量只对这一次调用关掉转义
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotepath GIT_CONFIG_VALUE_0=false \
   node_modules/.bin/changeset status --since="v$version" >/dev/null ||
-  fail "从 v$version 到现在运行时文件有改动但没有 changeset（工作区里没提交的改动也算）：已提交的改动先写 changeset 再按发版步骤发版，没提交的先提交或 stash"
+  fail "从 v$version 到现在运行时文件有改动但没有 changeset（工作区里没提交的改动也算）：已提交的改动先写 changeset 并提交，再执行 npm run release；没提交的先提交或 stash"
