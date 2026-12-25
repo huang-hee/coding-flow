@@ -40,11 +40,13 @@ Claude Code 与 Codex 共用 `.claude-plugin/marketplace.json`，市场名与唯
 ## 发版
 
 - 推送 main 时 pre-push 会检查运行时文件的改动已经发版：没有待发版的 changeset、当前版本有对应的 tag、从这个 tag 到现在运行时文件没有未写 changeset 的改动
-- 推送 main 前，`.changeset/` 里有待发版的 changeset 时，按顺序发版：
-  1. `npm run version`：消费 changeset，升 `package.json` 的版本、同步各平台插件清单、写 `CHANGELOG.md`
-  2. 提交，提交信息写 `chore: 发布 vX.Y.Z`
-  3. `npx changeset git-tag`：打 tag `vX.Y.Z`
-  4. `git push --follow-tags`
+- 推送 main 用 `npm run release`，不直接 `git push`。只能在 main 上、工作区干净、远端 main 没有本地没有的提交时执行，建 Release 用本机在 github.com 上已登录的 `gh`。它按仓库状态依次做下面四步，已经做完的跳过；`.changeset/` 里没有待发版的 changeset 时不升版本，tag 和 Release 都不缺就只推送：
+  1. 升版本：`npm run version` 消费 changeset，升 `package.json` 的版本、同步各平台插件清单、写 `CHANGELOG.md`，提交 `chore: 发布 vX.Y.Z`
+  2. 打 tag：`changeset git-tag` 打 `vX.Y.Z`
+  3. 推送：`git push --follow-tags origin main`
+  4. 建 GitHub Release：`CHANGELOG.md` 里有、远端有 tag、还没有 Release 的版本从低到高逐个建，标题 `vX.Y.Z`，说明取 `CHANGELOG.md` 里该版本的段落
+- `npm run release -- --dry-run` 只打印将要执行的步骤，不改任何东西
+- `npm run release` 中途失败时停在那一步、不回滚；修好后重新执行，做完的步骤会跳过
 
 ## 同步后
 

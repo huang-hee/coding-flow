@@ -46,8 +46,10 @@
     "test:dashboard:node": "node --test tests/validation-dashboard.test.mjs",
     "test:dashboard:browser": "node --test tests/validation-dashboard.playwright.test.mjs",
     "test:dashboard": "npm run test:dashboard:node && npm run test:dashboard:browser",
+    "test:release": "node --test tests/release.test.mjs",
     "changeset": "changeset",
-    "version": "changeset version && node .scripts/sync-plugin-version.mjs"
+    "version": "changeset version && node .scripts/sync-plugin-version.mjs",
+    "release": "node .scripts/release.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "3.0.3",
