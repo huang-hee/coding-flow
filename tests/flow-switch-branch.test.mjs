@@ -19,6 +19,7 @@ function loadSwitchBranch(overrides) {
     parseRuleList: () => ({ rule_list: [], errors: [] }),
     applyRuleList() {},
     isGitRepo: () => true,
+    isUnbornBranch: () => false,
     getRepoRoot: () => '/repo',
     generateSkillResult: (data, success, reason) => ({ data, success, reason }),
     ...overrides,
@@ -63,7 +64,10 @@ for (const [scenario, origin, state, reason] of [
       listUntracked: () => [],
     })
     const result = await switchBranch(branch)
-    assert.deepEqual(calls, [['查询', branch], ['切换', branch]])
+    assert.deepEqual(calls, [
+      ['查询', branch],
+      ['切换', branch],
+    ])
     assert.equal(result.success, true)
     assert.equal(result.reason, reason)
     const expected = { status: branchTypes.EFlowBranchSwitchStatus.SWITCHED, to: branch }

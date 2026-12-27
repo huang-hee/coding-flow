@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse, stringify } from 'yaml'
-import { getCurrentBranch, getRepoRoot, readFileContent, writeFileContent } from './common'
+import { getCurrentBranch, getRepoRoot, isGitRepo, readFileContent, resolveFileContent, writeFileContent } from './common'
 import {
   buildFinishWrites,
   buildRecordWrites,
@@ -14,6 +14,7 @@ import {
   IRoundPromptOptions,
   isClosedRound,
   PROMPT_REF,
+  showToUser,
 } from './result-handlers/common'
 import { arrangeCheckWaits, getHoldReason, replaceContent } from './result-handlers/affect-tasks'
 import { discussChange, handleReturnAdjustments, processChange, SHOW_ONLY_ADJUST_SKILLS, splitUserChange } from './result-handlers/change-flow'
@@ -41,6 +42,7 @@ import {
   TRunFlowInfo,
 } from '../types/common'
 import {
+  EEntryIntent,
   EFlowEntry,
   EFlowLayer,
   EFlowRecordKind,
@@ -49,6 +51,7 @@ import {
   ICommitConfirmReplyResult,
   IChangeNoticeItem,
   IChattedChangeInfo,
+  IEntryIntentResult,
   IFlowDispatchResult,
   IFlowHandleResult,
   IFlowLocateResult,
@@ -214,24 +217,22 @@ function assertFlowInfo(value: unknown): asserts value is IFlowInfo {
 
 /**
  * 读流程文件：<仓库根>/.coding-flow/<分支名>/state.yaml，分支名带 / 时目录原样嵌套
+ *  - 文件里的 branch 和要读的分支对不上，也算结构不对：写回时按文件里的 branch 定路径，会写到别的分支的目录
  * @param branch 工作分支名
- * @returns 流程文件内容；文件不存在时返回 undefined
- * @throws 文件读不了、YAML 语法错、内容不是流程文件的结构时抛出异常，结构不对的原因见 assertFlowInfo
+ * @returns 流程文件内容；文件不存在时返回空对象，读不了或结构不对时返回原因
  */
-function readFlowInfo(branch: string): IFlowInfo | undefined {
-  // 读文件内容：文件不存在返回 undefined，别的读不了的情况原样抛出
-  let content: string
+function readFlowInfo(branch: string): { flow?: IFlowInfo; error?: string } {
   try {
-    content = readFileContent(getFlowFilePath(branch))
+    // 空文件、一段文字、缺字段都能解析，要靠结构检查拦下
+    const flow: unknown = parse(readFileContent(getFlowFilePath(branch)))
+    assertFlowInfo(flow)
+    // 文件里的分支要和读的分支一致，写回时才是同一份
+    if (flow.branch !== branch) throw new Error(`文件里的 branch 是 ${flow.branch}，对不上`)
+    return { flow }
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-    throw err
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    return { error: `分支 ${branch} 的流程文件读不了或者结构不对：${(err as Error).message}` }
   }
-  // 解析 YAML：只有语法错时抛出，空文件、一段文字、缺字段都照样给出结果，要靠结构检查拦下
-  const flow: unknown = parse(content)
-  // 查结构，不是流程文件的结构就抛出
-  assertFlowInfo(flow)
-  return flow
 }
 
 /**
@@ -644,7 +645,13 @@ export function writeFlowInfo(flow: TRunFlowInfo, write_list: TFlowWriteItem[]):
   const errors = applyFlowWrites(draft, write_list)
   if (errors.length > 0) return { success: false, errors }
   // 有流程文件的先写回文件，写成了再换到流程信息上；临时流程信息只改对象
-  if (hasFlowFile(draft)) saveFlowInfo(draft)
+  if (hasFlowFile(draft)) {
+    try {
+      saveFlowInfo(draft)
+    } catch (err) {
+      return { success: false, errors: [`分支 ${draft.branch} 的流程文件写入失败：${(err as Error).message}`] }
+    }
+  }
   Object.assign(flow, draft)
   return { success: true }
 }
@@ -652,7 +659,8 @@ export function writeFlowInfo(flow: TRunFlowInfo, write_list: TFlowWriteItem[]):
 /**
  * 模型执行：把这一轮入参里的代指整理成明文，只换代指，已经是明文的值原样保留，项数和先后不变；明文要跟着改的只有两处：CR 内容里的方案、没提交上回退的提交推送，见下
  *  - 内容那一项里的代指换成这一轮还没写的那几部分（各任务的内容由哪几部分组成见 getRoundParts），前面已经写了的部分不再带：
- *    - 写需求、测试文档：那一场的方案；写技术文档：技术方案、CR 方案；写 UI 文档：UI 方案、设计稿清单
+ *    - 复杂档写需求、测试文档：那一场的方案；写技术文档：技术方案、CR 方案；写 UI 文档：UI 方案、设计稿清单
+ *    - 一般档写文档：只有一个任务，清单里各场的方案，排了出稿的设计稿清单接在 UI 方案后面
  *    - 实现：逻辑那一轮是技术方案，交互那一轮是 UI 方案，样式和布局那一轮是设计稿清单；简单档的实现按排清单的映射，见 getSimpleContentScenes
  *    - 出稿：需求方案和 UI 方案
  *    - 讨论：前面聊过的各场方案
@@ -670,8 +678,8 @@ export function writeFlowInfo(flow: TRunFlowInfo, write_list: TFlowWriteItem[]):
  *      - 没提交上回退的那一轮，入参已经是上次汇总的明文：只汇总回退之后返回的实现、执行测试轮次的改动，补进原来的文件范围和提交信息（补上新改的文件、这次修了什么），上次汇总过的不重新汇总；回退之后没有新改动的原样返回
  *      - 流程没有改动任何项目文件的，文件范围只写流程目录
  *  - 都用改过之后最新的：变动的是改后的，新增的在里面，删除的不出现，不写「原来是什么」
- *  - 写技术文档的 CR 方案、写 UI 文档的设计稿清单，这时还没定的（CR 还没聊、稿子还没出）不写，定了之后另外追加一轮（见 appendDocResults）；别的部分派出时都已经定了
- *  - 页面全都不出稿的，写 UI 文档不写设计稿清单
+ *  - 复杂档写技术文档的 CR 方案、写 UI 文档的设计稿清单，这时还没定的（CR 还没聊、稿子还没出）不写，定了之后另外追加一轮（见 appendDocResults）；别的部分派出时都已经定了；一般档的写文档等清单里的讨论和出稿都做完才派出，派出时各部分都已经定了
+ *  - 页面全都不出稿的，写文档不写设计稿清单
  *  - 从对话、流程文件里派出过的轮次换成明文的入参、已经写好的文档里取；已经定了却都找不到的不编，停下告诉用户缺什么
  * @param flow 流程信息
  * @param round 要派的这一轮
@@ -874,10 +882,15 @@ declare function buildCommitPreview(flow: IFlowInfo, params: TParamValue[], reco
 /** 模型执行：逐类逐条核对过程记录，再核对适用的总结、提交范围、说明和环境临时改动。 */
 declare function isCommitPreviewComplete(preview: string, flow: IFlowInfo, params: TParamValue[], records: TFlowRecordSummary): boolean
 
-/** 模型执行：先完整展示，再询问是否提交并推送，等实际答复。可去掉项目文件、提出变更或先处理停派的文档。 */
+/**
+ * 模型执行：先完整展示，再询问是否提交并推送，等实际答复。可去掉项目文件、提出变更或先处理停派的文档。
+ *  - 展示内容写进问题本身：用提问工具的写进题干，文字提问的写进最终回复，不指向上文
+ *  - 同时说先别提交和要改的，保留要改的内容；明确要求改完后暂停的，另记 pause_after_change
+ *  - 重新确认和第一次确认一样问：之前说过的「先别提交」不带到这一次，也不当成这一次的推荐项
+ */
 declare function askCommitConfirmation(preview: string): Promise<ICommitConfirmReplyResult>
 
-/** 每次确认都从最新流程重新汇总，缺项时重新组装并核对。 */
+/** 每次确认都从最新流程重新汇总，缺项时重新组装并核对；之前确认时的答复不带进来。 */
 async function confirmCommit(flow: IFlowInfo, params: TParamValue[]): Promise<ICommitConfirmReplyResult> {
   const records = readPendingRecords(flow)
   let preview: string
@@ -927,8 +940,8 @@ export async function dispatchRunnableRounds(flow: TRunFlowInfo): Promise<IFlowD
     // 提交推送：先问用户确认提交，确认了先写成最终的样子再调技能
     if (is_commit && hasFlowFile(flow)) {
       const reply = await confirmCommit(flow, params ?? [])
-      if (reply.declined) return { ...res, commit_reply: { declined: true } }
-      if (reply.change) return { ...res, commit_reply: { change: reply.change } }
+      if (reply.change) return { ...res, commit_reply: { change: reply.change, pause_after_change: reply.pause_after_change } }
+      if (reply.declined || reply.pause_after_change) return { ...res, commit_reply: { declined: true } }
       if (reply.docs_fixed) return { ...res, commit_reply: { docs_fixed: true } }
       const final_params = reply.files ? [reply.files, ...(params ?? []).slice(1)] : params
       round_write.data.params = final_params
@@ -1127,7 +1140,7 @@ declare function readHandBackDecisions(key: string, id: number): string[]
  *  - 后台子任务这一轮中途交回时主会话自己定的，在这一批里记进决策，见 readHandBackDecisions
  *  - 这一轮处理完才记已返回，和技能自己的处理、调整的写入一批写：有流程文件的，处理中途换会话，这一轮仍是已派发，按接上中断重做；首聊没有流程文件，换会话后临时流程信息就没了，下次继续时重新建临时流程信息、从首聊开始
  *  - 处理要求中断的什么都不写，这一轮保持已派发，有流程文件的下次继续时由接上中断重新调起
- *  - 没有对应的处理、处理要求中断或者写不进去，返回失败，按中断处理
+ *  - 没有对应的处理、处理要求中断或者写不进去，返回失败，按中断处理；写不进去的，把这一轮处理带出的异常和要停下的原因一起返回，提交推送没提交上、这一轮要回退的再带上没提交上的原因
  *  - 处理带出的异常，写成了一起返回；写成之后要停下的，带上停下的原因
  * @param flow 流程信息，写入时原地改
  * @param item 这一轮的返回
@@ -1168,9 +1181,17 @@ export async function handleRoundResult(flow: TRunFlowInfo, item: IRoundResultIt
   write_list.push(...buildClosingWrites(flow, write_list, SHOW_ONLY_ADJUST_SKILLS.includes(skill)))
   // 记已返回、技能自己的处理、调整一批写
   const { success, errors } = writeFlowInfo(flow, write_list)
-  if (!success) return { success: false, errors: [`${key} 的第 ${id} 轮的返回没记上：${errors?.join('；')}`] }
+  // 写不进去：处理带出的异常和要停下的原因一起返回，提交推送没提交上、前面没写原因的再带上原因；结果处理给出的写入不为空，才是没提交上、这一轮要回退，没有可提交的改动时流程正常结束，给出的写入为空，不带
+  if (!success) {
+    const reasons = [...notes, ...(follow.stop ? [follow.stop] : [])]
+    const { success: committed, reason } = item.result
+    const reopened = skill === ESkillName.FLOW_COMMIT && !committed && follow.write_list.length > 0
+    if (reopened && reason && !reasons.some((line) => line.includes(reason))) reasons.push(`没有提交上：${reason}`)
+    return { success: false, errors: [`${key} 的第 ${id} 轮的返回没记上：${errors?.join('；')}`, ...reasons] }
+  }
   // 写成了：给正在跑、有变更的实例发消息
-  notes.push(...sendChangeNotices(flow, notices))
+  const failed = sendChangeNotices(flow, notices)
+  if (failed.length > 0) return { success: false, errors: [...failed, ...notes] }
   // 处理带出的异常一起返回
   return { success: true, ...(notes.length > 0 ? { errors: notes } : {}), ...(follow.stop ? { stop: follow.stop } : {}) }
 }
@@ -1208,6 +1229,7 @@ function sendChangeNotices(flow: TRunFlowInfo, notices: IChangeNoticeItem[] = []
 
 /**
  * 模型执行：等一个后台子任务交回，拿到一条就返回；等的时候用户说了话，也拿到就返回
+ *  - 已经交回、还没处理的：直接拿到，不用等
  *  - 各端等法不同：Claude Code 交回会唤醒主会话；Codex 子 agent 做完不唤醒主会话，要主动等；Antigravity 交回作为一条消息进到主会话
  *  - 是哪个任务、哪一轮、哪个技能，按上下文里派发时的记录带上
  *  - 有「成功」的是做完的返回，技能的返回原样放进 result；没有「成功」的是中途交回，交回的内容原样放进 hand_back
@@ -1267,8 +1289,9 @@ async function applyChange(flow: IFlowInfo, change: string, chatted?: IChattedCh
   const { success, errors } = writeFlowInfo(flow, write_list)
   if (!success) return { success: false, errors: [`变更没写上：${errors?.join('；')}`] }
   // 写成了：给正在跑、有变更的实例发消息
-  const notes = [...(changed.errors ?? []), ...sendChangeNotices(flow, changed.notices)]
-  return notes.length ? { success: true, errors: notes } : { success: true }
+  const failed = sendChangeNotices(flow, changed.notices)
+  if (failed.length > 0) return { success: false, errors: [...failed, ...(changed.errors ?? [])] }
+  return changed.errors?.length ? { success: true, errors: changed.errors } : { success: true }
 }
 
 /** 临时流程信息里首聊那个任务的任务名 */
@@ -1301,7 +1324,7 @@ function createTempFlowInfo(content?: string): TRunFlowInfo {
 }
 
 /**
- * 模型执行：当前分支没有流程文件，问用户切到别的分支接着做那个分支上的流程，还是开新流程，等到实际答复
+ * 模型执行：当前分支没有流程文件，问用户切到别的分支接着做那个分支上的流程，还是开新流程，等到实际答复；答的是别的内容的原样带回
  * @param branch 当前分支名
  * @returns 用户选的，见 INoFlowReplyResult
  */
@@ -1373,7 +1396,7 @@ function readReturnRecords({ status, records = [], run_record = {} }: TRunFlowIn
 }
 
 /**
- * 模型执行：把一个执行过的任务概括成一句话：做了什么、结果如何
+ * 模型执行：每个执行过的任务单列一行，写出具体工作和结果，不能只写「完成」「已确认」「已写入」
  *  - 依据是这个任务各轮的入参、状态和返回；之前的会话里做的，上下文里找不到返回，按各轮的入参、状态和项目里看得到的产物写，不确定的不写成已经通过
  *  - 还有待派发、已派发的轮次：写明还剩什么；流程终止时被停掉的写明停在哪
  *  - 文档停派的：写明没写成和原因，见 hold_reason
@@ -1421,38 +1444,66 @@ async function handleLaterRequest(flow: IFlowInfo, request: string): Promise<{ f
     const changed = await applyChange(flow, request, chatted)
     return changed.success ? { flow, errors: changed.errors } : { errors: changed.errors }
   }
-  // 无关：当新流程；聊过的，首聊那一轮直接按聊过的返回处理，临时流程信息只在对象上改
-  const temp = createTempFlowInfo(request)
-  if (!result) return { flow: temp }
+  // 无关：当新流程；聊过的，首聊那一轮直接按聊过的返回处理
+  return result ? replayFirstDiscuss(result, request) : { flow: createTempFlowInfo(request) }
+}
+
+/**
+ * 聊过的首聊返回直接交给首聊的处理，不再聊：建临时流程信息，首聊那一轮照已派发写，临时流程信息只在对象上改
+ * @param result 聊过的 deep-discuss 返回
+ * @param content 这次要做的事；没有时不传
+ * @returns 接着往下执行的流程信息；处理要求中断、没写上返回原因
+ */
+async function replayFirstDiscuss(result: ISkillResult<IDiscussResult>, content?: string): Promise<{ flow?: TRunFlowInfo; errors?: string[] }> {
+  const temp = createTempFlowInfo(content)
   temp.tasks[0].items[0].status = ERoundStatus.DOING
   const handled = await handleRoundResult(temp, { key: TEMP_TASK_KEY, id: 1, skill: ESkillName.DEEP_DISCUSS, result })
   return handled.success ? { flow: temp, errors: handled.errors } : { errors: handled.errors }
 }
 
 /**
+ * 模型执行：从上下文里找这个会话里首聊已经确认、切分支没成功而中断的那一次，给出它的返回；没有这样的一次、换了会话找不到的返回 undefined；那之后流程文件已经建出来了的、用户已经转去做别的流程的、用户指明接着做当前分支上那条流程的不算；用户自己切好了分支、流程文件还没建的算
+ * @returns 那一次首聊的返回
+ */
+declare function findUnswitchedFirstDiscuss(): ISkillResult<IDiscussResult> | undefined
+
+/**
  * 按入口拿到流程信息，见 runFlow
+ *  - 用户说继续、这个会话里首聊确认后切分支没成功的（unswitched）：用聊好的结论再切一次，当前分支上有没有流程文件都一样，不问切分支还是开新流程；暂停、接着执行当前流程借继续这个入口进来的不带它，不重切
+ *  - 没有流程文件时用户答的是别的内容：带回去，拿它重新识别意图，见 routeEntry
+ *  - 切过去的分支上流程文件读不了、结构不对：停下，返回原因
  * @param entry 从哪个入口进
  * @param content 新需求时这次要做的事；变更时是变更内容；继续、无时不传
- * @returns 流程信息；停下时返回原因，已完成的流程上没有要做的什么都不返回；进行中的流程上变更没写完就停下的，流程信息和原因都返回，stopped 为 true，已经写上的那部分过程记录返回时要用
+ * @param unswitched 用户说继续时找到的、切分支没成功的那一次首聊的返回，见 findUnswitchedFirstDiscuss；没有时不传
+ * @returns 流程信息；停下时返回原因，已完成的流程上没有要做的什么都不返回；进行中的流程上变更没写完就停下的，流程信息和原因都返回，stopped 为 true，已经写上的那部分过程记录返回时要用；要重新识别意图的，redo 是用户答的内容
  */
-async function openFlow(entry: EFlowEntry, content?: string): Promise<{ flow?: TRunFlowInfo; errors?: string[]; stopped?: true }> {
+async function openFlow(
+  entry: EFlowEntry,
+  content?: string,
+  unswitched?: ISkillResult<IDiscussResult>,
+): Promise<{ flow?: TRunFlowInfo; errors?: string[]; stopped?: true; redo?: string; unreadable?: true }> {
   // 新需求：建临时的
   if (entry === EFlowEntry.NEW) return { flow: createTempFlowInfo(content) }
+  // 用户说继续、这个会话里首聊确认后切分支没成功的：聊好的返回交回首聊的处理再切一次，不看当前分支上有没有流程文件
+  if (unswitched) return replayFirstDiscuss(unswitched)
   // 继续、变更、无：读当前分支的流程文件；继续、变更没有的问用户切分支还是开新流程，无的一定有，见 EFlowEntry.NONE
   let branch = getCurrentBranch()
   let found = readFlowInfo(branch)
-  if (!found) {
+  if (!found.flow && !found.error) {
     const reply = await askNoFlowFile(branch)
     if (reply.new_flow) return { flow: createTempFlowInfo(entry === EFlowEntry.CHANGE ? content : undefined) }
+    // 答的是别的内容：回到识别意图再走一遍
+    if (reply.other) return { redo: reply.other }
     if (!reply.branch) return { errors: [`当前分支 ${branch} 没有流程文件，用户没有选切分支或者开新流程`] }
-    // 切分支：入参按 flow-switch-branch 的先后：目标分支
-    const switched = await invokeSkill(ESkillName.FLOW_SWITCH_BRANCH, buildRoundPrompt(ESkillName.FLOW_SWITCH_BRANCH, undefined, [reply.branch]))
+    // 切分支：入参按 flow-switch-branch 的先后：目标分支、源分支；源分支是当前分支
+    const switched = await invokeSkill(ESkillName.FLOW_SWITCH_BRANCH, buildRoundPrompt(ESkillName.FLOW_SWITCH_BRANCH, undefined, [reply.branch, branch]))
     if (!switched.success) return { errors: [`切到分支 ${reply.branch} 没有成功：${switched.reason ?? ''}`] }
     branch = reply.branch
     found = readFlowInfo(branch)
-    if (!found) return { errors: [`分支 ${branch} 上也没有流程文件`] }
   }
-  const flow = found
+  if (found.error) return { unreadable: true, errors: [found.error] }
+  const flow = found.flow
+  if (!flow) return { errors: [`分支 ${branch} 上也没有流程文件`] }
   // 继续、无
   if (entry === EFlowEntry.CONTINUE || entry === EFlowEntry.NONE) {
     if (flow.status === EFlowStatus.ACTIVE) return { flow }
@@ -1475,12 +1526,13 @@ async function openFlow(entry: EFlowEntry, content?: string): Promise<{ flow?: T
 /**
  * 往下执行：按意图拿到流程信息，之后一直拿着它循环「派发 → 处理一条返回」，直到清单都已完成、卡住、暂停或者中断
  *  - 新需求：建临时流程信息，不读当前分支的流程文件，从首聊开始
- *  - 继续、变更、无：读当前分支的流程文件，文件在但读不了、结构不对的抛出异常停下；继续、变更没有流程文件的问用户切分支还是开新流程，见 openFlow
+ *  - 继续、变更、无：读当前分支的流程文件，文件在但读不了、结构不对的停下，流程进度写读不了；继续、变更没有流程文件的问用户切分支还是开新流程，见 openFlow
  *  - 继续、无：已终止的，意图是继续的不问、直接改回进行中，是无的先问是否继续，继续的改回进行中；已完成的提示已完成、问这次要做什么，又提了一件事的，还没定的先聊，再看和这条流程有没有关系，见 handleLaterRequest
  *  - 变更：先写变更，见 applyChange，再往下；已完成、已终止的同样见 handleLaterRequest
  *  - 先接上中断的轮次，接上时找到的还没记上的返回、重新调起的主任务结果，先逐条处理
  *  - 每次派发后：主任务做完了就处理它的返回；没有主任务、但有在跑的后台子任务，就等一条交回再处理；处理完回到派发
- *  - 确认提交时用户说先不提交：什么都不写，流程保持进行中，返回；说要改的按变更写，说停派的文档处理好了的解除停派（见 releaseHeldDocs）、把积压的派完再确认，都回到派发
+ *  - 确认提交时要改的先按变更写，同时说先别提交只取消这次提交；明确要求改完暂停的，完成变更、回归和审查后暂停，否则重新确认
+ *  - 只说先不提交：什么都不写，流程保持进行中，返回；说停派的文档处理好了的解除停派（见 releaseHeldDocs）、把积压的派完再确认
  *  - 等到的是中途交回的：给出答复、发给原来的实例，见 answerHandBack，流程文件不动，回到派发接着等
  *  - 等到的是用户的话：看是什么意思，见 readUserMessage；要改的写变更，见 applyChange，停派的文档处理好了的解除停派，只是问问题、提新需求的不动清单，都回到派发接着等
  *    - 终止或结束：马上停掉在跑的后台实例、不等，流程记终止，异常列表记用户要求结束流程
@@ -1490,30 +1542,43 @@ async function openFlow(entry: EFlowEntry, content?: string): Promise<{ flow?: T
  *  - 没有能派的、也没有在跑的：卡住，停下，带上每一轮不能派的原因
  *  - 任何一步失败就停下，按中断处理；处理要求中断的，流程信息不改，有流程文件的下次继续时由接上中断重新调起
  *  - 不管停在哪，返回的都是这几样：
- *    - 流程进度：返回时最新的流程状态，加上执行过的任务和结果、没执行的任务，见 buildFlowProgress；还没有定下分支的，比如首聊没聊完，看当前分支的流程文件，没有文件的只有流程状态，是没有
+ *    - 流程进度：返回时最新的流程状态，加上执行过的任务和结果、没执行的任务，见 buildFlowProgress；还没有定下分支的，比如首聊没聊完，看当前分支的流程文件，没有文件的只有流程状态，是没有；文件在但读不了、结构不对的是读不了，见 readFlowProgress
  *    - 异常：各轮处理带出的一路收着，返回时都带上
  *    - 总结：过程记录见 readReturnRecords，空的不带；提交过的带上提交信息，取 flow-commit 的返回，提交了、没推上去的写明没推送；都没有时不返回，见 TFlowSummaryInfo
+ *    - 返回时流程是进行中的：最后带上 RESUME_HINT
+ *  - 返回写在本回合的最终回复里，逐项写全，不能指向上文、命令输出或者提交确认时展示过的内容
+ *  - 入口一起说了暂停的（pause_after）：别的意图执行到流程文件写完才开始暂停，新需求要等首聊处理完、流程文件建出来；流程文件已经在的不接中断的轮次、不派新的，在跑的后台任务都返回、已经交回的都处理了就停下，见 listRunningRounds
+ *  - 当前分支没有流程文件、用户答的是别的内容：回到识别意图再走一遍，入口一起说了暂停的带过去，见 routeEntry
  * @param entry 从哪个入口进，见 EFlowEntry
  * @param content 新需求时这次要做的事，入口读好的「内容」；变更时是变更内容；继续、无时不传
+ * @param pause_after 入口识别出暂停时为 true，见 routeEntry
+ * @param unswitched 用户说继续时找到的、切分支没成功的那一次首聊的返回，交给 openFlow；没有时不传
  * @returns 见 IFlowRunResult
  */
-export async function runFlow(entry: EFlowEntry, content?: string): Promise<IFlowRunResult> {
+export async function runFlow(entry: EFlowEntry, content?: string, pause_after?: true, unswitched?: ISkillResult<IDiscussResult>): Promise<IFlowRunResult> {
   // 各轮处理带出的异常一路收着，返回时都带上：停下的原因在前，异常在后
   const notes: string[] = []
   // flow-commit 提交上了的提交信息，总结用
   let commit: TFlowSummaryInfo['commit']
   // 按意图拿到流程信息
-  const opened = await openFlow(entry, content)
+  const opened = await openFlow(entry, content, unswitched)
+  if (opened.unreadable) return { progress: { status: 'unreadable' }, errors: opened.errors }
+  // 没有流程文件时用户答的是别的内容：回到识别意图再走一遍，不再当成路径读；一起说过的暂停带过去
+  if (opened.redo !== undefined) return routeEntry(opened.redo, pause_after)
   const finish = (errors: string[] = []): IFlowRunResult => {
     const all = [...errors, ...notes]
     const branch = opened.flow?.branch ?? getCurrentBranch()
     // 流程信息还没有定下分支的，看当前分支的流程文件
-    const progress = buildFlowProgress(opened.flow?.branch ? opened.flow : readFlowInfo(branch))
+    const progress = opened.flow?.branch ? buildFlowProgress(opened.flow) : readFlowProgress(branch, all)
     const summary: TFlowSummaryInfo = {
       ...(opened.flow ? readReturnRecords(opened.flow) : {}),
       ...(commit ? { commit } : {}),
     }
-    return { progress, ...(all.length > 0 ? { errors: all } : {}), ...(Object.keys(summary).length > 0 ? { summary } : {}) }
+    return withResumeHint({
+      progress,
+      ...(all.length > 0 ? { errors: all } : {}),
+      ...(Object.keys(summary).length > 0 ? { summary } : {}),
+    })
   }
   if (!opened.flow || opened.stopped) return finish(opened.errors)
   notes.push(...(opened.errors ?? []))
@@ -1531,8 +1596,11 @@ export async function runFlow(entry: EFlowEntry, content?: string): Promise<IFlo
       }
     return handled
   }
-  // 先接上中断的轮次
-  const resumed = await resumeInterruptedRounds(flow)
+  // 用户要求暂停之后不再派出新的轮次；入口一起说了暂停的，流程文件写完才开始算
+  let paused = pause_after === true && hasFlowFile(flow)
+  let pause_after_change = false
+  // 先接上中断的轮次；入口就要暂停的不接
+  const resumed: IFlowResumeResult = paused ? { success: true, returned_list: [], resumed_list: [], restarted_list: [] } : await resumeInterruptedRounds(flow)
   if (!resumed.success) return finish(resumed.errors)
   // 接上时找到的还没记上的返回、重新调起的主任务结果，逐条处理
   for (const item of [...resumed.returned_list, ...(resumed.main_round ? [resumed.main_round] : [])]) {
@@ -1541,29 +1609,38 @@ export async function runFlow(entry: EFlowEntry, content?: string): Promise<IFlo
     notes.push(...(handled.errors ?? []))
     if (handled.stop) return finish([handled.stop])
   }
-  // 用户要求暂停之后不再派出新的轮次
-  let paused = false
   while (true) {
     // 流程不是进行中的不往下派：完成的结束，终止的停下
     if (flow.status === EFlowStatus.FINISHED) return finish()
     if (flow.status !== EFlowStatus.ACTIVE) return finish(['流程已终止'])
+    // 入口一起说了暂停的：首聊处理完、流程文件建出来之后开始暂停
+    if (pause_after && hasFlowFile(flow)) paused = true
+    // 改完再暂停：返修可能追加新的实现、回归和审查。只剩写总结、提交推送时停下，继续时再派。
+    if (
+      pause_after_change &&
+      flow.tasks.every(
+        (task) => task.key === 'flow_summary' || task.key === 'commit_push' || task.status === ETaskStatus.DONE || getHoldReason(flow.tasks, task),
+      )
+    )
+      paused = true
     let back: IRoundResultItem | IHandBackItem | IUserMessageItem
     if (paused) {
-      // 暂停：不派，在跑的都返回了就停下
-      if (locateRunnableRounds(flow).doing_list.length === 0) return finish(['用户要求暂停'])
+      // 暂停：不派，在跑的后台任务都返回、已经交回的都处理了就停下；轮次是已派发、实例不在、也没有返回的不等
+      if (listRunningRounds(flow).length === 0) return finish(['用户要求暂停'])
       back = await waitTaskReturn()
     } else {
       // 派发当下能派的
       const { success, errors, locate, dispatched_list, main_round, commit_reply } = await dispatchRunnableRounds(flow)
       if (!success) return finish(errors)
-      // 确认提交：说先不提交的停下；说要改的写变更，停派的文档处理好了的解除停派，回到派发
-      if (commit_reply?.declined) return finish(['用户确认提交时说先不提交'])
+      // 确认提交：先处理变更，只有单说先不提交的才直接停下
       if (commit_reply?.change) {
         const changed = await applyChange(flow as IFlowInfo, commit_reply.change)
         if (!changed.success) return finish(changed.errors)
         notes.push(...(changed.errors ?? []))
+        pause_after_change = commit_reply.pause_after_change === true
         continue
       }
+      if (commit_reply?.declined) return finish(['用户确认提交时说先不提交'])
       if (commit_reply?.docs_fixed) {
         const released = writeFlowInfo(flow, releaseHeldDocs(flow as IFlowInfo))
         if (!released.success) return finish(released.errors)
@@ -1614,5 +1691,199 @@ export async function runFlow(entry: EFlowEntry, content?: string): Promise<IFlo
     notes.push(...(handled.errors ?? []))
     // 写完之后要停下的：流程保持写入后的状态，下次继续
     if (handled.stop) return finish([handled.stop])
+  }
+}
+
+/** 返回时流程是进行中的，写在返回最后的那一句 */
+const RESUME_HINT = '之后要接着做或者要提交，说「继续」重新进入流程'
+
+/**
+ * 模型执行：「内容」没给、或者读完是空的，从就近的历史对话和上下文里提取有意图的内容
+ * @returns 提取到的内容；提取不到返回 undefined，照没有内容往下走
+ */
+declare function readRecentRequest(): string | undefined
+
+/**
+ * 模型执行：从「内容」识别用户的意图，可能不止一种，各种意图的说明见 EEntryIntent
+ *  - 新需求还是变更，看和当前分支上已有的流程是不是同一个需求
+ *  - 无不和别的一起出现：内容、历史对话和上下文都识别不出时才是无
+ *  - 新需求和终止或结束一起说的，带上属于新需求的那部分内容
+ * @param flow 当前分支的流程信息；没有流程文件时不传
+ * @param content 入口读好的「内容」；没有时不传
+ * @returns 见 IEntryIntentResult
+ */
+declare function readEntryIntents(flow: IFlowInfo | undefined, content?: string): IEntryIntentResult
+
+/**
+ * 模型执行：一句话里既说了终止或结束、又说了变更或者继续，问用户是否终止当前流程，等到实际答复
+ * @returns 终止为 true
+ */
+declare function askStopFlow(): Promise<boolean>
+
+/**
+ * 模型执行：没带内容进来、识别不出意图，当前分支也没有流程文件，问用户这次要做什么，等到实际答复
+ * @returns 用户的答复；用户什么都不做时返回 undefined
+ */
+declare function askWhatToDo(): Promise<string | undefined>
+
+/**
+ * 模型执行：看这条流程还没收回来的后台任务：轮次是已派发、实例还在跑的，和实例已经交回、返回还没处理的都算；轮次是已派发、实例已经不在、上下文里也没有它的返回的（之前中断留下的）不算，已经交给结果处理、处理要求中断的那份返回也不算，见 findReturnedResult
+ * @param flow 流程信息，按已派发的轮次和实例 ID 找
+ * @returns 还没收回来的任务和轮次，一轮一项，写成「<任务名> 的第 <轮次序号> 轮」；没有时为空数组
+ */
+declare function listRunningRounds(flow: TRunFlowInfo): string[]
+
+/**
+ * 一句话里有几种意图时，按先后收成要执行的那一种：
+ *  1. 暂停和别的一起说：先去掉暂停，按剩下的执行到流程文件写完，再暂停
+ *  2. 终止或结束和变更、继续一起说：问用户是否终止当前流程；终止的去掉变更、继续，不终止的去掉终止或结束
+ *  3. 新需求和终止或结束一起说：先终止，再拿属于新需求的那部分内容开新需求
+ *  4. 新需求和变更、继续一起说，继续和变更一起说：整份内容按变更
+ * @param intents 识别出的意图
+ * @returns - intent: 要执行的意图
+ *          - pause: 执行完再暂停为 true
+ *          - stop_first: 先终止当前流程再执行为 true，只有新需求会带
+ */
+async function settleEntryIntents(intents: EEntryIntent[]): Promise<{ intent: EEntryIntent; pause: boolean; stop_first: boolean }> {
+  // 暂停和别的一起说：先去掉暂停
+  const pause = intents.includes(EEntryIntent.PAUSE) && intents.length > 1
+  let rest = pause ? intents.filter((item) => item !== EEntryIntent.PAUSE) : [...intents]
+  const has = (intent: EEntryIntent): boolean => rest.includes(intent)
+  // 终止或结束和变更、继续一起说：问用户
+  if (has(EEntryIntent.STOP) && (has(EEntryIntent.CHANGE) || has(EEntryIntent.CONTINUE))) {
+    const stops = await askStopFlow()
+    rest = rest.filter((item) => (stops ? item !== EEntryIntent.CHANGE && item !== EEntryIntent.CONTINUE : item !== EEntryIntent.STOP))
+  }
+  // 新需求和终止或结束一起说：先终止，再开新需求
+  if (has(EEntryIntent.NEW) && has(EEntryIntent.STOP)) return { intent: EEntryIntent.NEW, pause, stop_first: true }
+  // 剩下还有几种的（新需求、继续、变更之间）：按变更
+  return { intent: rest.length > 1 ? EEntryIntent.CHANGE : rest[0], pause, stop_first: false }
+}
+
+/**
+ * 入口就说终止或结束：
+ *  - 没有流程文件：没有要停的，按终止返回
+ *  - 进行中：在跑的后台实例马上停掉、不等它做完，被停掉的轮次保持已派发，做到一半的改动不还原；流程记终止
+ *  - 已完成、已终止：什么都不做
+ * @param flow 当前分支的流程信息；没有流程文件时不传
+ * @returns 停下的原因，带上没写上的异常；什么都不做时为空数组
+ */
+function stopFlowAtEntry(flow?: IFlowInfo): string[] {
+  if (!flow) return ['用户要求结束流程']
+  if (flow.status !== EFlowStatus.ACTIVE) return []
+  // 进行中：马上停掉在跑的后台实例，流程记终止
+  stopRunningInstances(flow)
+  const { errors } = writeFlowInfo(flow, [{ layer: EFlowLayer.FLOW, action: EFlowWriteAction.UPDATE, data: { status: EFlowStatus.ABANDONED } }])
+  return ['用户要求结束流程', ...(errors ?? [])]
+}
+
+/**
+ * 读分支上最新的流程文件组装流程进度；文件在但读不了、结构不对的，流程进度写读不了
+ * @param branch 分支
+ * @param errors 返回时才发现读不了的，追加原因
+ * @returns 流程进度
+ */
+function readFlowProgress(branch: string, errors: string[]): IFlowProgressInfo {
+  const { flow, error } = readFlowInfo(branch)
+  if (!error) return buildFlowProgress(flow)
+  errors.push(error)
+  return { status: 'unreadable' }
+}
+
+/**
+ * 返回时流程是进行中的，最后带上 RESUME_HINT；入口自己停下和往下执行停下共用
+ * @param result 返回
+ * @returns 带上之后的返回
+ */
+function withResumeHint(result: IFlowRunResult): IFlowRunResult {
+  return result.progress.status === EFlowStatus.ACTIVE ? { ...result, resume_hint: RESUME_HINT } : result
+}
+
+/**
+ * 入口自己停下时的返回：流程进度读当前分支最新的流程文件，不在 git 仓库里、取不到当前分支的按没有；当前分支有进行中的流程时照样带上 RESUME_HINT
+ * @param errors 停下的原因；什么都不做时给空数组
+ * @returns 见 IFlowRunResult
+ */
+function buildEntryStop(errors: string[]): IFlowRunResult {
+  const progress: IFlowProgressInfo = isGitRepo() && getCurrentBranch() ? readFlowProgress(getCurrentBranch(), errors) : { status: 'none' }
+  return withResumeHint({ progress, ...(errors.length > 0 ? { errors } : {}) })
+}
+
+/**
+ * 入口：读「内容」，再从识别意图开始走，见 routeEntry
+ *  - 读「内容」：每一个值是路径就读文件，是内容就直接用，多个值按先后拼成一份；路径不存在、不是文件、没有读权限、内容为空的算读不到，有一个读不到就停下
+ *  - 内容没给或者是空的：从就近的历史对话和上下文里提取，提取不到的照没有内容往下走
+ *  - 不在 git 仓库里、取不到当前分支（detached HEAD）：停下
+ *  - 入口自己停下的返回见 buildEntryStop
+ * @param content 「内容」：这次要做的事，文件路径或者内容，可以给多个；没给时不传
+ * @returns 见 IFlowRunResult
+ */
+export async function startFlow(content?: string | string[]): Promise<IFlowRunResult> {
+  // 读「内容」：有一个路径读不到就停下
+  const read = resolveFileContent(content, { strict_file: true })
+  if (read.errors.length > 0) return buildEntryStop(['读取内容异常', ...read.errors])
+  // 内容没给或者是空的：从就近的历史对话和上下文里提取
+  const request = read.content ?? readRecentRequest()
+  // 当前分支：不在 git 仓库里、取不到的停下
+  if (!isGitRepo() || !getCurrentBranch()) return buildEntryStop(['获取进度异常：不在 git 仓库里，或者取不到当前分支'])
+  return routeEntry(request)
+}
+
+/**
+ * 从识别意图开始走：看当前分支的流程进度、识别意图，按意图和流程进度走到 runFlow
+ *  - 入口读好「内容」之后从这里走；用户答了别的内容的（没有流程文件时问切分支还是开新流程、问这次要做什么）也回到这里，拿答的内容重新识别，不再当成路径读
+ *  - 流程文件在但读不了、结构不对：停下，原因写清哪里不对，流程进度写读不了
+ *  - 几种意图一起说的先收成一种，见 settleEntryIntents
+ *  - 终止或结束：见 stopFlowAtEntry；和新需求一起说的，终止的结果告诉用户、不返回，再拿属于新需求的那部分内容开新需求
+ *  - 暂停：进行中的不接中断的轮次、不派新的，等在跑的后台任务返回、照常处理，已经交回还没处理的也处理完，都收回来了停下，见 runFlow 的 pause_after；没有流程文件、已完成、已终止的什么都不做
+ *  - 新需求：进行中、还有后台任务没收回来的不开新流程，告诉用户原因，接着执行当前流程；其余从首聊开始
+ *  - 无、没有流程文件：问这次要做什么，按回复重新识别意图
+ *  - 继续：这个会话里首聊确认后切分支没成功的，带上那一次聊好的返回再切一次，见 findUnswitchedFirstDiscuss；暂停、新需求开不了接着执行当前流程的不看这一次
+ *  - 其余（继续、变更、有流程文件的无）：按意图进 runFlow，流程进度各种情况见 openFlow
+ * @param content 入口读好的「内容」，或者用户答的别的内容；没有时不传
+ * @param pause_before 之前一起说过暂停、答了别的内容回到这里的为 true：这一次识别出的意图执行完照样暂停
+ * @returns 见 IFlowRunResult
+ */
+async function routeEntry(content?: string, pause_before?: true): Promise<IFlowRunResult> {
+  let request = content
+  while (true) {
+    // 流程进度：读当前分支的流程文件，文件在但读不了、结构不对的停下
+    const { flow, error } = readFlowInfo(getCurrentBranch())
+    if (error) return { progress: { status: 'unreadable' }, errors: [error] }
+    // 识别意图，几种一起说的收成一种
+    const found = readEntryIntents(flow, request)
+    const { intent, pause: said_pause, stop_first } = await settleEntryIntents(found.intents)
+    // 之前一起说过暂停的接着算
+    const pause = said_pause || pause_before === true
+    // 终止或结束
+    if (intent === EEntryIntent.STOP || stop_first) {
+      const stopped = stopFlowAtEntry(flow)
+      if (!stop_first || flow?.status === EFlowStatus.ACTIVE) return buildEntryStop(stopped)
+      // 和新需求一起说的：终止的结果告诉用户，不返回，再开新需求
+      if (stopped.length > 0) showToUser(`当前流程已终止：${stopped.join('；')}`)
+      request = found.new_content ?? request
+    }
+    // 暂停：进行中的才有要等的
+    if (intent === EEntryIntent.PAUSE) return flow?.status === EFlowStatus.ACTIVE ? runFlow(EFlowEntry.CONTINUE, undefined, true) : buildEntryStop([])
+    // 新需求：进行中、还有后台任务在跑的不开新流程，接着执行当前流程
+    if (intent === EEntryIntent.NEW) {
+      const running = flow?.status === EFlowStatus.ACTIVE ? listRunningRounds(flow) : []
+      if (running.length === 0) return runFlow(EFlowEntry.NEW, request, pause || undefined)
+      showToUser(`当前流程还有任务在跑：${running.join('、')}，等它做完或者终止当前流程后再开新需求`)
+      return runFlow(EFlowEntry.CONTINUE, undefined, pause || undefined)
+    }
+    // 无、没有流程文件：问这次要做什么，按回复重新识别意图
+    if (intent === EEntryIntent.NONE && !flow) {
+      const reply = await askWhatToDo()
+      if (!reply) return buildEntryStop(['用户没有说这次要做什么'])
+      request = reply
+      continue
+    }
+    // 变更
+    if (intent === EEntryIntent.CHANGE) return runFlow(EFlowEntry.CHANGE, request, pause || undefined)
+    // 继续：这个会话里首聊确认后切分支没成功的，带上那一次聊好的返回再切一次；只有用户说继续才看，暂停、接着执行当前流程不看
+    if (intent === EEntryIntent.CONTINUE) return runFlow(EFlowEntry.CONTINUE, undefined, pause || undefined, findUnswitchedFirstDiscuss())
+    // 有流程文件的无
+    return runFlow(EFlowEntry.NONE, undefined, pause || undefined)
   }
 }

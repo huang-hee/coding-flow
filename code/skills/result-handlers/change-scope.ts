@@ -1,4 +1,4 @@
-/** @module 一般、复杂档排了实现任务之后，项目和页面的加减：看范围变没变；加的照排清单补上，减的没派出的取消、写过代码的追加一轮去掉；没派出的轮次的等待按新清单重算；变更、调整和流程里的讨论聊完返回共用 */
+/** @module 一般、复杂档排了实现任务之后，项目和页面的加减，一般档排清单时没排出稿、后来调用者提到要出稿的也在这里补：看范围变没变；加的照排清单补上，减的没派出的取消、写过代码的追加一轮去掉；没派出的轮次的等待按新清单重算；变更、调整和流程里的讨论聊完返回共用 */
 
 import { EFlowRank, ERoundStatus, ESkillName, IFlowInfo, IRoundItem, ITaskItem, TParamValue } from '../../types/common'
 import { EDiscussScene } from '../../types/deep-discuss'
@@ -15,7 +15,7 @@ import {
   ISchemeItem,
   TFlowWriteItem,
 } from '../../types/start-flow'
-import { addMissingTasks, arrangeTasks, DISCUSS_KEYS, getImplementStage } from './arrange-tasks'
+import { addMissingTasks, arrangeTasks, DISCUSS_KEYS, getImplementStage, isDesignNeeded } from './arrange-tasks'
 import {
   appendPreviewRound,
   buildPreview,
@@ -29,12 +29,12 @@ import {
   recomputeWaits,
   toTaskItem,
 } from './affect-tasks'
-import { isUnusedTask } from './common'
+import { isCheckDeclined, isUnusedTask } from './common'
 
 /** 每个项目的实现任务名的开头，后面接项目名 */
 const IMPLEMENT_PREFIX = 'implement_'
 
-/** 只有页面才有的任务：聊 UI、写 UI 方案、出稿 */
+/** 只有页面才有的任务：聊 UI、复杂档的写 UI 方案、出稿 */
 const PAGE_TASK_KEYS = [DISCUSS_KEYS[EDiscussScene.UI], 'write_ui_spec', 'design_discuss']
 
 /** 没有项目有页面了，给只有页面才有的任务正在跑的那一轮的内容 */
@@ -135,9 +135,10 @@ export function withScopeWrites(scope: IScopeChangeResult, written: IHandleWrite
 /**
  * 看范围变没变，变了给出清单要补的、要取消的；一般、复杂档排了实现任务之后才看，简单档和只排到聊技术为止的不看
  *  - 清单现在的项目见 readScope；按这次的内容给出变更之后的项目，见 judgeScope，两边比出加了、减了哪些项目和页面
+ *  - 一般档的出稿默认不排：清单里已经有出稿的照有算；没有的，有项目有页面、调用者这次提到要出稿才补，见 isDesignNeeded；项目和页面没变、只是补出稿的也照下面「加」的做法补
  *  - 加：按加减之后的项目用 arrangeTasks 排一份完整清单，方案用最新的，见 collectFlowSchemes；这一批要接着聊的场景按没做完算，用到它的轮次写代指
- *    - 清单里没有的任务补进去，位置见 addMissingTasks，第 1 轮按排清单时的写法；加项目补实现，加页面补聊 UI、写 UI 方案、出稿
- *    - 清单里有的任务：轮次都取消了的，按排清单时的写法补第 1 轮；每个项目的实现，排清单时的哪一种轮次没有还在的（见 findLiveStageRound），按排清单时的写法补上，加页面就是补交互、样式和布局两轮
+ *    - 清单里没有的任务补进去，位置见 addMissingTasks，第 1 轮按排清单时的写法；加项目补实现，加页面补聊 UI，复杂档再补写 UI 方案、出稿；一般档要出稿的补出稿，实现跟着补样式和布局那一轮
+ *    - 清单里有的任务：轮次都取消了的，按排清单时的写法补第 1 轮，执行测试、CR 是用户说整个不用测、不用审而取消、现在还管着的不补，见 isCheckDeclined；每个项目的实现，排清单时的哪一种轮次没有还在的（见 findLiveStageRound），按排清单时的写法补上，加页面就是补交互、样式和布局两轮
  *    - 派出过的执行测试、CR、写总结、提交推送不在这里加轮次，前面的任务做完时由 addNextRounds 加
  *  - 减：和变更同一条规则，看用到这块内容的轮次做到哪了；找受影响任务的模型函数不给这几处，免得处理两遍；任务的轮次都了结的记完成，等它的任务就放行了，见 cancelRound
  *    - 没派出的取消：砍项目是它的实现里没派出的轮次；砍页面是那个项目实现里没派出的交互、样式和布局轮次；没有项目有页面了，聊 UI、写 UI 方案、出稿没派出的轮次也取消
@@ -161,9 +162,15 @@ export function checkScope(flow: IFlowInfo, content: string[], schemes: ISchemeI
   const current = readScope(flow)
   const projects = judgeScope(flow, current, content)
   const currentOf = (name: string) => current.find((item) => item.name === name)
-  if (projects.length === current.length && projects.every((item) => currentOf(item.name)?.has_page === item.has_page)) return base
   const { rank, branch } = flow
-  const arranged = arrangeTasks({ rank, branch, schemes: collectFlowSchemes(flow, schemes), projects, reopen })
+  // 一般档的出稿：清单里已经有的照有算，没有的看调用者这次提没提
+  const all = collectFlowSchemes(flow, schemes)
+  const had_design = !isUnusedTask(flow.tasks.find(({ key }) => key === 'design_discuss'))
+  const has_page = projects.some((item) => item.has_page)
+  const needs_design = rank === EFlowRank.NORMAL && has_page && (had_design || isDesignNeeded(all, content)) ? true : undefined
+  const scope_same = projects.length === current.length && projects.every((item) => currentOf(item.name)?.has_page === item.has_page)
+  if (scope_same && (!needs_design || had_design)) return base
+  const arranged = arrangeTasks({ rank, branch, schemes: all, projects, reopen, needs_design })
   const { preview } = base
   const write_list: TFlowWriteItem[] = []
   // 追加一轮：写入，并放进找影响用的清单，等待最后重算；记下清单里的那一轮对应哪条写入
@@ -218,11 +225,11 @@ export function checkScope(flow: IFlowInfo, content: string[], schemes: ISchemeI
       }
       continue
     }
-    // 其余：轮次都取消了的，补第 1 轮
-    if (isUnusedTask(task)) {
-      const [{ skill, wait, params }] = data.items
-      appendRound(task, { skill, wait, params })
-    }
+    // 其余：轮次都取消了的，补第 1 轮；用户说过整个不用测、不用审还管着的执行测试、CR 不补
+    if (!isUnusedTask(task)) continue
+    if ((task.key === 'run_test' || task.key === 'code_review') && isCheckDeclined(flow, task.key, task)) continue
+    const [{ skill, wait, params }] = data.items
+    appendRound(task, { skill, wait, params })
   }
   // 减：砍掉的项目，没派出的都取消；写过代码的追加一轮去掉
   for (const { name } of current.filter((item) => !projects.some((project) => project.name === item.name))) {

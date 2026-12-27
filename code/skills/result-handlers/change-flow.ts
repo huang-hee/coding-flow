@@ -25,9 +25,9 @@ import {
 } from '../../types/start-flow'
 import { applyFlowWrites } from '../start-flow'
 import { appendAffectedRound, buildPreview, CHECK_KEYS, fillImplementTasks, formatChanges, getContent, routeChange, writeAffected } from './affect-tasks'
-import { DISCUSS_KEYS, formatSchemes, getWriteScene, isImplementKey, SCENE_ORDER } from './arrange-tasks'
+import { DISCUSS_KEYS, formatSchemes, isImplementKey, isWriteKey, SCENE_ORDER } from './arrange-tasks'
 import { buildScopeBase, checkScope, withScopeWrites } from './change-scope'
-import { buildRecordWrites, buildRoundPrompt, invokeSkill, isDeclineReason, isUnusedTask, showToUser } from './common'
+import { buildRecordWrites, buildRoundPrompt, formatDeclineRecord, invokeSkill, isDeclineReason, isUnusedTask, showToUser } from './common'
 import { addSupplementTask, declineCheck } from './next-step'
 
 /** 返回里的调整只展示、记进决策、不停下确认的技能，不论这一轮成功与否都看，见 handleReturnAdjustments */
@@ -49,7 +49,7 @@ declare function splitChange(flow: TRunFlowInfo, change: string | undefined, app
 
 /**
  * 模型执行：已经说清楚的内容还影响到哪些任务，给出要给每个任务的内容，以及没有任务能接的内容
- *  - 只给清单里已有的任务；简单档的实现，和执行测试、CR 例外，清单里没有的也照样给，见下
+ *  - 只给清单里已有的任务；简单档的实现，和执行测试、CR 例外，清单里没有的也照样给，见下；一般、复杂档清单里还没有实现任务的（只排到聊技术为止）也例外：内容属于还没排出的那一场的（测试、UI、CR 方案的内容，补的用例、要审的那处也算），给那一场的讨论任务名，由代码当场建，见 createMissingDiscuss，执行测试、CR 这时不建
  *  - 按改的是哪一部分，去找用到这一部分的轮次（各任务的内容由哪几部分组成见 getRoundParts）
  *  - 给的是这次改了什么，怎么落由代码看那一轮做到哪了：还没派出的，这一部分写了明确内容的换进原来的内容里，还是代指的写上这一部分最新的完整内容（见 replaceChangedContent）；正在跑的改它的入参、给那个实例发消息；做过、任务没在跑的并进待派发的那一轮或者追加一轮
  *  - 简单档要改代码的就给实现，不看是哪一场聊出来的结论、也不看排清单时实现用的是哪份方案；只聊出需求结论、清单里聊过技术的也给实现
@@ -69,7 +69,8 @@ declare function splitChange(flow: TRunFlowInfo, change: string | undefined, app
  *  - 项目、页面减掉的：减掉的项目的实现、减掉页面的那个项目实现、执行测试、CR，以及没有项目有页面了时的聊 UI、写 UI 文档、出稿，都由代码处理（见 checkScope），不给，免得处理两遍；别的用到的照常给，比如写文档改成本次不做、出稿去掉那个项目的页面
  *  - 项目、页面这次有加的，清单里已经补上了对应的任务，新补的任务照样给
  *  - 简单档清单里没有实现任务、要改代码的，照样给 implement，由代码补上实现任务；只补用例、只补审一处这类不改代码的不给实现
- *  - 清单里没有执行测试、CR 的：和代码改动无关、单独补的用例照样给 run_test，要审的那处照样给 code_review，由代码当场建任务；有关的不给，实现做完后建的那一轮会测到、审到
+ *  - 简单档清单里没有执行测试的（没排过，或者每一轮都取消了）：执行测试默认不排，实现做完不一定建，见 isTestNeeded；补的用例和代码改动有没有关系都给 run_test，由代码当场建任务，有关的等实现做完把这次要测的接在后面，见 addSupplementTask
+ *  - 清单里没有 CR 的：和代码改动无关、单独要审的那处照样给 code_review，由代码当场建任务；有关的不给，实现做完后建的那一轮会审到
  *  - 补的用例、要审的那处又说不要了的，还有测试方案、CR 方案里的某一条说不测、不审了、不涉及改代码的：给写着它的那个执行测试、CR，dropped 为 true，id 是写着它的那一轮，写在方案里、有一轮正在跑的写正在跑的那一轮；还没派出、正在跑、已经返回的都给，怎么落由代码看那一轮做到哪了
  *    - 内容是不分类型的文本，一条一项，写明不要的是哪一条；写在已经返回的执行测试里的，再写上为它往项目里写过测试文件的由这一轮去掉
  *  - 用户说这次整个不用测、不用审的：给 run_test、code_review，declined 为 true，不写 id，内容写用户的意思；正在跑、还没派出、清单里没有的都给，怎么落由代码定，见 declineCheck
@@ -170,9 +171,8 @@ function createMissingTasks(flow: IFlowInfo, affected: IAffectedTaskItem[], new_
  * 已经说清楚的内容更新受影响的任务，见 findChangeAffected；在项目、页面加减之后的清单上找，见 checkScope
  *  - 给聊过的讨论的去掉：说清楚的内容不用再聊，它带出来的新问题已经由变更处理给到对应的讨论
  *  - 只有认可过的调整时，返回调整的子任务自己已经照着做了，给它的不算
- *  - 清单里没有的当场建，见 createMissingTasks；其余在建好的清单上照常写，见 writeAffected
+ *  - 清单里没有的实现、执行测试、CR 当场建，见 createMissingTasks；一般、复杂档清单里还没有实现任务的不建，等技术聊完按清单排出来；其余在建好的清单上照常写，见 writeAffected
  *  - 用户说整个不用测、不用审的，等这一批别的都算完再处理，见 declineCheck
- *  - 清单只排到聊技术为止的，后面的任务还没排，这两样都不做，照没有任务能接的先放着
  * @param flow 流程信息
  * @param scope 看范围的结果
  * @param settled 已经说清楚的内容
@@ -197,15 +197,16 @@ function writeSettled(
   // 只有认可过的调整时，自己已经照着做了的不算；聊过的讨论不追加补聊
   const all = found.affected.filter(({ key }) => !(drop_own && key === own_key) && !preview.some((task) => task.key === key && isChattedDiscuss(task)))
   // 整个不用测、不用审的放在最后处理
-  const declined = context.until_tech ? [] : all.filter((item) => item.declined)
+  const declined = all.filter((item) => item.declined)
   const affected = all.filter((item) => !declined.includes(item))
-  // 清单里没有的当场建
-  const created = context.until_tech ? { write_list: [], keys: [] } : createMissingTasks({ ...flow, tasks: preview }, affected, context.new_discuss_keys)
+  // 清单里没有的当场建；一般、复杂档清单里还没有实现任务的不建，等技术聊完排出来
+  const before_implement = context.rank !== EFlowRank.SIMPLE && !preview.some(({ skill }) => skill === ESkillName.IMPLEMENT)
+  const created = before_implement ? { write_list: [], keys: [] } : createMissingTasks({ ...flow, tasks: preview }, affected, context.new_discuss_keys)
   const rest = affected.filter(({ key }) => !created.keys.includes(key))
   const written = writeAffected(preview, added_list, rest, [...unplaced, ...found.unplaced], context)
   const skipped = CHECK_KEYS.flatMap((key) => {
     const content = declined.filter((item) => item.key === key).flatMap((item) => formatChanges(item.content))
-    return content.length > 0 ? [declineCheck(preview, key, content, flow.rank)] : []
+    return content.length > 0 ? [declineCheck(preview, key, content)] : []
   })
   const notices = [...(written.notices ?? []), ...skipped.flatMap((item) => item.notices ?? [])]
   return {
@@ -222,9 +223,7 @@ function writeSettled(
  * @returns 写入要用的信息
  */
 function buildChangeContext(flow: IFlowInfo, from: string): IAffectContextInfo {
-  // 一般、复杂档还没有实现任务时，清单只排到聊技术为止
-  const until_tech = flow.rank !== EFlowRank.SIMPLE && !flow.tasks.some(({ skill }) => skill === ESkillName.IMPLEMENT)
-  return { flow, rank: flow.rank, from, until_tech }
+  return { flow, rank: flow.rank, from }
 }
 
 /** 给讨论的内容里带上已经说清楚的，写成已经拍板的，讨论时不重问；没有说清楚的为空数组 */
@@ -268,7 +267,7 @@ function writeChatted(flow: IFlowInfo, schemes: ISchemeItem[]): TFlowWriteItem[]
 
 /**
  * 用户说不做了的记进过程记录，和这次变更一批写，确认提交时展示：
- *  - 整个不用测、不用审而取消的：记进未按方案执行
+ *  - 整个不用测、不用审而取消的：记进未按方案执行；说的时候没有排着的轮次可取消的，由 declineCheck 直接记
  *  - 不改了的 CR 意见、缺陷，从还没派出、正在跑的实现里去掉的：记进跳过没解决的意见、跳过没修的缺陷
  *  - 一条的第一行是「意见 O1：」「缺陷 D1：」，改过的内容里还有同一个开头的不算去掉
  * @param flow 写之前的流程信息
@@ -279,7 +278,7 @@ function buildSkippedRecords(flow: IFlowInfo, write_list: TFlowWriteItem[]): TFl
   const declined = write_list.flatMap((item) => {
     if (item.layer !== EFlowLayer.ROUND || item.action !== EFlowWriteAction.UPDATE) return []
     const { skip_reason } = item.data
-    return isDeclineReason(skip_reason) ? [`${item.key === 'run_test' ? '跳过测试' : '跳过 CR'}，${skip_reason}`] : []
+    return isDeclineReason(skip_reason) ? [formatDeclineRecord(item.key === 'run_test' ? 'run_test' : 'code_review', skip_reason ?? '')] : []
   })
   const titleOf = (value: unknown) => (typeof value === 'string' ? /^(意见|缺陷) .+：(?=\n)/.exec(value)?.[0] : undefined)
   const removed = write_list.flatMap((item) => {
@@ -339,7 +338,7 @@ export async function discussChange(
  *  1. 按返回里实际聊到的场景给讨论任务记上，见 writeChatted；说清楚、没聊过的不记，写在受影响的任务里
  *  2. 看项目、页面有没有加减，见 checkScope
  *  3. 聊定的变更更新受影响的任务，见 writeSettled：内容是这次改了什么，和排清单时任务用哪份方案无关；简单档这次没有技术结论，实现就用这次的需求结论
- *  4. 执行测试、CR、写总结、提交推送不在这时加轮次，前面的任务做完时由 addNextRounds 加；例外是和代码改动无关、单独补的用例和要 CR 审的那处：清单里有任务的见 writeAffected，没有的这时就建，见 createMissingTasks
+ *  4. 执行测试、CR、写总结、提交推送不在这时加轮次，前面的任务做完时由 addNextRounds 加；例外是和代码改动无关、单独补的用例和要 CR 审的那处：清单里有任务的见 writeAffected，没有的这时就建，见 createMissingTasks；简单档清单里没有执行测试的，补的用例和代码改动有没有关系都这时建
  * @param flow 流程信息，只读
  * @param from 哪一场来的，写进异常信息
  * @param chatted 聊定的变更
@@ -365,7 +364,7 @@ function writeChattedChange(flow: IFlowInfo, from: string, { settled, schemes }:
  *  2. 实现、执行测试、CR 返回的调整不走这里，见 handleReturnAdjustments
  *  3. 一般、复杂档看项目、页面有没有加减，见 checkScope：说清楚的现在就看；还没定的里有技术的，没定的这次不看，等技术聊完返回再看；只有 UI 没定的现在就看，页面相关的任务现在就补，要聊的放进新补的聊 UI；之后都在加减之后的清单上找
  *  4. 说清楚的马上更新受影响的任务，不等还没定的聊完，见 writeSettled；只有认可过的调整时，返调整的子任务自己不算；用户要改的涉及子任务做完的内容，它自己也算进去
- *  5. 还没定的给那几场讨论，见 routeChange：聊过的追加一轮，写这次变了什么和要接着聊的；没聊过的接在它那一轮的内容后面；清单里没有的写进异常信息
+ *  5. 还没定的给那几场讨论，见 routeChange：聊过的追加一轮，写这次变了什么和要接着聊的；没聊过的接在它那一轮的内容后面；清单里没有那一场讨论任务的当场建，见 createMissingDiscuss
  *     - 说清楚的当作已经拍板的带上，只作背景、不重问；聊完返回时只更新这次聊定的，见 findAffectedTasks
  *  6. 执行测试、CR、写总结、提交推送不在这时加轮次，前面的任务做完时由 addNextRounds 加；例外是和代码改动无关、单独补的用例和要 CR 再审的那处，当场按那一轮做到哪了落，见 writeAffected
  * @param flow 流程信息，只读
@@ -390,7 +389,7 @@ function processScopedChange(flow: IFlowInfo, from: string, change?: string, adj
   // 说清楚的：马上更新受影响的任务
   const landed: IHandleWriteResult = settled.length > 0 ? writeSettled(flow, scope, settled, context, [], adjusted?.key, adjust_only) : { write_list: [] }
   // 还没定的：给那几场讨论，说清楚的当作已经拍板的带上；没有一场接得住的写进异常信息
-  const routed = split.open.map((item) => routeChange(preview, item))
+  const routed = split.open.map((item) => routeChange(item))
   const affected = routed.flatMap((item) => item.affected).map((item) => ({ ...item, content: [...[item.content].flat(), ...formatSettled(settled)] }))
   const added_list = scope.add_list.map(({ data }) => data)
   const unplaced = routed.flatMap((item) => item.unplaced)
@@ -474,7 +473,7 @@ export async function handleReturnAdjustments(flow: IFlowInfo, item: IRoundResul
     if (flow.rank === EFlowRank.SIMPLE) return { write_list: records }
     // 一般、复杂档：文档更新成调整后的
     const preview = buildPreview(flow.tasks, [])
-    const docs = findChangeAffected(preview, adjustments, key).affected.filter((target) => getWriteScene(target.key) !== undefined)
+    const docs = findChangeAffected(preview, adjustments, key).affected.filter((target) => isWriteKey(target.key))
     const written = writeAffected(preview, [], docs, [], buildChangeContext(flow, `${key} 的第 ${id} 轮`))
     return { ...written, write_list: [...records, ...written.write_list] }
   }

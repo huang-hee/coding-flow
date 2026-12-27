@@ -13,6 +13,7 @@ import {
   isImplementKey,
   SCENE_NAMES,
   SCENE_ORDER,
+  WRITE_SPEC_KEY,
 } from './arrange-tasks'
 import { getContent, replaceContent, updateRoundParams } from './affect-tasks'
 import { isUnusedTask, PROMPT_REF } from './common'
@@ -61,7 +62,8 @@ export function readPartKind(value: TParamValue): TContentPartKind | undefined {
 
 /**
  * 一轮的内容由哪几部分组成，按先后；只算清单里有的：聊过或者要聊的场景、出稿、执行测试、没有整个取消的实现
- *  - 写需求、技术、UI、测试文档：这一场的方案；写技术文档另加 CR 方案，写 UI 文档另加设计稿清单
+ *  - 复杂档写需求、技术、UI、测试文档：这一场的方案；写技术文档另加 CR 方案，写 UI 文档另加设计稿清单
+ *  - 一般档的写文档任务：各场的方案，设计稿清单接在 UI 方案后面
  *  - 实现：逻辑、交互、样式和布局分别是技术方案、UI 方案、设计稿清单
  *  - 出稿：需求方案、UI 方案；讨论：前面各场的方案
  *  - 执行测试：测试方案，再是每个项目的实现结果
@@ -87,6 +89,7 @@ export function getRoundParts(tasks: ITaskItem[], key: string, wait: IRoundItem[
       return key === 'run_test' ? [...scenes, ...results] : scenes
     }
     if (key === 'run_test') return [EDiscussScene.TEST, ...results]
+    if (key === WRITE_SPEC_KEY) return getContentScenes(key).flatMap((scene): TContentPartKind[] => (scene === EDiscussScene.UI ? [scene, 'design'] : [scene]))
     if (getWriteScene(key) === EDiscussScene.UI) return [EDiscussScene.UI, 'design']
     if (key.startsWith('implement_') && getImplementStage(wait) === '$design_discuss') return ['design']
     return getContentScenes(key, wait)

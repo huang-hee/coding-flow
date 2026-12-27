@@ -1,6 +1,6 @@
 /** @module design-ui 的处理：出稿途中交回的答复，以及做完的返回 */
 
-import { ERoundStatus, ESkillName, IFlowInfo, ITaskItem, TParamValue, TRunFlowInfo } from '../../types/common'
+import { EFlowRank, ERoundStatus, ESkillName, IFlowInfo, ITaskItem, TParamValue, TRunFlowInfo } from '../../types/common'
 import { EDesignStatus, IDesignUiResult } from '../../types/design-ui'
 import { EDiscussScene } from '../../types/deep-discuss'
 import { ISkillResult } from '../../types/skill'
@@ -19,10 +19,11 @@ import {
   TFlowWriteItem,
 } from '../../types/start-flow'
 import { appendDocResults, buildPreview, getContent, replaceContent, updateRoundParams, writeAffected } from './affect-tasks'
+import { getWriteKey } from './arrange-tasks'
 import { findLiveStageRound } from './change-scope'
 import { buildTaskDoneWrite, PROMPT_REF } from './common'
 import { settleQuestions } from './hand-back'
-import { fillSettledParts, readPartKind } from './settle-parts'
+import { fillSettledParts, getRoundParts, readPartKind } from './settle-parts'
 
 /**
  * 模型执行：读出稿途中交回的内容，看交回的是什么、有没有夹着需求问题
@@ -182,18 +183,21 @@ function fillDesign(tasks: ITaskItem[], changes: IChangeItem[]): IAffectedTaskIt
 }
 
 /**
- * 页面全都不出稿：写 UI 文档还没派出的那一轮去掉稿子的代指，UI 方案已经写上了的才去，派出时不再写进「全都不出稿」
+ * 页面全都不出稿：写设计稿清单的那个写文档任务（见 getWriteKey）还没派出的那一轮去掉稿子的代指，派出时不再写进「全都不出稿」
+ *  - 这一轮别的部分都已经写上了的才去：复杂档的写 UI 文档是 UI 方案，一般档的写文档任务是清单里各场的方案；还有没写上的，代指还代表它们，留着
  * @param preview 清单，写入边算边放进去
+ * @param rank 档位
  * @returns 写入
  */
-function dropDesignRef(preview: ITaskItem[]): TFlowWriteItem[] {
-  const task = preview.find(({ key }) => key === 'write_ui_spec')
+function dropDesignRef(preview: ITaskItem[], rank: EFlowRank): TFlowWriteItem[] {
+  const task = preview.find(({ key }) => key === getWriteKey(EDiscussScene.UI, rank))
   return (task?.items ?? [])
     .filter((round) => round.status === ERoundStatus.TODO)
     .flatMap((round) => {
       const skill = round.skill ?? task!.skill
       const content = getContent(round.params, skill)
-      if (!content.includes(PROMPT_REF) || !content.some((value) => readPartKind(value) === EDiscussScene.UI)) return []
+      const others = getRoundParts(preview, task!.key, round.wait, rank).filter((kind) => kind !== 'design')
+      if (!content.includes(PROMPT_REF) || !others.every((kind) => content.some((value) => readPartKind(value) === kind))) return []
       return updateRoundParams(
         [],
         task!.key,
@@ -213,9 +217,9 @@ function dropDesignRef(preview: ITaskItem[]): TFlowWriteItem[] {
  *  - 成功：有的页面不出稿、其余都确认了也算成功
  *    1. 设计稿清单和截图路径原样发到对话里，不等用户回复，见 showDesignResult；第一次出稿和改稿都是每轮返回一次、发一次
  *    2. 出稿任务里没有别的没返回的轮次就记完成
- *    3. 稿子由模型整理，是设计稿清单这一部分，换进用到它的、还没派出的轮次（写 UI 文档、实现的样式和布局），换掉上一版稿子，见 fillSettledParts
- *    4. 写 UI 文档派出过的：第一次给稿子的追加一轮「新增：设计稿」，给过稿子的追加这一次改稿的变更，见 appendDocResults
- *    5. 设计稿清单里的页面全都不出稿的，写 UI 文档不写稿子：还没派出的那一轮去掉稿子的代指，见 dropDesignRef，之后 UI 补聊重写这一轮时也不写回来（见 fillSettledParts）；清单是空的不算全都不出稿
+ *    3. 稿子由模型整理，是设计稿清单这一部分，换进用到它的、还没派出的轮次（写设计稿清单的写文档任务、实现的样式和布局），换掉上一版稿子，见 fillSettledParts；写设计稿清单的写文档任务，复杂档是写 UI 文档，一般档是那一个写文档任务，见 getWriteKey
+ *    4. 这个写文档任务派出过的：第一次给稿子的追加一轮「新增：设计稿」，给过稿子的追加这一次改稿的变更，见 appendDocResults
+ *    5. 设计稿清单里的页面全都不出稿的，这个写文档任务不写稿子：还没派出的那一轮去掉稿子的代指，见 dropDesignRef，之后 UI 补聊重写这一轮时也不写回来（见 fillSettledParts）；清单是空的不算全都不出稿
  *    6. 改稿的变更给实现派出过的样式和布局那一轮，见 fillDesign
  * @param flow 流程信息，只读
  * @param item 这一轮的返回
@@ -239,20 +243,18 @@ export async function handleDesignUiResult(flow: TRunFlowInfo, item: IRoundResul
   const summary = summarizeDesign(result)
   // 出稿只在有流程文件的一般、复杂档里
   const run_flow = flow as IFlowInfo
-  // 稿子换进用到它的、还没派出的轮次；页面全都不出稿的不给写 UI 文档
-  const fill_list = fillSettledParts(run_flow, dropped_all ? preview.filter(({ key }) => key !== 'write_ui_spec') : preview, [
-    { kind: 'design', content: summary },
-  ])
-  // 写 UI 文档派出过的追加一轮；全都不出稿的，还没派出的那一轮去掉稿子的代指
-  const doc_list = dropped_all
-    ? dropDesignRef(preview)
-    : appendDocResults(preview, [], [{ key: 'write_ui_spec', kind: 'design', added: `新增：设计稿\n${summary}`, changes }], run_flow.rank)
+  // 写设计稿清单的写文档任务：复杂档是写 UI 文档，一般档是那一个写文档任务
+  const doc_key = getWriteKey(EDiscussScene.UI, run_flow.rank)
+  // 稿子换进用到它的、还没派出的轮次；页面全都不出稿的不给这个写文档任务
+  const fill_list = fillSettledParts(run_flow, dropped_all ? preview.filter(({ key }) => key !== doc_key) : preview, [{ kind: 'design', content: summary }])
+  // 这个写文档任务派出过的追加一轮；全都不出稿的，还没派出的那一轮去掉稿子的代指
+  const doc_fills = doc_key ? [{ key: doc_key, kind: 'design' as const, added: `新增：设计稿\n${summary}`, changes }] : []
+  const doc_list = dropped_all ? dropDesignRef(preview, run_flow.rank) : appendDocResults(preview, [], doc_fills, run_flow.rank)
   // 改稿的变更给实现派出过的样式和布局那一轮
   const written = writeAffected(preview, [], fillDesign(preview, changes), [], {
     flow: run_flow,
     rank: run_flow.rank,
     from: `${item.key} 的第 ${item.id} 轮`,
-    until_tech: false,
   })
   return { ...written, write_list: [...done_list, ...fill_list, ...doc_list, ...written.write_list] }
 }

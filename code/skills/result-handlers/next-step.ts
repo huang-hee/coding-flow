@@ -1,17 +1,27 @@
-/** @module 一轮做完之后加下一步的轮次，三个档位共用：实现都做完、代码在上一次执行测试之后改过的加执行测试，执行测试通过加 CR，CR 通过加写总结（简单档没有，直接加提交推送），写文档都做完加写总结，写总结做完加提交推送；清单里没有的用到哪个当场建哪个。各技能的返回处理在这一轮做完、没有要返修的时候调；用户补的用例、整个不用测、撤掉之后补下一步的也在这里 */
+/** @module 一轮做完之后加下一步的轮次，三个档位共用：实现都做完、代码在上一次执行测试之后改过的加执行测试，执行测试通过加 CR，CR 通过加写总结（简单档没有，直接加提交推送），写文档都做完加写总结，写总结做完加提交推送；清单里没有的用到哪个当场建哪个，简单档的执行测试例外，默认不排，清单里没有、也不用测的不建。各技能的返回处理在这一轮做完、没有要返修的时候调；用户补的用例、整个不用测、撤掉之后补下一步的也在这里 */
 
 import { EFlowRank, ERoundStatus, ETaskStatus, IFlowInfo, ITaskItem, TParamValue } from '../../types/common'
 import { EImplementScene } from '../../types/implement'
-import { EFlowLayer, EFlowWriteAction, IHandleWriteResult, INewTaskItem, IProjectContentItem, IRoundResultItem, TFlowWriteItem } from '../../types/start-flow'
+import {
+  EFlowLayer,
+  EFlowRecordKind,
+  EFlowWriteAction,
+  IHandleWriteResult,
+  INewTaskItem,
+  IProjectContentItem,
+  IRoundResultItem,
+  TFlowWriteItem,
+} from '../../types/start-flow'
 import { applyFlowWrites } from '../start-flow'
 import {
   buildCommitTask,
   buildReviewTask,
   buildRunTestTask,
   getArrangedWait,
-  getWriteScene,
   isAppendedRound,
   isImplementKey,
+  isTestNeeded,
+  isWriteKey,
   readContextContent,
   SCENE_ORDER,
 } from './arrange-tasks'
@@ -20,6 +30,7 @@ import {
   buildNextWait,
   cancelRound,
   changeRunningRound,
+  collectFlowSchemes,
   getContent,
   getHoldReason,
   isWaitingOn,
@@ -28,7 +39,17 @@ import {
   toTaskItem,
   updateRoundParams,
 } from './affect-tasks'
-import { clearFailure, findQueuedRound, formatDeclineReason, hasPendingRound, isCheckDeclined, isUnusedTask, PROMPT_REF } from './common'
+import {
+  buildRecordWrites,
+  clearFailure,
+  findQueuedRound,
+  formatDeclineReason,
+  formatDeclineRecord,
+  hasPendingRound,
+  isCheckDeclined,
+  isUnusedTask,
+  PROMPT_REF,
+} from './common'
 import { buildNextContent, collectSettledParts, fillSettledParts, readPartKind } from './settle-parts'
 
 /** 实现返回里有自测脚本时，执行测试第 1 轮的「要求」 */
@@ -161,7 +182,7 @@ function createTask(tasks: ITaskItem[], data: INewTaskItem, rank: EFlowRank): TF
   const before = tasks.find(({ key }) => later.includes(key))?.key
   const running = tasks.filter(({ key, items }) => later.includes(key) && items.some(({ status }) => status === ERoundStatus.DOING))
   const wait = [
-    ...getArrangedWait([...tasks.map(({ key }) => key).filter((key) => key !== data.key), data.key], data.key, rank),
+    ...getArrangedWait([...tasks.filter((task) => task.key !== data.key), data], data.key, rank),
     ...running.map(({ key }): `$${string}` => `$${key}`),
   ]
   const task_data: INewTaskItem = wait.length > 0 ? { ...data, items: data.items.map((round) => ({ ...round, wait })) } : data
@@ -213,7 +234,7 @@ function buildCreatedSchemes(flow: IFlowInfo, tasks: ITaskItem[], key: string): 
 /**
  * 给下一步的任务加一轮
  *  - 清单里没有，或者每一轮都取消了的（见 isUnusedTask），当场建：
- *    - 执行测试：内容见 buildRetestContent，取消过的是第一次派，前面写上聊过的方案
+ *    - 执行测试：是第一次派，前面写上聊过的方案（见 readChattedSchemes），再接这次要测的，见 buildRetestContent
  *    - CR、提交推送：流程改过项目里的文件才建，没改过的不建，清单都已完成时流程结束。CR 的内容是方案加一个代指，见 buildCreatedSchemes，代指派出时换成实现总结和测试总结
  *  - 已经有一轮待派发的不另加：执行测试里没有实现结果的（补的用例、卡点解决后接着测的），把这次要测的接在后面；CR 里没有代指的，代码在上一次 CR 之后改过、上一次 CR 不通过的补一个代指，其余只审原来写的；写总结、提交推送的不动
  *  - 其余追加一轮，等待见 buildNextWait，执行测试只等还没做完的：执行测试只写这次要测的，不重写方案；CR、写总结、提交推送写代指，派出时整理
@@ -226,7 +247,7 @@ function addNextRound(flow: IFlowInfo, key: string): TFlowWriteItem[] {
   const task = tasks.find((item) => item.key === key)
   if (!task || isUnusedTask(task)) {
     if (key === 'run_test') {
-      const schemes = task ? readChattedSchemes(flow, tasks, key) : []
+      const schemes = readChattedSchemes(flow, tasks, key)
       return createTask(tasks, buildRunTestTask(toContentParam([...schemes, ...buildRetestContent(flow)]), rank), rank)
     }
     if (!hasProjectFileChanged(flow)) return []
@@ -282,7 +303,8 @@ function addJointRounds(flow: IFlowInfo, { key, id }: Pick<IRoundResultItem, 'ke
  *  - 多个项目的先看要不要对接，见 addJointRounds
  *  - 执行测试有一轮待派发的：代指换成各项目的实现结果（各轮合起来），见 fillSettledParts；是排清单时排的那一轮、实现返回里有自测脚本的，「要求」写上复用自测脚本；没有实现结果的接上这次要测的，见 addNextRound；CR 的代指这时不动，派出时汇总
  *  - 要回归：上一次执行测试之后修过缺陷的一定加，代码一行没改也加，见 hasBugFixSinceTest；别的代码改过才加，清单里没有执行测试的看上一次 CR 之后
- *  - 用户说过整个不用测的不回归，说过整个不用审的不再审，见 isCheckDeclined
+ *  - 用户说过整个不用测的不回归，说过整个不用审的不再审，见 isCheckDeclined；清单里没有这个任务的也看
+ *  - 简单档清单里没有执行测试的（没排过，或者每一轮都取消了）：执行测试默认不排，这时也不当场建，不回归；动了业务逻辑或者调用者主动要求测的才建，见 isTestNeeded，方案取最新的，后来的变更算在里面；变更时补了用例的那时已经建了，见 addSupplementTask
  *  - 不回归：上一次 CR 不通过的（意见全被判成误判）直接再审；其余照执行测试做完往下走，见 addAfterTest
  * @param flow 这一批写完之后的流程信息，写入边算边放进它的清单
  * @param item 刚做完的这一轮；没有实现做完、只是撤掉之后补下一步的不传
@@ -305,11 +327,13 @@ function addAfterImplement(flow: IFlowInfo, item?: Pick<IRoundResultItem, 'key' 
     const reuse = !isAppendedRound(test, queued) && hasSelfTestScripts(flow)
     return [...filled, ...added, ...(reuse ? updateRoundParams([], test.key, queued, [(queued.params ?? [])[0], REUSE_SCRIPT_RULE]) : [])]
   }
+  // 简单档清单里没有执行测试、也不用排的：不回归
+  const skips_test = flow.rank === EFlowRank.SIMPLE && isUnusedTask(test) && !isTestNeeded(collectFlowSchemes(flow, []))
   // 要回归
   const changed = hasCodeChangedSince(flow, isUnusedTask(test) && !isUnusedTask(review) ? 'code_review' : 'run_test')
-  if (!isCheckDeclined(flow, test) && (changed || hasBugFixSinceTest(flow))) return addNextRound(flow, 'run_test')
+  if (!skips_test && !isCheckDeclined(flow, 'run_test', test) && (changed || hasBugFixSinceTest(flow))) return addNextRound(flow, 'run_test')
   // 不回归：上一次 CR 不通过的直接再审
-  if (!isUnusedTask(review) && !isLastReviewPassed(flow) && !isCheckDeclined(flow, review)) return addNextRound(flow, 'code_review')
+  if (!isUnusedTask(review) && !isLastReviewPassed(flow) && !isCheckDeclined(flow, 'code_review', review)) return addNextRound(flow, 'code_review')
   return addAfterTest(flow)
 }
 
@@ -325,7 +349,7 @@ function addAfterImplement(flow: IFlowInfo, item?: Pick<IRoundResultItem, 'key' 
 function addAfterTest(flow: IFlowInfo): TFlowWriteItem[] {
   if (isImplementing(flow.tasks)) return []
   const review = flow.tasks.find(({ key }) => key === 'code_review')
-  if (isCheckDeclined(flow, review)) return addAfterReview(flow)
+  if (isCheckDeclined(flow, 'code_review', review)) return addAfterReview(flow)
   const to_review = isUnusedTask(review) || findQueuedRound(review) !== undefined || hasCodeChangedSince(flow, 'code_review') || !isLastReviewPassed(flow)
   return to_review ? addNextRound(flow, 'code_review') : addAfterReview(flow)
 }
@@ -364,10 +388,8 @@ export function addNextRounds(flow: IFlowInfo, item: Pick<IRoundResultItem, 'key
   if (key === 'run_test') return addAfterTest(draft)
   if (key === 'code_review') return addAfterReview(draft)
   if (key === 'flow_summary') return addNextRound(draft, 'commit_push')
-  if (getWriteScene(key) === undefined) return []
-  const before = draft.tasks.filter(
-    (task) => getWriteScene(task.key) !== undefined || isImplementKey(task.key) || ['run_test', 'code_review'].includes(task.key),
-  )
+  if (!isWriteKey(key)) return []
+  const before = draft.tasks.filter((task) => isWriteKey(task.key) || isImplementKey(task.key) || ['run_test', 'code_review'].includes(task.key))
   return before.every((task) => task.status === ETaskStatus.DONE || getHoldReason(draft.tasks, task) !== undefined) ? addAfterReview(draft) : []
 }
 
@@ -405,16 +427,15 @@ const DECLINE_RETURNS = {
 /**
  * 用户说这次整个不用测、不用审：给执行测试、CR 各看一次，写变更时调，在这一批别的写入都算完之后
  *  - 正在跑的：入参写成不用做了，写入之后给那个实例发消息，让它停下交回；消息发不出去的不追加，它照常做完
- *  - 还没派出的轮次：都取消
- *  - 没有还没派出的轮次：加一轮记已取消，记下这次不做，正在跑的也加；清单里没有这个任务的当场建
+ *  - 还没派出的轮次：都取消，记进未按方案执行由调用方按取消的轮次写，见 buildSkippedRecords
+ *  - 没有还没派出的轮次：不加轮次，清单里没有这个任务的也不建，只把这句话记进未按方案执行
  *  - 之后不再加回归、再审，管到什么时候见 isCheckDeclined
  * @param tasks 清单，写入边算边放进去
  * @param key 执行测试或者 CR
  * @param content 用户的意思，一条一项
- * @param rank 档位
  * @returns 写入，和要发的消息
  */
-export function declineCheck(tasks: ITaskItem[], key: 'run_test' | 'code_review', content: string[], rank: EFlowRank): IHandleWriteResult {
+export function declineCheck(tasks: ITaskItem[], key: 'run_test' | 'code_review', content: string[]): IHandleWriteResult {
   const write_list: TFlowWriteItem[] = []
   const notices: IHandleWriteResult['notices'] = []
   const listed = tasks.find((task) => task.key === key)
@@ -425,16 +446,11 @@ export function declineCheck(tasks: ITaskItem[], key: 'run_test' | 'code_review'
     write_list.push(write)
     notices.push(notice)
   }
-  // 没有还没派出的：加一轮，下面一起取消
-  if (!findQueuedRound(listed)) {
-    const data = key === 'run_test' ? buildRunTestTask(toContentParam(content), rank) : buildReviewTask(toContentParam(content))
-    if (listed) write_list.push(appendPreviewRound(tasks, key, { params: data.items[0].params }))
-    else write_list.push(...createTask(tasks, data, rank))
-  }
-  // 还没派出的都取消
-  const task = tasks.find((item) => item.key === key)!
   const reason = formatDeclineReason(content)
-  write_list.push(...task.items.filter(({ status }) => status === ERoundStatus.TODO).flatMap((round) => cancelRound(task, round, reason)))
+  // 没有还没派出的：不加轮次，只记进未按方案执行
+  if (!listed || !findQueuedRound(listed)) write_list.push(...buildRecordWrites(EFlowRecordKind.UNEXECUTED, [formatDeclineRecord(key, reason)]))
+  // 还没派出的都取消
+  else write_list.push(...listed.items.filter(({ status }) => status === ERoundStatus.TODO).flatMap((round) => cancelRound(listed, round, reason)))
   return notices.length > 0 ? { write_list, notices } : { write_list }
 }
 

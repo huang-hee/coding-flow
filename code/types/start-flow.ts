@@ -293,7 +293,7 @@ export interface IFlowDispatchResult {
   /** 主任务这一轮的执行结果；这次没有能派的主任务轮次时不返回 */
   main_round?: IRoundResultItem
   /** 确认提交时用户没确认的答复：说先不提交、说要改，或者停派的文档处理好了；确认了的、这次没有提交推送轮次的不返回 */
-  commit_reply?: Pick<ICommitConfirmReplyResult, 'declined' | 'change' | 'docs_fixed'>
+  commit_reply?: Omit<ICommitConfirmReplyResult, 'files'>
   /** 没派成、没记上的原因，成功时不返回 */
   errors?: string[]
 }
@@ -360,30 +360,56 @@ export type TRoundResultHandler = (flow: TRunFlowInfo, item: IRoundResultItem) =
 export interface IFlowHandleResult {
   /** 这一轮记了已返回、后续写入也都写上了为 true；没有对应的处理、处理要求中断或者写不进去为 false，按中断处理 */
   success: boolean
-  /** 处理不了、要求中断、写不进去的原因；成功时是需要说明的异常，没有就不返回 */
+  /** 处理不了、要求中断、写不进去的原因，写不进去时带上这一轮处理带出的异常、要停下的原因和提交推送没提交上的原因；成功时是需要说明的异常，没有就不返回 */
   errors?: string[]
   /** 都写上了、但往下执行要停下的原因，见 IHandleWriteResult；不停的不返回 */
   stop?: string
 }
 
+/** 入口从「内容」识别出的意图，可能不止一种，见 IEntryIntentResult；无不和别的一起出现 */
+export enum EEntryIntent {
+  /** 新需求：要做一件新的事，和当前分支上已有的流程不是同一个需求 */
+  NEW = 'new',
+  /** 继续：接着做已经开始的需求，没有提出新的内容 */
+  CONTINUE = 'continue',
+  /** 变更：已经开始的需求变了，或者其中某一部分要重新做；流程结束后又要修改也算，如提交后评审要求修改 */
+  CHANGE = 'change',
+  /** 暂停：先不做、先停一下，之后还要接着做 */
+  PAUSE = 'pause',
+  /** 终止或结束：要求停下当前流程，不再往下做 */
+  STOP = 'stop',
+  /** 无：内容或者历史对话和上下文都识别不出，如全新会话无内容输入 */
+  NONE = 'none',
+}
+
+/** 入口识别意图的结果 */
+export interface IEntryIntentResult {
+  /** 识别出的意图，一种一项；识别不出时只有无 */
+  intents: EEntryIntent[]
+  /** 新需求和终止或结束一起说时，属于新需求的那部分内容；别的情况不返回 */
+  new_content?: string
+}
+
 /** 往下执行从哪个入口进，按意图拿流程信息 */
 export enum EFlowEntry {
-  /** 变更：读当前分支的流程文件，先写变更再往下执行；当前分支没有流程文件的，问用户切分支还是开新流程 */
+  /** 变更：读当前分支的流程文件，先写变更再往下执行；当前分支没有流程文件的，问用户切分支还是开新流程，答了别的内容的回到识别意图再走一遍 */
   CHANGE = 'change',
   /** 新需求：建临时流程信息，不读当前分支的流程文件，从首聊开始往下执行 */
   NEW = 'new',
-  /** 继续：用户明确说了接着做；读当前分支的流程文件往下执行，已终止的不问、直接改回进行中；当前分支没有流程文件的，问用户切分支还是开新流程；文件在但读不了、结构不对的抛出异常停下 */
+  /** 继续：用户明确说了接着做；这个会话里首聊确认后切分支没成功的，由入口带上那一次的返回、用聊好的结论再切一次；其余读当前分支的流程文件往下执行，暂停、接着执行当前流程也借这个入口进来、不重切，已终止的不问、直接改回进行中；当前分支没有流程文件的，问用户切分支还是开新流程，答了别的内容的回到识别意图再走一遍；文件在但读不了、结构不对的停下，流程进度写读不了 */
   CONTINUE = 'continue',
   /** 无：没带内容进来、也识别不出意图，当前分支有流程文件时从这里进；已终止的先问用户是否继续，其余和继续一样。没有流程文件的不从这里进，入口先问这次要做什么，按回复重新识别意图 */
   NONE = 'none',
 }
 
-/** 当前分支没有流程文件时，用户选的去处；两个字段都没给是用户不做了 */
+/** 当前分支没有流程文件时，用户选的去处；三个字段都没给是用户不做了 */
 export interface INoFlowReplyResult {
   /** 切到哪个分支接着做那个分支上的流程：用户选切分支时给 */
   branch?: string
   /** 开新流程为 true */
   new_flow?: true
+  /** 用户答的是别的内容时原样给：作为「内容」回到入口重新识别意图 */
+  other?: string
 }
 
 /** 过程记录的六样，取值是 IFlowRecordItem 里的字段名 */
@@ -419,15 +445,15 @@ export interface IExecutedTaskItem extends Pick<ITaskItem, 'key'> {
 
 /** 流程进度：流程到了哪、整条清单里哪些任务执行过、哪些没执行，之前的会话里做的也算 */
 export interface IFlowProgressInfo {
-  /** 流程状态：进行中、已完成、已终止；none 是当前分支没有流程文件，这时没有下面两项 */
-  status: EFlowStatus | 'none'
+  /** 流程状态：进行中、已完成、已终止；none 是当前分支没有流程文件，unreadable 是流程文件在但读不了、结构不对，这两种没有下面两项 */
+  status: EFlowStatus | 'none' | 'unreadable'
   /** 执行过的任务，按清单的顺序；有派出过的轮次的，和每一轮都已取消的；没有就不返回 */
   executed_list?: IExecutedTaskItem[]
   /** 没执行的任务名，按清单的顺序：一轮都没派出过的；没有就不返回 */
   unexecuted_list?: string[]
 }
 
-/** 往下执行的结果，也是入口对外的返回 */
+/** 入口的最终回复：任务和各类去重后的过程记录逐条分行，核对条数和内容后写全，提交确认时展示过的也要写 */
 export interface IFlowRunResult {
   /** 流程进度，返回时最新的，见 IFlowProgressInfo */
   progress: IFlowProgressInfo
@@ -435,6 +461,8 @@ export interface IFlowRunResult {
   errors?: string[]
   /** 总结：不管停在哪，有过程记录或者提交信息就返回，都没有时不返回，见 TFlowSummaryInfo */
   summary?: TFlowSummaryInfo
+  /** 返回时流程是进行中的才有，写在返回的最后：告诉用户之后要接着做或者要提交，说「继续」重新进入流程 */
+  resume_hint?: string
 }
 
 /** 等后台交回时等来的用户的话 */
@@ -523,6 +551,8 @@ export interface ICommitConfirmReplyResult {
   declined?: true
   /** 用户说要改：要改的内容 */
   change?: string
+  /** 明确要求改完后暂停，等变更和相应的回归、审查完成；单说先别提交不算 */
+  pause_after_change?: true
   /** 停派的文档用户先处理好了为 true：解除停派，积压的轮次派完再回到确认提交 */
   docs_fixed?: true
 }
@@ -625,7 +655,7 @@ export interface IChangeItem {
 export interface IProjectItem {
   /** 项目名，实现任务名是 implement_<项目名> */
   name: string
-  /** 有没有页面：有页面的实现分逻辑、交互、样式和布局三轮 */
+  /** 有没有页面：有页面的实现在逻辑之外再排交互一轮，清单里排了出稿的再排样式和布局一轮 */
   has_page: boolean
 }
 
@@ -693,8 +723,6 @@ export interface IAffectSourceInfo {
   extra: unknown[]
   /** 用户确认时要改的方案；没有时不给 */
   change?: IFollowUpItem
-  /** 聊需求、聊技术入参里带着的、不是方案的内容：清单只排到聊技术为止时，还没排出来的场景的内容先放在那里；技术聊完时给 */
-  carried?: string[]
 }
 
 /** 写入受影响任务时要用的信息 */
@@ -707,8 +735,6 @@ export interface IAffectContextInfo {
   scene_type?: EImplementScene
   /** 从哪来的，写进异常信息「<来源>带出的内容没有任务能接」：哪一场返回的，或者变更 */
   from: string
-  /** 清单只排到聊技术为止时为 true：没有任务能接的先放在聊需求、聊技术那一轮 */
-  until_tech: boolean
   /** 这次变更当场加的讨论任务：里面只有这次聊定的变更，当场建执行测试、CR 取方案时不算聊过；没有时不传 */
   new_discuss_keys?: string[]
 }
@@ -743,7 +769,7 @@ export interface IAffectedTaskItem {
   declined?: true
 }
 
-/** 写文档派出过之后才定的一样结果：聊完的 CR 方案给写技术文档、出稿的稿子给写 UI 文档 */
+/** 写文档派出过之后才定的一样结果：复杂档聊完的 CR 方案给写技术文档、出稿的稿子给写 UI 文档；一般档只有一个写文档任务，后来才聊完的哪一场方案、后来才出的稿子都给它 */
 export interface IDocFillItem {
   /** 写文档任务的任务名 */
   key: string
@@ -792,4 +818,8 @@ export interface ITaskArrangeInfo {
   until_tech?: true
   /** 这一批里要接着聊的场景：聊过的也按没做完算，等它的轮次写代指；没有时不传 */
   reopen?: EDiscussScene[]
+  /** 简单档要排执行测试为 true：动了业务逻辑，或者调用者主动要求测，见 isTestNeeded；默认不排，聊过测试方案的不看它、一定排；一般、复杂档不看它 */
+  needs_test?: true
+  /** 一般档要排出稿为 true：调用者提到要出稿，见 isDesignNeeded；默认不排；复杂档有页面就排，不看它 */
+  needs_design?: true
 }

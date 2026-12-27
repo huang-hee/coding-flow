@@ -60,13 +60,16 @@ const IMPLEMENT_STAGE_SCENES: Record<string, EDiscussScene[]> = {
   $design_discuss: [],
 }
 
-/** 每个项目的实现排清单时的几轮等谁：逻辑等聊技术；有页面的交互再等聊 UI，样式和布局再等出稿 */
+/** 每个项目的实现排清单时的几轮等谁：逻辑等聊技术；有页面的交互再等聊 UI，样式和布局再等出稿，清单里没排出稿的不排这一轮 */
 const IMPLEMENT_ROUND_WAITS: Record<'page' | 'logic', `$${string}`[][]> = {
   logic: [['$tech_discuss']],
   page: [['$tech_discuss'], ['$tech_discuss', '$ui_discuss'], ['$tech_discuss', '$design_discuss']],
 }
 
-/** 写文档任务：任务名、角色，复杂档各写一份的文件名和模板 */
+/** 一般档的写文档任务名：只有这一个，各场方案和设计稿清单都由它写进 spec.md */
+export const WRITE_SPEC_KEY = 'write_spec'
+
+/** 复杂档的写文档任务，一场一个：任务名、角色、文件名和模板 */
 const WRITE_TASKS: Partial<Record<EDiscussScene, { key: string; agent: EAgentPositionType; file: string; template: string }>> = {
   [EDiscussScene.REQUIREMENT]: { key: 'write_req_spec', agent: EAgentPositionType.PD_ASSISTANT, file: 'spec_req.md', template: './templates/requirement.md' },
   [EDiscussScene.TECH]: { key: 'write_tech_spec', agent: EAgentPositionType.ENGINEER, file: 'spec_tech.md', template: './templates/spec-tech.md' },
@@ -87,21 +90,31 @@ export function isImplementKey(key: string): boolean {
 }
 
 /**
- * 取一场的写文档任务名
+ * 取一场的写文档任务名：一般档哪一场都是 WRITE_SPEC_KEY；复杂档一场一个，见 WRITE_TASKS
  * @param scene 场景
+ * @param rank 档位
  * @returns 任务名；这一场没有写文档任务时返回 undefined
  */
-export function getWriteKey(scene: EDiscussScene): string | undefined {
-  return WRITE_TASKS[scene]?.key
+export function getWriteKey(scene: EDiscussScene, rank: EFlowRank): string | undefined {
+  return rank === EFlowRank.NORMAL ? WRITE_SPEC_KEY : WRITE_TASKS[scene]?.key
 }
 
 /**
- * 看一个任务是不是写文档任务，是的话写的是哪一场
+ * 看一个任务是不是复杂档一场一个的写文档任务，是的话写的是哪一场
  * @param key 任务名
- * @returns 写的场景；不是写文档任务时返回 undefined
+ * @returns 写的场景；不是的返回 undefined，一般档的写文档任务也返回 undefined
  */
 export function getWriteScene(key: string): EDiscussScene | undefined {
   return SCENE_ORDER.find((scene) => WRITE_TASKS[scene]?.key === key)
+}
+
+/**
+ * 看一个任务是不是写文档任务：一般档的那一个，或者复杂档一场一个的；写总结不算
+ * @param key 任务名
+ * @returns 是写文档任务为 true
+ */
+export function isWriteKey(key: string): boolean {
+  return key === WRITE_SPEC_KEY || getWriteScene(key) !== undefined
 }
 
 /**
@@ -115,7 +128,8 @@ export function getImplementStage(wait: IRoundItem['wait']): `$${string}` | unde
 
 /**
  * 排清单时的一轮的内容用哪几场的方案，按任务名查，每个项目的实现再看等谁；排清单写明确内容、一轮由哪几部分组成（见 getRoundParts）都从这里取
- *  - 讨论任务：见 DISCUSS_USES；写文档任务：自己那一场，写技术文档另带 CR 方案
+ *  - 讨论任务：见 DISCUSS_USES
+ *  - 写文档任务：一般档的那一个用全部场景；复杂档的用自己那一场，写技术文档另带 CR 方案
  *  - 每个项目的实现：见 IMPLEMENT_STAGE_SCENES
  *  - 出稿、执行测试、CR：见 CONTENT_SCENES
  *  - 简单档的实现、执行测试、CR 看聊过哪几场，不在这里取，见 getSimpleContentScenes
@@ -128,6 +142,7 @@ export function getContentScenes(key: string, wait?: IRoundItem['wait']): EDiscu
   // 讨论任务、写文档任务
   const discuss = SCENE_ORDER.find((scene) => DISCUSS_KEYS[scene] === key)
   if (discuss) return DISCUSS_USES[discuss]
+  if (key === WRITE_SPEC_KEY) return SCENE_ORDER
   const write = getWriteScene(key)
   if (write) return write === EDiscussScene.TECH ? [EDiscussScene.TECH, EDiscussScene.REVIEW] : [write]
   // 每个项目的实现：按等谁认
@@ -197,19 +212,20 @@ function buildSchemeContent(schemes: ISchemeItem[], scenes: EDiscussScene[]): st
 }
 
 /**
- * 排清单时一个任务等谁，按清单现在有的任务；每个项目的实现见 IMPLEMENT_ROUND_WAITS，简单档的实现不等
- *  - 写文档：对应的讨论；一般档都写进 spec.md，再等清单里排在前面的每一个写文档任务
+ * 排清单时一个任务等谁，按清单现在有的任务；每个项目的实现见 IMPLEMENT_ROUND_WAITS
+ *  - 写文档：复杂档等对应的讨论；一般档只写一次，等清单里的全部讨论和出稿，没排出稿的只等讨论
  *  - 出稿：聊需求、聊 UI
  *  - 执行测试：全部实现、出稿，清单里的聊需求、技术、UI、测试
  *  - CR：全部实现、出稿、执行测试，清单里的全部讨论
  *  - 写总结、提交推送：清单里排在它前面的全部任务
- *  - 简单档不等讨论任务：聊过的讨论排清单时都已完成，变更聊完追加的轮次也是已返回；当场建的任务同样只写清单里有的
- * @param keys 清单里的任务名，按清单先后，要算的任务也在里面
+ *  - 简单档：实现、执行测试、CR 等内容用到的那几场讨论，聊完了的也写着，这场讨论之后再追加轮次，等它的任务跟着被挡住；没用到的替代方案不等
+ * @param tasks 当前清单，按清单先后，要算的任务也在里面
  * @param key 要算的任务
  * @param rank 档位
  * @returns 等的任务
  */
-export function getArrangedWait(keys: string[], key: string, rank: EFlowRank): `$${string}`[] {
+export function getArrangedWait(tasks: { key: string }[], key: string, rank: EFlowRank): `$${string}`[] {
+  const keys = tasks.map((task) => task.key)
   const discuss_keys: string[] = Object.values(DISCUSS_KEYS)
   const listed = (scenes: EDiscussScene[]) =>
     rank === EFlowRank.SIMPLE ? [] : scenes.map((scene) => DISCUSS_KEYS[scene]).filter((item) => keys.includes(item))
@@ -217,8 +233,9 @@ export function getArrangedWait(keys: string[], key: string, rank: EFlowRank): `
   const design_keys = keys.filter((item) => item === 'design_discuss')
   const before = keys.slice(0, keys.indexOf(key))
   const res = (() => {
+    if (key === WRITE_SPEC_KEY) return [...listed(SCENE_ORDER), ...design_keys]
     const write = getWriteScene(key)
-    if (write) return [DISCUSS_KEYS[write], ...(rank === EFlowRank.NORMAL ? before.filter((item) => getWriteScene(item) !== undefined) : [])]
+    if (write) return [DISCUSS_KEYS[write]]
     if (key === 'design_discuss') return listed([EDiscussScene.REQUIREMENT, EDiscussScene.UI])
     if (key === 'run_test')
       return [...implement_keys, ...design_keys, ...listed([EDiscussScene.REQUIREMENT, EDiscussScene.TECH, EDiscussScene.UI, EDiscussScene.TEST])]
@@ -226,6 +243,11 @@ export function getArrangedWait(keys: string[], key: string, rank: EFlowRank): `
     if (key === 'flow_summary' || key === 'commit_push') return rank === EFlowRank.SIMPLE ? before.filter((item) => !discuss_keys.includes(item)) : before
     return []
   })()
+  // 简单档：按内容的取法选方案，选中的那几场讨论都等，聊完了的也写着
+  if (rank === EFlowRank.SIMPLE) {
+    const available = SCENE_ORDER.filter((scene) => keys.includes(DISCUSS_KEYS[scene]))
+    res.push(...getSimpleContentScenes(key, available).map((scene) => DISCUSS_KEYS[scene]))
+  }
   return res.map((item): `$${string}` => `$${item}`)
 }
 
@@ -272,34 +294,48 @@ function buildDiscussTask(scene: EDiscussScene, info: ITaskArrangeInfo): TArrang
 }
 
 /**
- * 生成写文档任务，一场一个，内容是那一场的方案
- *  - 复杂档：每场各写一份，write-file 新建，带模板
- *  - 一般档：都写进 spec.md，第一个 write-file 新建，后面的 update-file 补；不给模板
+ * 生成复杂档的写文档任务，一场一个，各写一份：内容是那一场的方案，write-file 新建，带模板
  * @param scenes 要写文档的场景，按清单先后
  * @param info 排清单要用的信息
  * @returns 写文档任务，按场景先后，等待由调用方按清单写
  */
 function buildWriteTasks(scenes: EDiscussScene[], info: ITaskArrangeInfo): TArrangedTaskItem[] {
-  const { rank, branch, schemes } = info
-  const file_path = `./.coding-flow/${branch}/spec.md`
-  return scenes.flatMap((scene, index): TArrangedTaskItem[] => {
+  const { branch, schemes } = info
+  return scenes.flatMap((scene): TArrangedTaskItem[] => {
     const write = WRITE_TASKS[scene]
     if (!write) return []
     const content = buildSchemeContent(schemes, getContentScenes(write.key))
-    const task = { key: write.key, agent: write.agent, background: true as const }
-    // 复杂档：各写一份，入参按 write-file 的先后：写入内容、产物落点、参考模板
-    if (rank === EFlowRank.COMPLEX)
-      return [
-        {
-          ...task,
-          items: [{ skill: ESkillName.WRITE_FILE }],
-          build: (_, ref) => [ref ?? content, `./.coding-flow/${branch}/${write.file}`, write.template],
-        },
-      ]
-    // 一般档：都写进 spec.md；第一个新建，后面的补
-    if (index === 0) return [{ ...task, items: [{ skill: ESkillName.WRITE_FILE }], build: (_, ref) => [ref ?? content, file_path] }]
-    return [{ ...task, items: [{ skill: ESkillName.UPDATE_FILE }], build: (_, ref) => [file_path, ref ?? content] }]
+    // 入参按 write-file 的先后：写入内容、产物落点、参考模板
+    return [
+      {
+        key: write.key,
+        agent: write.agent,
+        background: true,
+        items: [{ skill: ESkillName.WRITE_FILE }],
+        build: (_, ref) => [ref ?? content, `./.coding-flow/${branch}/${write.file}`, write.template],
+      },
+    ]
   })
+}
+
+/**
+ * 生成一般档的写文档任务：只有一个，讨论都聊完、排了出稿的等稿子也出完之后写一次，由 engineer 写
+ *  - 内容是各场的方案，排了出稿的再加设计稿清单，见 getRoundParts；write-file 新建 spec.md，不给模板
+ *  - 聊的过程中不提前派出：每聊完一场，那一场的方案换进这一轮，见 fillSettledParts
+ * @param info 排清单要用的信息
+ * @returns 写文档任务，等待由调用方按清单写
+ */
+function buildSpecTask(info: ITaskArrangeInfo): TArrangedTaskItem {
+  const { branch, schemes } = info
+  const content = buildSchemeContent(schemes, getContentScenes(WRITE_SPEC_KEY))
+  // 入参按 write-file 的先后：写入内容、产物落点
+  return {
+    key: WRITE_SPEC_KEY,
+    agent: EAgentPositionType.ENGINEER,
+    background: true,
+    items: [{ skill: ESkillName.WRITE_FILE }],
+    build: (_, ref) => [ref ?? content, `./.coding-flow/${branch}/spec.md`],
+  }
 }
 
 /**
@@ -369,10 +405,9 @@ export function buildCommitTask(branch: string): INewTaskItem {
  * @returns 写好等待的清单
  */
 function withArrangedWaits<T extends INewTaskItem>(task_list: T[], rank: EFlowRank): T[] {
-  const keys = task_list.map(({ key }) => key)
   return task_list.map((task) => {
     if (task.key.startsWith('implement_') || task.status === ETaskStatus.DONE) return task
-    const wait = getArrangedWait(keys, task.key, rank)
+    const wait = getArrangedWait(task_list, task.key, rank)
     return wait.length > 0 ? { ...task, items: task.items.map((round) => ({ ...round, wait })) } : task
   })
 }
@@ -385,6 +420,25 @@ function withArrangedWaits<T extends INewTaskItem>(task_list: T[], rank: EFlowRa
  * @returns 读出的内容；读不出时返回 undefined
  */
 export declare function readContextContent(key: string): string | undefined
+
+/**
+ * 模型执行：简单档看要不要排执行测试，默认不排，下面有一条就排；聊过测试方案的一定排，不用看
+ *  - 动了业务逻辑：判法和定档位的第 1 步一样，见 evaluateRank
+ *  - 调用者主动要求测
+ * @param schemes 已经聊出来的各场景方案，后来的变更也算在里面
+ * @returns 要排为 true
+ */
+export declare function isTestNeeded(schemes: ISchemeItem[]): boolean
+
+/**
+ * 模型执行：一般档看要不要排出稿，默认不排，调用者提到要出稿才排
+ *  - 主动说了要出设计稿、交互稿的算
+ *  - 聊 UI 时问到设计稿怎么交付、答的是要出的算
+ * @param schemes 已经聊出来的各场景方案
+ * @param content 这次的内容：变更里说的，或者这一场聊完的方案；没有时不传
+ * @returns 要排为 true
+ */
+export declare function isDesignNeeded(schemes: ISchemeItem[], content?: string[]): boolean
 
 /**
  * 简单档一个任务的内容：按 getSimpleContentScenes 取聊过的方案，按它的先后，一份一项；一份都没有时由主会话从上下文里读，见 readContextContent
@@ -417,7 +471,7 @@ function toContentParam(content: string[], ref?: typeof PROMPT_REF): TParamValue
 
 /**
  * 简单档排讨论任务之后的清单：不写文档、没有总结、不补聊别的场景
- *  - 聊过需求、技术、UI 任一场（聊没聊测试、CR 都一样）：实现、执行测试、CR、提交推送，一开始全排上
+ *  - 聊过需求、技术、UI 任一场：实现、CR、提交推送，一开始全排上；执行测试默认不排，动了业务逻辑、调用者主动要求测（见 ITaskArrangeInfo.needs_test）或者聊过测试方案的才排
  *  - 只聊测试：执行测试；只聊 CR：CR；测试和 CR：执行测试、CR。后面用到哪个任务当场建哪个，见 addNextRounds
  *  - 内容：各任务用哪几场的方案见 getSimpleContentScenes；能立即执行的写明文，还要等的写方案明文加一个代指，代指之后换成实现结果、给 CR 的汇总
  *  - 一个任务对应的方案和替代的都没有：主会话从上下文里读，读不出的那一项不写，见 readContextContent
@@ -425,7 +479,7 @@ function toContentParam(content: string[], ref?: typeof PROMPT_REF): TParamValue
  * @returns 讨论任务之后的清单，按流程先后，等待由调用方按清单写
  */
 function arrangeSimpleTasks(info: ITaskArrangeInfo): TArrangedTaskItem[] {
-  const { branch, schemes } = info
+  const { branch, schemes, needs_test } = info
   const chatted = schemes.map(({ scene }) => scene)
   const has_implement = [EDiscussScene.REQUIREMENT, EDiscussScene.TECH, EDiscussScene.UI].some((scene) => chatted.includes(scene))
   const res: TArrangedTaskItem[] = []
@@ -437,8 +491,8 @@ function arrangeSimpleTasks(info: ITaskArrangeInfo): TArrangedTaskItem[] {
       build: (_, ref) => [EImplementScene.REQ, toContentParam(content, ref) ?? '', branch],
     })
   }
-  // 执行测试：有实现或者聊过测试
-  if (has_implement || chatted.includes(EDiscussScene.TEST)) {
+  // 执行测试：聊过测试的排；有实现的默认不排，动了业务逻辑或者调用者主动要求测才排
+  if ((has_implement && needs_test) || chatted.includes(EDiscussScene.TEST)) {
     const content = buildSimpleContent('run_test', schemes)
     res.push({
       ...buildRunTestTask(PROMPT_REF, EFlowRank.SIMPLE),
@@ -458,7 +512,11 @@ function arrangeSimpleTasks(info: ITaskArrangeInfo): TArrangedTaskItem[] {
 /**
  * 按档位排任务清单，给出整张清单，已经在流程里的由调用方跳过
  *  - 简单档：聊过的场景记已完成，后面的任务见 arrangeSimpleTasks
- *  - 一般、复杂档：聊需求 → 写需求文档 → 聊技术 → 写技术方案 → 实现（每个项目一个）→ 聊 UI → 写 UI 方案 → 出稿 → 聊测试 → 写测试方案 → 聊 CR 方案 → 执行测试 → CR → 写总结 → 提交推送；没有页面时去掉聊 UI、写 UI 方案、出稿，聊过的照样排
+ *  - 复杂档：聊需求 → 写需求文档 → 聊技术 → 写技术方案 → 实现（每个项目一个）→ 聊 UI → 写 UI 方案 → 出稿 → 聊测试 → 写测试方案 → 聊 CR 方案 → 执行测试 → CR → 写总结 → 提交推送；没有页面时去掉聊 UI、写 UI 方案、出稿，聊过的照样排
+ *  - 一般档：聊需求 → 聊技术 → 实现（每个项目一个）→ 聊 UI → 出稿 → 聊测试 → 聊 CR 方案 → 写文档 → 执行测试 → CR → 写总结 → 提交推送
+ *    - 文档只写一次，见 buildSpecTask
+ *    - 出稿默认不排，有页面、调用者提到要出稿（见 ITaskArrangeInfo.needs_design）才排；没排出稿的，实现不排样式和布局那一轮，页面按 UI 方案做
+ *    - 没有页面时去掉聊 UI、出稿，聊过的照样排
  *  - 只排到聊技术为止的：聊需求、聊技术，以及已经聊过的 UI、测试、CR 方案记已完成，各在自己的位置上；写文档等技术聊完、档位最终确定之后再排
  *  - 等待：见 getArrangedWait 和 IMPLEMENT_ROUND_WAITS
  *  - 内容：能立即执行的轮次写明确的内容，其余写代指，见 settleContent
@@ -466,7 +524,7 @@ function arrangeSimpleTasks(info: ITaskArrangeInfo): TArrangedTaskItem[] {
  * @returns 整张清单，按流程先后
  */
 export function arrangeTasks(info: ITaskArrangeInfo): INewTaskItem[] {
-  const { rank, branch, schemes, projects, until_tech, reopen } = info
+  const { rank, branch, schemes, projects, until_tech, reopen, needs_design } = info
   const chatted = schemes.map(({ scene }) => scene)
   // 只排到聊技术为止：聊需求、聊技术，聊过的别的场景记已完成
   if (until_tech) {
@@ -485,16 +543,23 @@ export function arrangeTasks(info: ITaskArrangeInfo): INewTaskItem[] {
       ),
       reopen,
     )
-  // 一般、复杂档：有页面的项目才排 UI 和出稿，聊过的 UI 照样排；写文档的场景按清单先后
+  // 一般、复杂档：有页面的项目才排 UI，聊过的 UI 照样排
   const has_page = projects.some(({ has_page }) => has_page)
   const listed = SCENE_ORDER.filter((scene) => scene !== EDiscussScene.UI || has_page || chatted.includes(scene))
-  const writes = buildWriteTasks([EDiscussScene.REQUIREMENT, EDiscussScene.TECH, ...(has_page ? [EDiscussScene.UI] : []), EDiscussScene.TEST], info)
-  const writeOf = (scene: EDiscussScene) => writes.filter(({ key }) => key === WRITE_TASKS[scene]?.key)
   const discussOf = (scene: EDiscussScene) => (listed.includes(scene) ? [buildDiscussTask(scene, info)] : [])
-  // 实现：每个项目一个，聊完技术就在后台派，不等文档；有页面的三轮：逻辑、交互、样式和布局，样式和布局的内容是出稿的结果
+  // 出稿：有页面才有；复杂档都排，一般档调用者提到要出稿才排
+  const has_design = has_page && (rank === EFlowRank.COMPLEX || needs_design === true)
+  // 写文档：复杂档一场一个，按清单先后排在各自的讨论后面；一般档只有一个，排在讨论后面
+  const writes =
+    rank === EFlowRank.COMPLEX
+      ? buildWriteTasks([EDiscussScene.REQUIREMENT, EDiscussScene.TECH, ...(has_page ? [EDiscussScene.UI] : []), EDiscussScene.TEST], info)
+      : []
+  const writeOf = (scene: EDiscussScene) => writes.filter(({ key }) => key === WRITE_TASKS[scene]?.key)
+  const spec_tasks = rank === EFlowRank.NORMAL ? [buildSpecTask(info)] : []
+  // 实现：每个项目一个，聊完技术就在后台派，不等文档；有页面的再排交互，排了出稿的再排样式和布局，样式和布局的内容是出稿的结果
   const implement_tasks: TArrangedTaskItem[] = projects.map(({ name, has_page: page }) => {
     const key = `implement_${name}`
-    const waits = IMPLEMENT_ROUND_WAITS[page ? 'page' : 'logic']
+    const waits = IMPLEMENT_ROUND_WAITS[page ? 'page' : 'logic'].filter((wait) => has_design || !wait.includes('$design_discuss'))
     return {
       key,
       agent: EAgentPositionType.ENGINEER,
@@ -505,7 +570,7 @@ export function arrangeTasks(info: ITaskArrangeInfo): INewTaskItem[] {
     }
   })
   // 出稿：后台，一轮；入参按 design-ui 的先后：内容（需求方案和 UI 方案）、要求
-  const design_tasks: TArrangedTaskItem[] = has_page
+  const design_tasks: TArrangedTaskItem[] = has_design
     ? [
         {
           key: 'design_discuss',
@@ -531,6 +596,7 @@ export function arrangeTasks(info: ITaskArrangeInfo): INewTaskItem[] {
         ...discussOf(EDiscussScene.TEST),
         ...writeOf(EDiscussScene.TEST),
         ...discussOf(EDiscussScene.REVIEW),
+        ...spec_tasks,
         buildRunTestTask(PROMPT_REF, rank),
         buildReviewTask(PROMPT_REF),
         buildSummaryTask(info),

@@ -120,7 +120,7 @@
         <mxCell id="v29" value="首聊：新需求都先过 deep-discuss，聊完把方案、需求名、分支、档位一次交用户确认，确认前不切分支、不建文件。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="1044" width="1114" height="24" />
         </mxCell>
-        <mxCell id="v30" value="档位：看动没动业务逻辑、改法几种、涉及几个模块。简单档不写文档；一般档写进一份；复杂档需求、技术、UI、测试各一份。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
+        <mxCell id="v30" value="档位：看动没动业务逻辑、改法几种、涉及几个模块，方案超过 10 条、30 条的再往上定。简单档不写文档；一般档都聊完后写进一份；复杂档需求、技术、UI、测试各一份。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="88" y="1076" width="1114" height="24" />
         </mxCell>
         <mxCell id="v31" value="轮次：待派发、已派发、已返回、已取消。一个任务同一时间只有一轮在跑。做完的不改，变动追加新的一轮。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontFamily=PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, sans-serif;fontSize=14;fontColor=#33384A;fontStyle=0;spacing=0;" vertex="1" parent="1">

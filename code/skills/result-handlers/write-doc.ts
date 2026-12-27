@@ -1,4 +1,4 @@
-/** @module write-file、update-file 返回的处理，写需求、技术、UI、测试文档和写总结共用；只有一般、复杂档有写文档：写成了、有几条没改上、没写成、停派；返回里列的调整由 handleReturnAdjustments 处理 */
+/** @module write-file、update-file 返回的处理，一般档的写文档、复杂档的写需求、技术、UI、测试文档和写总结共用；只有一般、复杂档有写文档：写成了、有几条没改上、没写成、停派；返回里列的调整由 handleReturnAdjustments 处理 */
 
 import { ERoundStatus, IFlowInfo, TRunFlowInfo } from '../../types/common'
 import { EUpdateFileStatus, EWriteFileStatus, IUpdateFileResult, IWriteFileResult } from '../../types/operate-file'

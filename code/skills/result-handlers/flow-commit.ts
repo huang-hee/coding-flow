@@ -41,7 +41,7 @@ declare function decideCommitFailure(result: ISkillResult<IFlowCommitResult>): P
 
 /**
  * flow-commit 返回的处理，三个档位一样；这一轮、任务、流程在调技能之前已经写成已返回、已完成、完成
- *  - 提交上了，推没推上去都一样：什么都不写，流程结束；提交号、合并请求链接由往下执行带进返回的提交信息，没推上去的写明没推送
+ *  - 提交上了：保持完成状态，提交信息由入口带进返回，推送失败的原因跟着异常列表返回
  *  - 流程没有改动任何项目文件，返回没有可提交的改动：什么都不写，流程结束
  *  - 其余没提交上的：回退，这一轮改回待派发，入参保持上次汇总的内容、不改回代指，任务跟着改回未完成，流程改回进行中，这次给过程记录打上的完成标记一起撤掉，不新增轮次
  *    - 原因是流程的改动引起的：给实现追加一轮 bug-fix，写清原因；之后照规则回归、再审，走到提交用回退的这一轮，派出前补上回退之后的改动，再问一次确认，见 fillRefParams
@@ -56,8 +56,9 @@ export async function handleFlowCommitResult(flow: TRunFlowInfo, item: IRoundRes
   const { key, id } = item
   const result = item.result as ISkillResult<IFlowCommitResult>
   const status = result.data?.status
-  // 提交上了：流程结束
-  if (status === EFlowCommitStatus.PUSHED || status === EFlowCommitStatus.COMMITTED) return { write_list: [] }
+  if (status === EFlowCommitStatus.PUSHED || status === EFlowCommitStatus.COMMITTED) {
+    return { write_list: [], ...(result.reason ? { errors: [result.reason] } : {}) }
+  }
   // 流程没有改动任何项目文件，也没有可提交的：流程结束
   if (!hasProjectFileChanged(flow) && isNothingToCommit(result)) return { write_list: [] }
   const reason = result.reason ?? '没有给出原因'

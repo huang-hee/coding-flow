@@ -1,4 +1,4 @@
-/** @module 调整轮次，三个档位共用一条规则，先找到用到这块内容的那一轮，再看它的状态：待派发的换进它的内容，撤光了记已取消；正在跑的改它的入参，给那个实例发消息；已返回的并进这个任务待派发的那一轮，没有的追加一轮、只写这次变的。执行测试、CR 正在跑时要改代码的不动它，实现做完再加轮次，见 addNextRounds；写文档派出过之后才定的 CR 方案、稿子追加给它，见 appendDocResults；要补聊的放进对应的讨论，见 routeChange；清单里没有实现任务、又要改代码的补上实现，见 fillImplementTasks */
+/** @module 调整轮次，三个档位共用一条规则，先找到用到这块内容的那一轮，再看它的状态：待派发的换进它的内容，撤光了记已取消；正在跑的改它的入参，给那个实例发消息；已返回的并进这个任务待派发的那一轮，没有的追加一轮、只写这次变的；已返回、任务另有一轮在跑的，现在就改还是等它做完再改由主会话二选一。执行测试、CR 正在跑时要改代码的不动它，实现做完再加轮次，见 addNextRounds；写文档派出过之后才定的 CR 方案、稿子追加给它，见 appendDocResults；要补聊的放进对应的讨论，见 routeChange；清单里没有实现任务、又要改代码的补上实现，见 fillImplementTasks */
 
 import { EFlowRank, ERoundStatus, ESkillName, ETaskStatus, IFlowInfo, IRoundItem, ITaskItem, TParamValue, TRunFlowInfo } from '../../types/common'
 import { EDiscussScene } from '../../types/deep-discuss'
@@ -23,12 +23,21 @@ import {
   TContentPartKind,
   TFlowWriteItem,
 } from '../../types/start-flow'
-import { buildImplementTask, DISCUSS_KEYS, getArrangedWait, getImplementStage, isAppendedRound, isImplementKey, SCENE_NAMES } from './arrange-tasks'
-import { findQueuedRound, hasPendingRound, isCheckDeclined, isClosedRound, isDeclineReason, PROMPT_REF } from './common'
+import {
+  buildImplementTask,
+  DISCUSS_KEYS,
+  getArrangedWait,
+  getImplementStage,
+  isAppendedRound,
+  isImplementKey,
+  isTestNeeded,
+  SCENE_ORDER,
+} from './arrange-tasks'
+import { findQueuedRound, hasPendingRound, isCheckDeclined, isClosedRound, isDeclineReason, isUnusedTask, PROMPT_REF } from './common'
 import { hasProjectFileChanged } from './next-step'
 import { fetchSettledParts, getRoundParts, isPartSettled, isPartsRound, readPartKind } from './settle-parts'
 
-/** 先放在讨论那一轮的内容开头的标记：清单只排到聊技术为止时没有任务能接的，以及还没聊的讨论收到的别的场景的内容 */
+/** 放在讨论那一轮的内容开头的标记：还没聊的讨论收到的别的场景的内容 */
 const STASH_MARK = '其他场景内容：'
 
 /** 下一步的任务：执行测试、CR、写总结、提交推送，按清单先后；只在前面的任务做完时加轮次，见 addNextRounds */
@@ -57,21 +66,12 @@ const CONTENT_INDEXES: Partial<Record<ESkillName, number>> = {
 }
 
 /**
- * 给先放着的内容开头标上「其他场景内容：」
- * @param content 先放着的内容
+ * 给还没聊的讨论收到的别的场景的内容开头标上「其他场景内容：」
+ * @param content 别的场景带来的内容
  * @returns 带标记的内容
  */
 export function markStash(content: string): string {
   return `${STASH_MARK}${content}`
-}
-
-/**
- * 从入参里取出先放着的内容：只取开头带「其他场景内容：」的，去掉标记
- * @param values 入参里的内容
- * @returns 先放着的内容
- */
-export function readStash(values: TParamValue[]): string[] {
-  return values.filter((value): value is string => typeof value === 'string' && value.startsWith(STASH_MARK)).map((value) => value.slice(STASH_MARK.length))
 }
 
 /**
@@ -137,32 +137,45 @@ declare function replaceChangedContent(
 
 /**
  * 模型执行：看执行测试、CR 这一轮的内容里，补的用例、要审的那处是不是都撤光了：只剩聊过的方案、从项目上下文和历史对话里读的方案、代指；还有别的要它测、要它审的（比如这次的改动、接着测的用例）不算
- *  - 用户说过整个不用测、不用审之后才加的那一轮，这次的改动、接着测的用例也不算别的，只看补的还在不在；用户又说要测、要审的那句算补的
+ *  - 用户说过整个不用测、不用审之后才加的那一轮，和简单档清单里有实现、这次撤掉的是补的用例的执行测试那一轮，这次的改动、接着测的用例也不算别的，只看补的还在不在；用户又说要测、要审的那句算补的
  * @param content 撤掉之后的内容，一份一项
- * @param after_decline 是说过整个不用测、不用审之后才加的为 true
+ * @param supplement_only 只看补的还在不在的为 true：说过整个不用测、不用审之后才加的那一轮，简单档清单里有实现、这次撤掉的是补的用例的执行测试那一轮
  * @returns 撤光了为 true
  */
-declare function isSupplementGone(content: TParamValue[], after_decline: boolean): boolean
+declare function isSupplementGone(content: TParamValue[], supplement_only: boolean): boolean
 
 /**
- * 当场建的执行测试、CR，补的那处撤掉之后还要不要做
- *  - 只看为补的内容当场建的、还没派出过的那一轮：排清单时排的，清单里有提交推送，或者内容里有自己那一场的方案（测试方案、CR 方案），不算
+ * 执行测试、CR 补的那处撤掉之后，还没派出的那一轮还要不要做
+ *  - 只看为补的内容当场建的那一轮，前面有轮次派出过、后来追加的不算；内容里有自己那一场的方案（测试方案、CR 方案）的不算；清单里有提交推送的，这一轮是排清单时排的，也不算
+ *  - 简单档的执行测试，清单里有提交推送的也要看：简单档排清单时默认不排执行测试，有提交推送不说明这一轮是排清单时排的。内容里有测试方案的一定测，这一轮留着；没有测试方案的，补的用例撤光之后，按聊过的方案和后来的变更重新判一次要不要测（动了业务逻辑或者调用者主动要求测的要测，见 isTestNeeded），要测的这一轮留着，不用测的这一轮不做了。这一轮是排清单时排的，或者内容后面已经接上实现结果的，都这样判。简单档的执行测试这样判有三个前提，有一个前提不满足的，清单里有提交推送的这一轮留着，清单里没有提交推送的照最后一条「其余的」判：
+ *    - 清单里有实现任务，并且实现任务不是每一轮都已取消
+ *    - 这次撤掉的是补的用例；这一轮的内容因为别的原因变少的，不满足这个前提
+ *    - 这一轮撤掉之前的内容里没有测试方案；这次撤掉的是测试方案里的条目、把整份测试方案撤没了的，不满足这个前提
  *  - 用户说过整个不用测、不用审（见 isCheckDeclined）之后又为补的内容加的那一轮，别的都不看，补的撤光了就不做，回到不用测、不用审
- *  - 补的都撤光了的不做，见 isSupplementGone；CR 例外，项目里改过文件的本来就要审，照做。实现、执行测试还没做完、之后才改文件的，做完时再加，见 addNextRounds
+ *  - 其余的，补的都撤光了的不做，见 isSupplementGone；CR 例外，项目里改过文件的本来就要审，照做。实现、执行测试还没做完、之后才改文件的，做完时再加，见 addNextRounds
  * @param flow 流程信息
  * @param preview 清单
  * @param task 执行测试或者 CR
  * @param round 还没派出的那一轮
  * @param content 撤掉之后的内容，一份一项
+ * @param dropped 这次撤掉的是补的用例、要审的那处为 true；这一轮的内容因为别的原因变少的为 false
  * @returns 不做了为 true
  */
-function isSupplementDropped(flow: TRunFlowInfo, preview: ITaskItem[], task: ITaskItem, round: IRoundItem, content: TParamValue[]): boolean {
+function isSupplementDropped(flow: TRunFlowInfo, preview: ITaskItem[], task: ITaskItem, round: IRoundItem, content: TParamValue[], dropped: boolean): boolean {
   // 说过整个不用测、不用审之后加的
-  if (isCheckDeclined(flow, { ...task, items: task.items.filter(({ id }) => id < round.id) })) return isSupplementGone(content, true)
+  const check_key = task.key === 'run_test' ? 'run_test' : 'code_review'
+  if (isCheckDeclined(flow, check_key, { ...task, items: task.items.filter(({ id }) => id < round.id) })) return isSupplementGone(content, true)
   if (isAppendedRound(task, round)) return false
-  if (preview.some(({ key }) => key === 'commit_push')) return false
+  // 内容里有自己那一场的方案
   const own_scene = task.key === 'run_test' ? EDiscussScene.TEST : EDiscussScene.REVIEW
-  if (content.some((value) => readPartKind(value) === own_scene) || !isSupplementGone(content, false)) return false
+  if (content.some((value) => readPartKind(value) === own_scene)) return false
+  // 简单档的执行测试，清单里有实现、这次撤掉的是补的用例、撤掉之前的内容里没有测试方案：补的用例撤光了，按这一批写到这里的清单重新判要不要测
+  const has_implement = preview.some((item) => isImplementKey(item.key) && !isUnusedTask(item))
+  const had_scheme = getContent(round.params, round.skill ?? task.skill).some((value) => readPartKind(value) === own_scene)
+  if (flow.rank === EFlowRank.SIMPLE && task.key === 'run_test' && has_implement && dropped && !had_scheme)
+    return isSupplementGone(content, true) && !isTestNeeded(collectFlowSchemes({ ...flow, tasks: preview }, []))
+  // 其余的：排清单时排的、补的没撤光的照做
+  if (preview.some(({ key }) => key === 'commit_push') || !isSupplementGone(content, false)) return false
   return task.key === 'run_test' || !hasProjectFileChanged(flow as IFlowInfo)
 }
 
@@ -190,7 +203,7 @@ export function getDocPath(task: ITaskItem): string | undefined {
 }
 
 /**
- * 取任务写的文档停派的原因：写同一份文档的任务里有一个记了停派，都停；一般档都写 spec.md，一停全停，复杂档只停那一份
+ * 取任务写的文档停派的原因：写同一份文档的任务里有一个记了停派，都停；一般档写文档和写总结都写 spec.md，一停全停，复杂档只停那一份
  *  - 停派的不派出，也不卡别的任务：等它的算等到，流程记完成、看任务都做完没有时不算它
  * @param tasks 清单
  * @param task 任务；不写文档的不会停派
@@ -257,11 +270,7 @@ export function findGroupWaits(tasks: ITaskItem[], key: string): `$${string}`[] 
  * @returns 要等的任务
  */
 export function buildNextWait(tasks: ITaskItem[], key: string, rank: EFlowRank): `$${string}`[] {
-  const arranged = getArrangedWait(
-    tasks.map((item) => item.key),
-    key,
-    rank,
-  ).filter((name) => !isWaitingOn(tasks, name.slice(1), key))
+  const arranged = getArrangedWait(tasks, key, rank).filter((name) => !isWaitingOn(tasks, name.slice(1), key))
   return [...new Set([...arranged, ...findGroupWaits(tasks, key)])]
 }
 
@@ -290,7 +299,7 @@ export function arrangeCheckWaits(tasks: ITaskItem[], rank: EFlowRank): TFlowWri
     const before = order.slice(0, order.indexOf(key))
     const blocked = before.some((name) => hasPendingRound(tasks.find((task) => task.key === name)))
     if (running || queued.length === 0 || !blocked) return []
-    const arranged = getArrangedWait(keys, key, rank)
+    const arranged = getArrangedWait(tasks, key, rank)
     // 前面的不再等它，它等前面的
     const released = before.flatMap((name) =>
       queuedOf(name).flatMap((round) =>
@@ -411,12 +420,33 @@ function splitByChangeRound(item: IAffectedTaskItem, preview: ITaskItem[]): TLoc
 }
 
 /**
+ * 模型执行：看正在跑的执行测试、CR 这一轮是不是已经让它整轮停下交回了：用户说整个不用测、不用审时给它发过停下交回的消息、入参已经写成不用做了，见 declineCheck；换了会话的从这一轮的入参认
+ * @param task 执行测试或者 CR
+ * @param round 正在跑的那一轮
+ * @returns 已经让它停下交回了为 true
+ */
+declare function isStopRequested(task: ITaskItem, round: IRoundItem): boolean
+
+/**
+ * 模型执行：写着这块内容的那一轮已经返回、同一个任务另有一轮在跑，这次的改动什么时候改，主会话在两种里选一种，没有第三种
+ *  - 现在就改：落到在跑的那一轮，改它的入参、给那个实例发一条消息，它在这一轮里一起改；消息发不出去的改按等它做完再改
+ *  - 等它做完再改：不动在跑的那一轮；并进承接同一部分的待派发轮次，没有的追加一轮，只写这次变了什么，等在跑的那一轮返回再派
+ * @param task 任务
+ * @param running 正在跑的那一轮
+ * @param content 这次的内容
+ * @returns 现在就改为 true
+ */
+declare function isChangedNow(task: ITaskItem, running: IRoundItem, content: IAffectedTaskItem['content']): boolean
+
+/**
  * 给每一份影响找落到哪一轮，先看给的那一轮的状态，没给的看排清单时的那一轮；同一个任务同一轮的合成一条，内容按先后接上，去掉一模一样的
+ *  - 先定看哪一轮的状态：给实现的，写着原来那条变更的那一轮另外找（见 splitByChangeRound），找到的看那一轮；其余看给的那一轮。前面有没有轮次做过这块（done_before）、补的又说不要了的，仍看给的那一轮
  *  - 待派发：就是它
- *  - 正在跑，或者已返回、这个任务另有一轮在跑：落到在跑的那一轮，一次只给那个实例发一条消息
+ *  - 正在跑：落到它，一次只给那个实例发一条消息
+ *  - 已返回、已取消，这个任务另有一轮在跑：现在就改还是等它做完再改由主会话定，只有这两种，见 isChangedNow；现在就改的落到在跑的那一轮，等它做完再改的照任务没在跑的落
  *  - 已返回、任务没在跑：待派发的那一轮，见 findTargetRound；没有的追加一轮
- *  - 给实现的，写着原来那条变更的那一轮另外找（见 splitByChangeRound），只看那一轮自己：已返回的不落到别的在跑的轮次上。缺陷、CR 意见不发消息，按已返回的落
- *  - 执行测试、CR、写总结、提交推送：没有待派发的轮次时不在这里加，前面的任务做完时加，见 addNextRounds；执行测试、CR 正在跑、这次要改代码的，不打断、不改它的入参。例外是补的用例、要审的那处（不分类型的文本），照上面几条落；正在跑的那一轮后面有因为整个不用测、不用审而取消的，已经让它停下交回了，不落到它，按已返回的落
+ *  - 缺陷、CR 意见不发消息，按已返回的落
+ *  - 执行测试、CR、写总结、提交推送：没有待派发的轮次时不在这里加，前面的任务做完时加，见 addNextRounds；执行测试、CR 正在跑、这次要改代码的，不打断、不改它的入参。例外是补的用例、要审的那处（不分类型的文本），照待派发、正在跑、已返回这三条落，有正在跑的就落到它，不做二选一；正在跑的那一轮已经让它停下交回了的（后面有因为整个不用测、不用审而取消的轮次，或者说的时候后面没有排着的轮次、只给它发了停下交回的消息，见 isStopRequested），不落到它，按已返回的落
  *  - 补的用例、要审的那处，或者测试方案、CR 方案里的某一条又说不要了的（dropped）：写着它的那一轮正在跑的，落到它；已经返回的 CR、已取消的不处理，没有可撤的；其余照上面几条
  * @param affected_list 受影响的任务
  * @param preview 清单，已有的加这次新排的
@@ -436,13 +466,24 @@ function locateAffected(affected_list: IAffectedTaskItem[], preview: ITaskItem[]
     const is_next = NEXT_STEP_KEYS.includes(key)
     const is_check = CHECK_KEYS.some((name) => name === key)
     const texts = [content].flat().filter((item): item is string => typeof item === 'string')
-    // 给的那一轮派出过，任务有一轮在跑的；补的用例、要审的那处，给的那一轮取消了的也看在跑的
+    // 给的那一轮派出过：前面有轮次做过这块
     const done_before = is_change && (status === ERoundStatus.DOING || status === ERoundStatus.DONE)
-    const sees_running = done_before || (is_change && is_check && status !== ERoundStatus.TODO)
-    const running = sees_running && task.background ? task.items.find((round) => round.status === ERoundStatus.DOING) : undefined
-    const is_stopping = task.items.some((round) => running && round.id > running.id && isDeclineReason(round.skip_reason))
+    // 落到哪一轮看写着原来那条变更的那一轮，没有的看给的那一轮
+    const located = (written_id === undefined ? undefined : task.items.find((round) => round.id === written_id)) ?? given
+    const at = located?.status
+    // 那一轮派出过或者取消了的，看任务有没有一轮在跑；补的用例、要审的那处同样看
+    const sees_running =
+      is_change && (at === ERoundStatus.DOING || at === ERoundStatus.DONE || at === ERoundStatus.CANCELED || (is_check && at !== ERoundStatus.TODO))
+    const found = sees_running && task.background ? task.items.find((round) => round.status === ERoundStatus.DOING) : undefined
+    // 那一轮自己不在跑、任务另有一轮在跑：主会话定等它做完再改的，不看在跑的那一轮；执行测试、CR 不做二选一
+    const waits_done = !is_next && found !== undefined && found.id !== located?.id && !isChangedNow(task, found, content)
+    const running = waits_done ? undefined : found
+    const is_stopping =
+      running !== undefined &&
+      (task.items.some((round) => round.id > running.id && isDeclineReason(round.skip_reason)) || (is_check && isStopRequested(task, running)))
     const can_check = dropped ? status === ERoundStatus.DOING : is_check && !is_stopping
-    const can_change = is_next ? can_check : written_id === undefined || running?.id === written_id
+    // 实现、写文档、出稿：在跑的那一轮照上面定的落；执行测试、CR 只收补的
+    const can_change = !is_next || can_check
     const doing = can_change ? running : undefined
     const queued = is_next && running ? findQueuedRound(task) : findTargetRound(task, written_id ?? id, scene_type)
     const round = doing ?? queued
@@ -544,11 +585,13 @@ interface IMergeRoundOptions {
   done_before?: boolean
   /** 给执行测试、CR 的才给：撤掉补的内容后看这一轮还要不要做 */
   flow?: TRunFlowInfo
+  /** 这次的内容里有补的用例、要审的那处又说不要了的为 true */
+  dropped?: boolean
 }
 
 /**
  * 这次的内容并进待派发的那一轮，见 replaceChangedContent
- *  - 撤掉之后什么都不剩：这一轮记已取消，不管前面的轮次做没做过；当场建的执行测试、CR，补的都撤光了也算，见 isSupplementDropped
+ *  - 撤掉之后什么都不剩：这一轮记已取消，不管前面的轮次做没做过；执行测试、CR 补的都撤光了、这一轮不用做了的也记已取消，见 isSupplementDropped
  *  - 并进排队的实现那一轮，场景类型不一样的写成需求变更，见 canMergeScene；只是去掉了几条的不变
  * @param preview 清单
  * @param added_list 这次新排的任务，改入参时直接改它们
@@ -564,14 +607,14 @@ function mergeIntoRound(
   task: ITaskItem,
   round: IRoundItem,
   content: string[],
-  { scene_type = EImplementScene.REQ, parts = [], done_before = false, flow }: IMergeRoundOptions = {},
+  { scene_type = EImplementScene.REQ, parts = [], done_before = false, flow, dropped = false }: IMergeRoundOptions = {},
 ): TFlowWriteItem[] {
   const skill = round.skill ?? task.skill
   const existing = getContent(round.params, skill)
   const appended = !isPartsRound(preview, task, round)
   const merged = existing.length === 0 ? content : replaceChangedContent(existing, content, appended, parts, done_before)
-  // 什么都不剩、补的撤光了：记已取消
-  if (merged.length === 0 || (flow && merged.length < existing.length && isSupplementDropped(flow, preview, task, round, merged)))
+  // 什么都不剩，或者补的撤光了、不用做了：记已取消
+  if (merged.length === 0 || (flow && merged.length < existing.length && isSupplementDropped(flow, preview, task, round, merged, dropped)))
     return cancelRound(task, round, `不做了：${content.join('；')}`)
   const params = replaceContent(round.params, skill, merged)
   const only_removed = merged.every((value) => existing.includes(value))
@@ -694,7 +737,8 @@ function applyAffected(preview: ITaskItem[], added_list: INewTaskItem[], affecte
       unsent.push({ ...notice, content: task.key === 'code_review' ? content.filter((line) => !dropped.includes(line)) : content })
     } else {
       const parts = supplement ? [] : readRoundParts(preview, task, round, rank, fetched)
-      write_list.push(...mergeIntoRound(preview, added_list, task, round, content, { scene_type, parts, done_before, flow: isCheck(item) ? flow : undefined }))
+      const options = { scene_type, parts, done_before, flow: isCheck(item) ? flow : undefined, dropped: dropped.length > 0 }
+      write_list.push(...mergeIntoRound(preview, added_list, task, round, content, options))
     }
   }
   notices.forEach((notice, index) => {
@@ -704,7 +748,7 @@ function applyAffected(preview: ITaskItem[], added_list: INewTaskItem[], affecte
 }
 
 /**
- * 写文档派出过之后才定的结果追加给它：聊完的 CR 方案给写技术文档，出稿的稿子给写 UI 文档；还没派出的由 fillSettledParts 换进那一轮
+ * 写文档派出过之后才定的结果追加给它：复杂档聊完的 CR 方案给写技术文档，出稿的稿子给写 UI 文档；一般档后来才聊完的方案、后来才出的稿子都给那一个写文档任务；还没派出的由 fillSettledParts 换进那一轮
  *  - 还有按部分组成的轮次没派出的（见 isPartsRound）不在这里写
  *  - 这一部分之前没给过它的，内容是给的 added；给过的，内容是给的 changes，没给的由找受影响的任务给，这里不写
  *  - 有追加的一轮还在排队的并进那一轮，见 mergeIntoRound；没有的追加一轮，等待见 findGroupWaits
@@ -744,14 +788,13 @@ export function appendDocResults(preview: ITaskItem[], added_list: INewTaskItem[
  * @returns 等待或者入参变了的轮次，写入时两样都写
  */
 export function recomputeWaits(preview: ITaskItem[], rank: EFlowRank): { key: string; round: IRoundItem }[] {
-  const keys = preview.map(({ key }) => key)
   const pending = preview.flatMap((task) => task.items.filter((round) => round.status === ERoundStatus.TODO).map((round) => ({ task, round })))
   const before = pending.map(({ round }) => JSON.stringify([round.wait ?? [], round.params]))
   // 排清单的那部分
   for (const { task, round } of pending) {
     if (isAppendedRound(task, round) && task.items.some(({ status }) => status === ERoundStatus.DOING)) continue
     const stage = task.key.startsWith('implement_') ? getImplementStage(round.wait) : undefined
-    const wait = NEXT_STEP_KEYS.includes(task.key) || !isAppendedRound(task, round) ? getArrangedWait(keys, task.key, rank) : []
+    const wait = NEXT_STEP_KEYS.includes(task.key) || !isAppendedRound(task, round) ? getArrangedWait(preview, task.key, rank) : []
     round.wait = stage ? (stage === '$tech_discuss' ? [stage] : ['$tech_discuss', stage]) : wait
   }
   // 再一个个加同组的
@@ -829,41 +872,77 @@ export declare function collectFlowSchemes(flow: TRunFlowInfo, schemes: ISchemeI
 
 /**
  * 要接着聊的，放进改到的那几场
- *  - 简单档还没定的当场聊完，不走这里，见 discussChange
+ *  - 简单档变更里还没定的当场聊完，不走这里，见 discussChange；技术确认时档位定成简单、用户要改的走这里
  *  - 那一场的讨论任务聊过的，追加一轮；没聊过的，接在它那一轮的内容后面；内容是这次变了什么（按类型分条，见 IChangeItem），再写「要接着聊的：」
- *  - 清单里没有能接的：列进没有任务能接的
- * @param tasks 清单
+ *  - 清单里没有那一场讨论任务的：照样给出它的任务名，由 writeAffected 当场建，见 createMissingDiscuss；没有页面的流程要聊 UI 的也一样
  * @param change 要接着聊的：属于哪几场、变了什么、要聊什么；没有时不传
- * @returns 受影响的任务和要给的内容；没有任务能接的内容
+ * @returns 受影响的任务和要给的内容；没有任务能接的内容这里总是空的
  */
-export function routeChange(tasks: ITaskItem[], change: IAffectSourceInfo['change']): IAffectFindResult {
+export function routeChange(change: IAffectSourceInfo['change']): IAffectFindResult {
   const res: IAffectFindResult = { affected: [], unplaced: [] }
   if (!change) return res
   // 改到的那几场，变了什么在前、要接着聊的在后
   const content: (string | IChangeItem)[] = [...(change.changes ?? []), `要接着聊的：\n${change.content}`]
-  for (const scene of change.scenes) {
-    const task = tasks.find(({ key }) => key === DISCUSS_KEYS[scene])
-    if (!task) {
-      res.unplaced.push({ content: change.content, reason: `清单里没有聊${SCENE_NAMES[scene]}的任务` })
-      continue
-    }
-    res.affected.push({ key: task.key, content })
-  }
+  // 清单里没有那一场讨论任务的也照样给出任务名
+  for (const scene of change.scenes) res.affected.push({ key: DISCUSS_KEYS[scene], content })
   return res
 }
 
 /**
+ * 受影响的讨论任务清单里还没有的，当场建，三个档位一样：一轮待派发，场景是这一场，讨论内容先写代指，派出前换成前面聊过的各场方案；给它的内容由 writeAffected 照常写进这一轮
+ *  - 只在清单里没有别的任务能接这块内容时才会给到这里：要不要给讨论任务由找影响的那一步定，见 findAffectedTasks、findChangeAffected、routeChange
+ *  - 一般、复杂档首聊没聊技术、清单只排到聊技术为止时，别的场景的内容也是当场建那一场的讨论任务，不先放在聊需求、聊技术那一轮里
+ *  - 位置按场景先后：插在清单里排在它后面的第一个讨论任务前面；后面没有讨论任务的，插在第一个不是讨论任务的任务前面；都没有的加在最后
+ *  - 按排清单的等待规则本来就等这一场讨论的任务（执行测试、CR、出稿、这一场的写文档、写总结、提交推送，见 getArrangedWait），还没派出的轮次补上等它
+ *  - 简单档的实现、执行测试、CR 等用到的方案；每个项目的实现不补，它的轮次靠等谁认是哪一种（见 getImplementStage），多等一场就认错了
+ *  - 同时放进清单，一批里后面的写入看得到；补的又说不要了的（dropped）不为它建
+ * @param preview 清单，建的任务放进去
+ * @param affected_list 受影响的任务
+ * @param rank 档位
+ * @returns 新增任务的写入，和补等待的写入
+ */
+function createMissingDiscuss(preview: ITaskItem[], affected_list: IAffectedTaskItem[], rank: EFlowRank): TFlowWriteItem[] {
+  // 给了内容、清单里还没有的那几场，按场景先后
+  const scenes = SCENE_ORDER.filter(
+    (scene) => affected_list.some(({ key, dropped }) => key === DISCUSS_KEYS[scene] && !dropped) && !preview.some(({ key }) => key === DISCUSS_KEYS[scene]),
+  )
+  return scenes.flatMap((scene): TFlowWriteItem[] => {
+    // 入参按 deep-discuss 的先后：场景、讨论内容
+    const data: INewTaskItem = { key: DISCUSS_KEYS[scene], skill: ESkillName.DEEP_DISCUSS, items: [{ params: [scene, PROMPT_REF] }] }
+    // 位置：排在它后面的第一个讨论任务，没有就是第一个不是讨论任务的任务
+    const later_keys = SCENE_ORDER.slice(SCENE_ORDER.indexOf(scene) + 1).map((item) => DISCUSS_KEYS[item])
+    const before = (preview.find(({ key }) => later_keys.includes(key)) ?? preview.find(({ skill }) => skill !== ESkillName.DEEP_DISCUSS))?.key
+    // 放进清单，后面的写入看得到
+    const index = before ? preview.findIndex(({ key }) => key === before) : preview.length
+    preview.splice(index, 0, toTaskItem(data))
+    // 按排清单的等待规则本来就等这一场讨论的任务，还没派出的轮次补上等它；每个项目的实现、讨论任务不在里面
+    const own_wait = `$${data.key}` as const
+    const waits = preview
+      .filter(({ key }) => getArrangedWait(preview, key, rank).includes(own_wait))
+      .flatMap(({ key, items }) =>
+        items
+          .filter((round) => round.status === ERoundStatus.TODO && !round.wait?.includes(own_wait))
+          .map((round): TFlowWriteItem => {
+            round.wait = [...(round.wait ?? []), own_wait]
+            return { layer: EFlowLayer.ROUND, action: EFlowWriteAction.UPDATE, key, id: round.id, data: { wait: round.wait } }
+          }),
+      )
+    return [{ layer: EFlowLayer.TASK, action: EFlowWriteAction.ADD, data, ...(before ? { before } : {}) }, ...waits]
+  })
+}
+
+/**
  * 把各技能找出的受影响任务写进清单，各技能的结果处理共用
- *  - 清单里没有的任务名算没有任务能接
- *  - 没有任务能接的：清单只排到聊技术为止时，后面的任务还没排，开头标上「其他场景内容：」放进聊需求、聊技术待派发的那一轮，跟着流程文件保存，技术聊完取带标记的再找一次（见 readStash）；其余写进异常信息：从哪来的、什么内容、为什么没有任务接
+ *  - 清单里没有的讨论任务当场建，见 createMissingDiscuss；别的清单里没有的任务名算没有任务能接
+ *  - 没有任务能接的写进异常信息：从哪来的、什么内容、为什么没有任务接
  *  - 同一个任务同一轮的合成一条，再按那一轮的状态写，见 locateAffected、applyAffected；给实现追加的轮次的场景类型见 IAffectContextInfo
  *  - 项目、页面加减的写入不在这里写，由调用方写在前面；清单用加减之后的
  * @param preview 清单，见 buildPreview；范围变了的用 IScopeChangeResult 的 preview；写入边算边放进去
  * @param added_list 这次新排的任务，改入参时直接改它们
  * @param affected_list 受影响的任务和要补的内容
  * @param unplaced_list 已经知道没有任务能接的内容
- * @param context 档位、从哪来的、是不是只排到聊技术为止、给实现的场景类型
- * @returns 已有任务的写入、正在跑的轮次要发的消息和异常信息
+ * @param context 档位、从哪来的、给实现的场景类型
+ * @returns 当场建的讨论任务和已有任务的写入、正在跑的轮次要发的消息和异常信息
  */
 export function writeAffected(
   preview: ITaskItem[],
@@ -872,26 +951,18 @@ export function writeAffected(
   unplaced_list: IUnplacedItem[],
   context: IAffectContextInfo,
 ): IHandleWriteResult {
-  // 清单里没有的任务名：算没有任务能接
+  // 清单里没有的讨论任务：当场建，放进清单
+  const created = createMissingDiscuss(preview, affected_list, context.rank)
+  // 清单里没有的别的任务名：算没有任务能接
   const known_list = affected_list.filter(({ key }) => preview.some((task) => task.key === key))
   const unknown_list = affected_list
     .filter(({ key }) => !preview.some((task) => task.key === key))
     .map(({ key, content }) => ({ content: formatChanges(content).join('\n'), reason: `清单里没有任务 ${key}` }))
-  const affected = [...known_list]
-  let unplaced = [...unplaced_list, ...unknown_list]
-  // 清单只排到聊技术为止：没有任务能接的先放进聊需求、聊技术待派发的那一轮
-  const holders = context.until_tech
-    ? preview.filter(
-        ({ key, items }) => (key === DISCUSS_KEYS.requirement || key === DISCUSS_KEYS.tech) && items.some(({ status }) => status === ERoundStatus.TODO),
-      )
-    : []
-  if (holders.length > 0 && unplaced.length > 0) {
-    affected.push(...holders.map(({ key }) => ({ key, content: unplaced.map(({ content }) => markStash(content)) })))
-    unplaced = []
-  }
+  const unplaced = [...unplaced_list, ...unknown_list]
   // 同一个任务同一轮合成一条，再按那一轮的状态写
-  const applied = applyAffected(preview, added_list, locateAffected(affected, preview, context.scene_type ?? EImplementScene.REQ), context)
+  const applied = applyAffected(preview, added_list, locateAffected(known_list, preview, context.scene_type ?? EImplementScene.REQ), context)
+  const written = { ...applied, write_list: [...created, ...applied.write_list] }
   // 没有任务能接的写进异常信息
   const errors = unplaced.map(({ content, reason }) => `${context.from}带出的内容没有任务能接，${reason}：${content}`)
-  return errors.length > 0 ? { ...applied, errors } : applied
+  return errors.length > 0 ? { ...written, errors } : written
 }

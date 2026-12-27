@@ -22,24 +22,34 @@ import {
   IRankJudgeResult,
   IRoundResultItem,
   ISchemeItem,
+  ITaskArrangeInfo,
   ITechConfirmReplyResult,
   TFlowWriteItem,
 } from '../../types/start-flow'
-import { addMissingTasks, arrangeTasks, DISCUSS_KEYS, formatSchemes, getWriteKey, SCENE_NAMES } from './arrange-tasks'
+import {
+  addMissingTasks,
+  arrangeTasks,
+  DISCUSS_KEYS,
+  formatSchemes,
+  getWriteKey,
+  isDesignNeeded,
+  isTestNeeded,
+  SCENE_NAMES,
+  WRITE_SPEC_KEY,
+} from './arrange-tasks'
 import {
   appendDocResults,
   appendPreviewRound,
   buildPreview,
+  cancelRound,
   collectFlowSchemes,
   formatChanges,
-  getContent,
   markStash,
-  readStash,
   routeChange,
   writeAffected,
 } from './affect-tasks'
 import { checkScope, withScopeWrites } from './change-scope'
-import { buildRoundPrompt, buildTaskDoneWrite, invokeSkill } from './common'
+import { buildRoundPrompt, buildTaskDoneWrite, formatDeclineReason, invokeSkill, isCheckDeclined, readDeclineRecordReason } from './common'
 import { fillSettledParts, isPartsRound } from './settle-parts'
 
 /** deep-discuss 读不到讨论内容时，返回的原因里一定带这几个字 */
@@ -47,6 +57,13 @@ const READ_ERROR_MARK = '读取讨论内容异常'
 
 /** 用户主动中断时，deep-discuss 返回的原因里一定带这几个字 */
 const USER_INTERRUPT_MARK = '用户主动要求中断'
+
+/** 方案条数对应的档位，从低到高：条数不超过 limit 的是这一档，简单 10 条、一般 30 条，再多是复杂；name 写进判断依据 */
+const RANK_COUNT_STEPS: { rank: EFlowRank; name: string; limit: number }[] = [
+  { rank: EFlowRank.SIMPLE, name: '简单', limit: 10 },
+  { rank: EFlowRank.NORMAL, name: '一般', limit: 30 },
+  { rank: EFlowRank.COMPLEX, name: '复杂', limit: Infinity },
+]
 
 /**
  * 模型执行：把讨论内容读取异常的原因告诉用户，问怎么修正，等到用户实际答复：
@@ -97,7 +114,7 @@ declare function findOpenMatters(result: ISkillResult<IDiscussResult>, scenes: E
 declare function proposeBranch(schemes: ISchemeItem[]): IBranchOptionItem[]
 
 /**
- * 模型执行：按方案判档位，一步步判，再给一句判断依据
+ * 模型执行：按方案判基准档位，一步步判，再给一句判断依据；判出来之后还要按方案条数往上修，见 judgeRank
  *  1. 动没动业务逻辑：改样式、字段名、字段结构、字段格式、换接口、修 bug 都算不动
  *  2. 改法是一种还是多种
  *  3. 涉及几个模块，其中几个是从零做的：模块按业务功能数，接口、语言包、类型、公共组件跟着所属的功能算；有自己的数据、操作或规则的一块功能算 1 个模块，挂在同一个页面下也分开数；只是在原有页面上多展示一块内容的，算改原有模块
@@ -110,6 +127,42 @@ declare function proposeBranch(schemes: ISchemeItem[]): IBranchOptionItem[]
  * @returns 档位和一句判断依据，比如「动了业务逻辑，待办、清单、主题 3 个从零做的模块，所以是复杂」
  */
 declare function evaluateRank(schemes: ISchemeItem[]): IRankJudgeResult
+
+/**
+ * 模型执行：数一场的方案有多少条：照整理好的方案一条一条数，定下来的一条结论算一条，小标题、分组名不算
+ * @param scheme 一场的方案
+ * @returns 条数
+ */
+declare function countSchemeItems(scheme: ISchemeItem): number
+
+/**
+ * 按方案条数把判出来的档位往上修，只往上修、不往下拉
+ *  - 数技术方案的条数；没聊技术的数需求方案的；两场都没聊的不修
+ *  - 条数对应的档位见 RANK_COUNT_STEPS；比判出来的高才换成它，判断依据后面接上条数
+ * @param judged 按判据表判出来的基准档位和判断依据
+ * @param schemes 判档用的方案
+ * @returns 修过之后的档位和判断依据；不用修的原样返回
+ */
+function raiseRankByCount(judged: IRankJudgeResult, schemes: ISchemeItem[]): IRankJudgeResult {
+  // 数技术方案的，没聊技术的数需求方案的
+  const counted = schemes.find(({ scene }) => scene === EDiscussScene.TECH) ?? schemes.find(({ scene }) => scene === EDiscussScene.REQUIREMENT)
+  if (!counted) return judged
+  const count = countSchemeItems(counted)
+  // 条数对应的档位比判出来的高才换
+  const index = RANK_COUNT_STEPS.findIndex(({ limit }) => count <= limit)
+  if (index <= RANK_COUNT_STEPS.findIndex(({ rank }) => rank === judged.rank)) return judged
+  const { rank, name } = RANK_COUNT_STEPS[index]
+  return { rank, basis: `${judged.basis}；${SCENE_NAMES[counted.scene]}方案有 ${count} 条，按条数往上定为${name}` }
+}
+
+/**
+ * 判档位：先按方案判出基准档位，见 evaluateRank；再按方案条数往上修，见 raiseRankByCount
+ * @param schemes 判档用的方案
+ * @returns 档位和判断依据
+ */
+function judgeRank(schemes: ISchemeItem[]): IRankJudgeResult {
+  return raiseRankByCount(evaluateRank(schemes), schemes)
+}
 
 /** 模型执行：按方案起需求名 */
 declare function nameRequirement(schemes: ISchemeItem[]): string
@@ -159,12 +212,13 @@ declare function confirmTechPlan(
 
 /**
  * 模型执行：在清单上找这次的内容还影响到哪些任务，给出要给每个任务的内容，以及没有任务能接的内容
- *  - 来源：这次的方案、返回里的「其他场景内容」和「补充」、用户确认时要改的内容；技术聊完时还有聊需求、聊技术入参里带着的、不是方案的内容，其中已经聊进这次方案的不再给
+ *  - 来源：这次的方案、返回里的「其他场景内容」和「补充」、用户确认时要改的内容
  *  - 讨论内容里写着「已经拍板的」：变更时已经落到受影响的任务了，不再给；只给这次聊定的
- *  - 只给清单里已有的任务，这一场自己的讨论任务不算；清单是已有的加这次新排的
+ *  - 只给清单里已有的任务，这一场自己的讨论任务不算；清单是已有的加这次新排的。例外是要交给别的场景聊的内容：清单里有任务能接的照常给那个任务；没有任务能接的给那一场的讨论任务名（比如清单只排到聊技术为止时提到的测试内容、没有页面的流程里提到的页面内容），清单里还没有这个讨论任务的由代码当场建，见 createMissingDiscuss；一般、复杂档清单里还没有实现任务的（只排到聊技术为止），别的场景已经定了的内容也这样给，带给那一场作依据
  *  - 按改的是哪一部分，去找用到这一部分的轮次（各任务的内容由哪几部分组成见 getRoundParts），不按这一场聊的是什么找；给实现的写明是哪一轮的 id：技术的改动给逻辑那一轮，UI 的改动给交互那一轮，稿子的改动给样式和布局那一轮
  *  - 给的是这次改了什么，怎么落由代码看那一轮做到哪了：还没派出的，这一部分写了明确内容的换进原来的内容里，还是代指的写上这一部分最新的完整内容（见 replaceChangedContent）；正在跑的改它的入参、给那个实例发消息；做过、任务没在跑的并进待派发的那一轮或者追加一轮
  *  - 这一场自己的方案：用到它的、还没派出的轮次由代码整份换成最新的（见 fillSettledParts），不给；这一场的写文档任务还没派出的也不给；派出过的照下面给这次变了什么
+ *    - 一般档只有一个写文档任务，各场的方案都写在它那一轮里：它还没派出的，别的场景跟着变的照常给它，这一场自己的方案不给；派出过的，照下面给这次变了什么，其中这一场是它派出之后才第一次聊完的，这一场自己的方案不给，由代码追加整份，见 appendDocResults，别的场景跟着变的照常给
  *  - 用到这一部分的轮次都给，写明 id，还没派出、正在跑、做过的都算，改需求、新增功能、删除、不做了都一样
  *  - 执行测试、CR：还没派出、用到这一部分（测试方案、CR 方案）的照常给；正在跑的、做过的不给这次要改代码的，不打断它，实现改完由代码加轮次；写总结、提交推送不给
  *  - 补的用例、要 CR 再审的那处，看和代码改动（这次要改的，和已经在排队、在跑的实现改动）有没有关系：
@@ -179,7 +233,7 @@ declare function confirmTechPlan(
  *    - 删除功能：<功能名>，<去掉哪些内容>
  *    - 这次不做了：给写文档的是方案变动，改成本次不做、原来的内容保留；给实现的是删除功能。给实现的内容里不写「不做」，实现会当成跳过
  *  - 定稿后用户又要改稿：给出稿追加一轮，写明是改稿、已有稿子的位置和要改的地方
- *  - 内容该给的任务清单里没有的，比如没有页面却提到了页面：不新增任务，也不塞给别的任务，列进没有任务能接的，写明什么内容、为什么没有任务接；清单只排到聊技术为止时，代码会先把它们放在聊需求、聊技术那一轮，技术聊完再找一次
+ *  - 清单已经排全、已经定了不用再聊的内容，该给的任务清单里没有的，比如没有页面却定了页面上的改动：不新增任务，也不塞给别的任务，列进没有任务能接的，写明什么内容、为什么没有任务接
  * @param tasks 清单
  * @param source 影响的来源
  * @param own_keys 这一场自己的讨论任务
@@ -188,11 +242,16 @@ declare function confirmTechPlan(
 declare function findAffectedTasks(tasks: ITaskItem[], source: IAffectSourceInfo, own_keys: string[]): IAffectFindResult
 
 /**
- * 这一场聊完，写文档派出过的要追加的，见 appendDocResults：CR 方案给写技术文档，之前没给过的追加一轮「新增：代码审查方案」；补聊后变了的由找受影响的任务给
+ * 这一场聊完，写文档派出过的要追加的，见 appendDocResults；补聊后变了的由找受影响的任务给
+ *  - 复杂档：CR 方案给写技术文档，之前没给过的追加一轮「新增：代码审查方案」
+ *  - 一般档：文档等清单里的讨论都聊完才写，派出之后才聊完的是后来才加进清单的那一场，比如后来加了页面才聊的 UI；哪一场都给那一个写文档任务，之前没给过的追加一轮「新增：<场景>方案」
  * @param schemes 这一场的方案
+ * @param rank 档位
  * @returns 要追加的结果
  */
-function buildDocFills(schemes: ISchemeItem[]): IDocFillItem[] {
+function buildDocFills(schemes: ISchemeItem[], rank: EFlowRank): IDocFillItem[] {
+  if (rank === EFlowRank.NORMAL)
+    return schemes.map(({ scene, content }) => ({ key: WRITE_SPEC_KEY, kind: scene, added: `新增：${SCENE_NAMES[scene]}方案\n${content}` }))
   return schemes
     .filter(({ scene }) => scene === EDiscussScene.REVIEW)
     .map(({ content }) => ({ key: 'write_tech_spec', kind: EDiscussScene.REVIEW, added: `新增：代码审查方案\n${content}` }))
@@ -200,14 +259,18 @@ function buildDocFills(schemes: ISchemeItem[]): IDocFillItem[] {
 
 /**
  * 这一场自己的写文档任务里还有按部分组成的轮次没派出的：已经换成或者派出前换成最新的完整方案，模型给的不算
+ *  - 一般档那一个写文档任务各场共用，不算这一场自己的：模型给它的是别的场景跟着变的，照常落进那一轮；这一场自己的方案仍由代码整份换，见 fillSettledParts
  * @param preview 清单
  * @param own_keys 这一场自己的讨论任务
- * @returns 任务名
+ * @param rank 档位
+ * @returns 任务名；一般档为空数组
  */
-function findOwnDocKeys(preview: ITaskItem[], own_keys: string[]): string[] {
+function findOwnDocKeys(preview: ITaskItem[], own_keys: string[], rank: EFlowRank): string[] {
+  // 一般档那一个写文档任务各场共用，不排除
+  if (rank === EFlowRank.NORMAL) return []
   const scenes = Object.values(EDiscussScene).filter((scene) => own_keys.includes(DISCUSS_KEYS[scene]))
   return scenes.flatMap((scene) => {
-    const task = preview.find(({ key }) => key === getWriteKey(scene))
+    const task = preview.find(({ key }) => key === getWriteKey(scene, rank))
     const pending = task?.items.some((round) => round.status === ERoundStatus.TODO && isPartsRound(preview, task, round))
     return task && pending ? [task.key] : []
   })
@@ -225,14 +288,14 @@ function toParts(schemes: ISchemeItem[]): IContentPartItem[] {
 /**
  * 在清单上找受影响的任务，首聊和流程里的一轮共用；清单是已有的加这次新排的，先排清单再找影响，写入见 writeAffected
  *  - 用户确认时要改的：放进改到的那几场，见 routeChange
- *  - 其余影响交给模型找，见 findAffectedTasks；这一场自己的讨论任务不算；这一场自己的写文档任务还有轮次没派出的不算（见 findOwnDocKeys）；给还没聊的讨论的，开头标上「其他场景内容：」
+ *  - 其余影响交给模型找，见 findAffectedTasks；这一场自己的讨论任务不算；这一场自己的写文档任务还有轮次没派出的不算，一般档那一个写文档任务照常算（见 findOwnDocKeys）；给还没聊的讨论的（清单里还没有、要当场建的也算），开头标上「其他场景内容：」
  *  - 项目、页面有加减的，在加减之后的清单上找，新补的任务直接改入参，见 checkScope
  * @param preview 清单，见 buildPreview；范围变了的用 IScopeChangeResult 的 preview
  * @param added_list 这次新排的任务，改入参时直接改它们
  * @param source 影响的来源
  * @param own_keys 这一场自己的讨论任务
- * @param context 档位、从哪来的、是不是只排到聊技术为止
- * @returns 已有任务的写入和异常信息；项目、页面加减的写入不在里面
+ * @param context 档位、从哪来的
+ * @returns 当场建的讨论任务和已有任务的写入、异常信息；项目、页面加减的写入不在里面
  */
 function affectTasks(
   preview: ITaskItem[],
@@ -242,15 +305,17 @@ function affectTasks(
   context: IAffectContextInfo,
 ): IHandleWriteResult {
   // 两处来源各自给出受影响的任务；模型给的这一场自己的讨论、写文档不算
-  const routed = routeChange(preview, source.change)
+  const routed = routeChange(source.change)
   const found = findAffectedTasks(preview, source, own_keys)
-  const own_docs = findOwnDocKeys(preview, own_keys)
+  const own_docs = findOwnDocKeys(preview, own_keys, context.rank)
   const model_list = found.affected
     .filter(({ key }) => !own_keys.includes(key) && !own_docs.includes(key))
     .map((item) => {
-      // 给还没聊的讨论：开头标上「其他场景内容：」
+      // 给还没聊的讨论，清单里还没有、要当场建的也算：开头标上「其他场景内容：」
       const task = preview.find(({ key }) => key === item.key)
-      const unchatted = task?.skill === ESkillName.DEEP_DISCUSS && task.items.every(({ status }) => status === ERoundStatus.TODO)
+      const unchatted = task
+        ? task.skill === ESkillName.DEEP_DISCUSS && task.items.every(({ status }) => status === ERoundStatus.TODO)
+        : Object.values(DISCUSS_KEYS).includes(item.key)
       return unchatted ? { ...item, content: formatChanges(item.content).map(markStash) } : item
     })
   return writeAffected(preview, added_list, [...routed.affected, ...model_list], [...routed.unplaced, ...found.unplaced], context)
@@ -335,8 +400,23 @@ function settleProjects(schemes: ISchemeItem[], rank: EFlowRank, projects: IProj
 }
 
 /**
+ * 排清单之前，看默认不排的任务这次要不要排：简单档的执行测试、一般档的出稿
+ *  - 简单档：聊过测试方案的排清单时一定排，不用看；其余见 isTestNeeded
+ *  - 一般档：有项目有页面才看，见 isDesignNeeded
+ * @param rank 定下的档位
+ * @param schemes 已经聊出来的各场景方案
+ * @param projects 涉及的项目
+ * @returns 排清单要用的那两项，不排的不带
+ */
+function judgeOptionalTasks(rank: EFlowRank, schemes: ISchemeItem[], projects: IProjectItem[]): Pick<ITaskArrangeInfo, 'needs_test' | 'needs_design'> {
+  if (rank === EFlowRank.SIMPLE) return !schemes.some(({ scene }) => scene === EDiscussScene.TEST) && isTestNeeded(schemes) ? { needs_test: true } : {}
+  if (rank === EFlowRank.NORMAL) return projects.some(({ has_page }) => has_page) && isDesignNeeded(schemes) ? { needs_design: true } : {}
+  return {}
+}
+
+/**
  * 生成首聊要确认的需求名、分支、档位和项目；用户选过的分支、档位保留
- *  - 档位：场景里有需求或技术的由模型评估，其余为简单
+ *  - 档位：场景里有需求或技术的先判基准档位、再按方案条数往上修，见 judgeRank；需求、技术两场都没聊的为简单
  * @param schemes 这次的方案
  * @param picked 用户选过的分支、档位
  * @returns 需求名、分支、档位和项目
@@ -347,7 +427,7 @@ function proposeFlowBasics(schemes: ISchemeItem[], picked: Pick<IFirstConfirmRep
   const judged: IRankJudgeResult = picked.rank
     ? { rank: picked.rank, basis: '用户选的档位' }
     : scenes.includes(EDiscussScene.REQUIREMENT) || scenes.includes(EDiscussScene.TECH)
-      ? evaluateRank(schemes)
+      ? judgeRank(schemes)
       : { rank: EFlowRank.SIMPLE, basis: `只聊了${scenes.map((scene) => SCENE_NAMES[scene]).join('、')}，固定为简单` }
   // 分支：用户选过的用用户的，没选过的按分支规则给
   const branch_options = picked.branch ? [{ branch: picked.branch, note: '用户选的分支' }] : proposeBranch(schemes)
@@ -369,19 +449,72 @@ function applyPicked(schemes: ISchemeItem[], basics: IFlowBasicsInfo, picked: Pi
 }
 
 /**
+ * 模型执行：看首聊的这一次返回是不是这个会话里已经确认过、切分支没成功而中断的那一次（用户处理完说继续，入口把那一次的返回原样交回来，见 start-flow 的 openFlow）
+ *  - 是的：从上下文里读出当时聊全的方案、别的场景的内容和补充，确认过的需求名、档位和项目，定下的分支
+ *  - 不是的、换了会话找不到的：返回 undefined，照首聊从头处理
+ * @param result 首聊的返回
+ * @returns 聊全之后的内容、确认过的需求名、档位和项目、定下的分支
+ */
+declare function readConfirmedFirst(result: ISkillResult<IDiscussResult>): { source: IAffectSourceInfo; basics: IFlowBasicsInfo; branch: string } | undefined
+
+/**
+ * 首聊确认之后：切分支、排正式清单、新建流程文件
+ *  - 切分支：就是当前分支不用切，给的分支已存在就切过去，没有就从当前分支新建；切失败中断，不建流程文件、不写任何内容
+ *  - 新建流程文件：可替换的首聊任务换成正式清单，聊过的场景写成已完成的讨论任务；一般、复杂档首聊不含技术的，只排到聊技术为止；简单档的执行测试、一般档的出稿默认不排，要不要排见 judgeOptionalTasks
+ *  - 清单排出来之后，返回里涉及别的场景的内容按受影响的任务那条规则放进对应任务，那一场的讨论任务清单里还没有的当场建，见 affectTasks
+ * @param flow 临时流程信息
+ * @param source 聊全之后的方案、别的场景的内容和补充
+ * @param basics 确认过的需求名、档位和项目
+ * @param branch 定下的分支
+ * @returns 新建流程文件和正式清单的写入、异常信息，或者要求中断
+ */
+async function createFirstFlow(
+  flow: TRunFlowInfo,
+  source: IAffectSourceInfo,
+  basics: IFlowBasicsInfo,
+  branch: string,
+): Promise<IHandleWriteResult | IHandleInterruptResult> {
+  // 切分支：就是当前分支不用切；入参按 flow-switch-branch 的先后：目标分支、源分支
+  const current = getCurrentBranch()
+  if (branch !== current) {
+    const switched = await invokeSkill(ESkillName.FLOW_SWITCH_BRANCH, buildRoundPrompt(ESkillName.FLOW_SWITCH_BRANCH, undefined, [branch, current]))
+    if (!switched.success) return interruptWith(`切到分支 ${branch} 失败：${switched.reason ?? '没有原因'}`)
+  }
+  // 排正式清单；一般、复杂档首聊不含技术的，只排到聊技术为止
+  const { name, rank, projects } = basics
+  const until_tech = rank !== EFlowRank.SIMPLE && !source.schemes.some(({ scene }) => scene === EDiscussScene.TECH) ? true : undefined
+  const task_list = arrangeTasks({ rank, branch, schemes: source.schemes, projects, until_tech, ...judgeOptionalTasks(rank, source.schemes, projects) })
+  // 清单排出来之后找受影响的任务，新排的任务直接改入参
+  const own_keys = source.schemes.map(({ scene }) => DISCUSS_KEYS[scene])
+  const affected = affectTasks(buildPreview([], task_list), task_list, source, own_keys, { flow, rank, from: '首聊' })
+  // 新建流程文件，正式清单跟在后面
+  return {
+    write_list: [
+      { layer: EFlowLayer.FLOW, action: EFlowWriteAction.ADD, data: { name, branch, rank, projects: projects.map(({ name }) => name) } },
+      ...task_list.map((data) => ({ layer: EFlowLayer.TASK, action: EFlowWriteAction.ADD, data }) as const),
+      ...affected.write_list,
+    ],
+    ...(affected.notices ? { notices: affected.notices } : {}),
+    errors: affected.errors,
+  }
+}
+
+/**
  * 首聊返回「是」：流程信息没有分支，还没有流程文件
+ *  0. 这个会话里已经确认过、切分支没成功的那一次：聊好的结论直接用，不再聊、不再确认，从第 4 步接着做，见 readConfirmedFirst
  *  1. 没聊全的接着聊，场景是首聊聊过的那几场，结论并进方案
  *  2. 生成分支、档位、需求名，含技术的连项目一起定；和方案一次交给用户确认，确认前不切分支、不建任何文件
  *     - 改方案：接着聊，并进方案后再确认，用户选过的分支、档位保留；换分支、换档位直接按用户说的用，不再确认；不做了中断
  *  3. 目标分支上已经有流程文件：问用户，换了分支再看一次；要接着跑那份流程或者要把结论并进去的中断
- *  4. 切分支：就是当前分支不用切，给的分支已存在就切过去，没有就从当前分支新建；切失败中断
- *  5. 新建流程文件：可替换的首聊任务换成正式清单，聊过的场景写成已完成的讨论任务；一般、复杂档首聊不含技术的，只排到聊技术为止
- *  6. 清单排出来之后，返回里涉及别的场景的内容按受影响的任务那条规则放进对应任务，见 affectTasks
+ *  4. 切分支、新建流程文件、排正式清单，返回里涉及别的场景的内容放进对应任务，见 createFirstFlow；切失败中断，用户处理完在这个会话里说继续时再切一次
  * @param flow 临时流程信息
  * @param result 首聊的返回
  * @returns 新建流程文件和正式清单的写入、异常信息，或者要求中断
  */
 async function handleFirstDiscussSuccess(flow: TRunFlowInfo, result: ISkillResult<IDiscussResult>): Promise<IHandleWriteResult | IHandleInterruptResult> {
+  // 这个会话里确认过、切分支没成功的那一次：聊好的结论直接用，再切一次
+  const confirmed = readConfirmedFirst(result)
+  if (confirmed) return createFirstFlow(flow, confirmed.source, confirmed.basics, confirmed.branch)
   // 没聊全的接着聊
   const scenes = result.data.scenes ?? []
   const settled = await settleSchemes(result, scenes, { schemes: [], other_scene_content: [], extra: [] })
@@ -418,29 +551,8 @@ async function handleFirstDiscussSuccess(flow: TRunFlowInfo, result: ISkillResul
       )
     branch = next
   }
-  // 切分支：就是当前分支不用切；入参按 flow-switch-branch 的先后：目标分支、源分支
-  const current = getCurrentBranch()
-  if (branch !== current) {
-    const switched = await invokeSkill(ESkillName.FLOW_SWITCH_BRANCH, buildRoundPrompt(ESkillName.FLOW_SWITCH_BRANCH, undefined, [branch, current]))
-    if (!switched.success) return interruptWith(`切到分支 ${branch} 失败：${switched.reason ?? '没有原因'}`)
-  }
-  // 排正式清单；一般、复杂档首聊不含技术的，只排到聊技术为止
-  const { name, rank, projects } = basics
-  const until_tech = rank !== EFlowRank.SIMPLE && !source.schemes.some(({ scene }) => scene === EDiscussScene.TECH) ? true : undefined
-  const task_list = arrangeTasks({ rank, branch, schemes: source.schemes, projects, until_tech })
-  // 清单排出来之后找受影响的任务，新排的任务直接改入参
-  const own_keys = source.schemes.map(({ scene }) => DISCUSS_KEYS[scene])
-  const affected = affectTasks(buildPreview([], task_list), task_list, source, own_keys, { flow, rank, from: '首聊', until_tech: until_tech === true })
-  // 新建流程文件，正式清单跟在后面
-  return {
-    write_list: [
-      { layer: EFlowLayer.FLOW, action: EFlowWriteAction.ADD, data: { name, branch, rank, projects: projects.map(({ name }) => name) } },
-      ...task_list.map((data) => ({ layer: EFlowLayer.TASK, action: EFlowWriteAction.ADD, data }) as const),
-      ...affected.write_list,
-    ],
-    ...(affected.notices ? { notices: affected.notices } : {}),
-    errors: affected.errors,
-  }
+  // 切分支、排正式清单、新建流程文件
+  return createFirstFlow(flow, source, basics, branch)
 }
 
 /**
@@ -450,10 +562,11 @@ async function handleFirstDiscussSuccess(flow: TRunFlowInfo, result: ISkillResul
  *  3. 这一场聊完：任务里没有别的没返回的轮次就记完成
  *  4. 聊技术的这一轮聊完、清单里还没有实现任务：技术方案、档位、项目交给用户确认，只确认这一次
  *     - 不做了：中断
- *     - 档位和项目这时就定了，用户换的直接用，简单档项目留空；按定下的档位把其余清单一次排出来，内容按排清单的写法，见 arrangeTasks
+ *     - 档位和项目这时就定了，用户换的直接用，简单档项目留空；按定下的档位把其余清单一次排出来，内容按排清单的写法，见 arrangeTasks；简单档的执行测试、一般档的出稿默认不排，要不要排见 judgeOptionalTasks
+ *     - 之前说过整个不用测、不用审还管着的：这次排出的执行测试、CR 那一轮直接记已取消，见 cancelDeclinedChecks
  *     - 一般、复杂档用户要改这一场的：给这个讨论任务追加一轮接着聊，讨论内容写这一场到目前为止的方案和要改的，见 buildFollowUpContent；要改别的场景的放进那几场，见 routeChange
  *     - 在排好的清单上找受影响的任务，之后不再确认
- *  5. 其他情况都不停、不确认：一般、复杂档已经排了实现任务的，先按这一场的方案看项目、页面有没有加减，见 checkScope；在清单上找受影响的任务；再把这一场的方案换进用到它的、还没派出的轮次，找影响换进去的留着，见 fillSettledParts；写技术文档派出过的追加 CR 方案，见 buildDocFills；直接往下
+ *  5. 其他情况都不停、不确认：一般、复杂档已经排了实现任务的，先按这一场的方案看项目、页面有没有加减，见 checkScope；在清单上找受影响的任务；再把这一场的方案换进用到它的、还没派出的轮次，找影响换进去的留着，见 fillSettledParts；写文档派出过的追加后来才聊完的方案，见 buildDocFills；直接往下
  *  6. 执行测试、CR、写总结、提交推送不在这时加轮次，前面的任务做完时由 addNextRounds 加；例外是和代码改动无关、单独补的用例和要 CR 再审的那处，当场按那一轮做到哪了落，见 writeAffected
  * @param flow 流程信息
  * @param item 这一轮的返回
@@ -486,16 +599,11 @@ async function handleFlowDiscussSuccess(flow: IFlowInfo, item: IRoundResultItem)
   if (!is_tech || has_implement) {
     const scope = checkScope(flow, formatSchemes(schemes), schemes)
     const added_list = scope.add_list.map(({ data }) => data)
-    const affected = affectTasks(scope.preview, added_list, source, [item.key], {
-      flow,
-      rank: flow.rank,
-      from,
-      until_tech: !has_implement && flow.rank !== EFlowRank.SIMPLE,
-    })
+    const affected = affectTasks(scope.preview, added_list, source, [item.key], { flow, rank: flow.rank, from })
     // 找影响已经换进去的留着，这一场的方案和还是代指的部分取最新的
     const filled = [
       ...fillSettledParts(flow, scope.preview, toParts(schemes)),
-      ...appendDocResults(scope.preview, added_list, buildDocFills(schemes), flow.rank),
+      ...appendDocResults(scope.preview, added_list, buildDocFills(schemes, flow.rank), flow.rank),
     ]
     const written = withScopeWrites(scope, { ...affected, write_list: [...affected.write_list, ...filled] })
     return { ...written, write_list: [...done_list, ...written.write_list] }
@@ -504,7 +612,7 @@ async function handleFlowDiscussSuccess(flow: IFlowInfo, item: IRoundResultItem)
   const all = collectFlowSchemes(flow, schemes)
   const proposed = pickProjects(all)
   // 按这时的全部方案重新判档位，带着依据交给用户；和流程信息里原来的不一样，原来的也给用户看
-  const judged = evaluateRank(all)
+  const judged = judgeRank(all)
   const previous_rank = judged.rank === flow.rank ? undefined : flow.rank
   const reply = await confirmTechPlan(schemes, judged, proposed, previous_rank)
   if (reply.quit) return interruptWith('用户不做了')
@@ -513,19 +621,12 @@ async function handleFlowDiscussSuccess(flow: IFlowInfo, item: IRoundResultItem)
   const projects = rank === EFlowRank.SIMPLE ? [] : (reply.projects ?? proposed)
   // 按定下的档位把其余清单一次排出来；一般、复杂档要接着聊的那几场按没做完算
   const reopen = rank === EFlowRank.SIMPLE ? undefined : reply.change?.scenes
-  const add_list = addMissingTasks(flow, arrangeTasks({ rank, branch: flow.branch, schemes: all, projects, reopen }))
-  // 聊需求、聊技术入参里带着「其他场景内容：」标记的：清单只排到聊技术为止时先放在那里的，这次一起找
-  const carried = [
-    ...new Set(
-      readStash(
-        flow.tasks
-          .filter(({ key }) => key === DISCUSS_KEYS.requirement || key === DISCUSS_KEYS.tech)
-          .flatMap((task) => task.items.flatMap((round) => getContent(round.params, round.skill ?? task.skill))),
-      ),
-    ),
-  ]
+  const optional = judgeOptionalTasks(rank, all, projects)
+  const add_list = addMissingTasks(flow, arrangeTasks({ rank, branch: flow.branch, schemes: all, projects, reopen, ...optional }))
   const added_list = add_list.map(({ data }) => data)
   const preview = buildPreview(flow.tasks, added_list)
+  // 之前说过整个不用测、不用审还管着的：这次排出的那一轮直接取消
+  const declined = cancelDeclinedChecks(flow, preview, added_list)
   // 用户要改这一场的：追加一轮接着聊，带上到目前为止的方案，流程文件里留得住这一场聊过的方案
   const own_change = rank !== EFlowRank.SIMPLE && reply.change?.scenes.some((scene) => own_scenes.includes(scene))
   const follow_up =
@@ -535,18 +636,39 @@ async function handleFlowDiscussSuccess(flow: IFlowInfo, item: IRoundResultItem)
   const other_scenes = reply.change?.scenes.filter((scene) => !own_change || !own_scenes.includes(scene)) ?? []
   const change = reply.change && other_scenes.length > 0 ? { ...reply.change, scenes: other_scenes } : undefined
   // 在排好的清单上找受影响的任务，用户要改别的场景的放进那几场
-  const affected = affectTasks(preview, added_list, { ...source, schemes: all, change, carried }, [item.key], { flow, rank, from, until_tech: false })
+  const affected = affectTasks(preview, added_list, { ...source, schemes: all, change }, [item.key], { flow, rank, from })
   return {
     write_list: [
       ...done_list,
       { layer: EFlowLayer.FLOW, action: EFlowWriteAction.UPDATE, data: { rank, projects: projects.map(({ name }) => name) } },
       ...add_list,
+      ...declined,
       ...follow_up,
       ...affected.write_list,
     ],
     ...(affected.notices ? { notices: affected.notices } : {}),
     errors: affected.errors,
   }
+}
+
+/**
+ * 技术确认后排出其余清单时，之前说过整个不用测、不用审还管着的（见 isCheckDeclined）：这次排出的执行测试、CR 那一轮直接记已取消
+ *  - 说的时候清单里还没有这个任务，只在未按方案执行里记了一条；这里不再记一遍，不做的原因取那一条里的，带着用户当时的意思，之后只返回这一次的过程记录时也看得到
+ *  - 取消之后还管不管，照停在取消的那一轮上看，见 isCheckDeclined
+ * @param flow 流程信息
+ * @param preview 清单，取消的原地改进去
+ * @param added_list 这次排出的任务
+ * @returns 取消的写入
+ */
+function cancelDeclinedChecks(flow: TRunFlowInfo, preview: ITaskItem[], added_list: INewTaskItem[]): TFlowWriteItem[] {
+  return (['run_test', 'code_review'] as const)
+    .filter((key) => added_list.some((data) => data.key === key) && isCheckDeclined(flow, key))
+    .flatMap((key) => {
+      const task = preview.find((item) => item.key === key)
+      // 不做的原因取当时记的那一条里的；取不到的写一句
+      const reason = readDeclineRecordReason(flow, key) ?? formatDeclineReason(['排出来之前说过整个不用做'])
+      return task ? task.items.filter(({ status }) => status === ERoundStatus.TODO).flatMap((round) => cancelRound(task, round, reason)) : []
+    })
 }
 
 /**

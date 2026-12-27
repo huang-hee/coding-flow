@@ -1,81 +1,23 @@
 # 流程信息结构
 
 ```ts
-/** 流程状态 */
-enum EFlowStatus {
-  /** 进行中 */
-  ACTIVE = 'active',
-  /** 已完成 */
-  FINISHED = 'finished',
-  /** 已终止 */
-  ABANDONED = 'abandoned',
-}
+/** 流程状态：进行中、已完成、已终止 */
+type EFlowStatus = 'active' | 'finished' | 'abandoned'
 
-/** 流程档位，讨论分几段、文档怎么写、测试返修几轮都看它 */
-enum EFlowRank {
-  /** 简单 */
-  SIMPLE = 'simple',
-  /** 一般 */
-  NORMAL = 'normal',
-  /** 复杂 */
-  COMPLEX = 'complex',
-}
+/** 流程档位，讨论分几段、文档怎么写、测试返修几轮都看它：简单、一般、复杂 */
+type EFlowRank = 'simple' | 'normal' | 'complex'
 
-/** 任务状态，表示这个任务完成没有；每一轮不是已返回就是已取消时才能记已完成 */
-enum ETaskStatus {
-  /** 还没开始 */
-  TODO = 'todo',
-  /** 还没完成，有轮次在做或者要做 */
-  DOING = 'doing',
-  /** 已完成 */
-  DONE = 'done',
-}
+/** 任务状态，表示这个任务完成没有：还没开始；还没完成，有轮次在做或者要做；已完成，每一轮不是已返回就是已取消时才能记 */
+type ETaskStatus = 'todo' | 'doing' | 'done'
 
-/** 轮次状态，只表示这一轮派出和返回，不表示任务完成 */
-enum ERoundStatus {
-  /** 待派发 */
-  TODO = 'todo',
-  /** 已派发，还没返回 */
-  DOING = 'doing',
-  /** 已返回 */
-  DONE = 'done',
-  /** 已取消：没派出就不做了，原因写在 skip_reason；只有待派发的轮次能取消，不算做过 */
-  CANCELED = 'canceled',
-}
+/** 轮次状态，只表示这一轮派出和返回，不表示任务完成：待派发；已派发，还没返回；已返回；已取消，没派出就不做了，原因写在 skip_reason，只有待派发的轮次能取消，不算做过 */
+type ERoundStatus = 'todo' | 'doing' | 'done' | 'canceled'
 
-/** 角色，任务派给谁 */
-enum EAgentPositionType {
-  /** 产品助手 */
-  PD_ASSISTANT = 'pd-assistant',
-  /** UI */
-  UI = 'ui',
-  /** 工程师 */
-  ENGINEER = 'engineer',
-  /** 测试 */
-  TESTER = 'tester',
-  /** 评审 */
-  REVIEWER = 'reviewer',
-}
+/** 角色，任务派给谁：产品助手、UI、工程师、测试、评审 */
+type EAgentPositionType = 'pd-assistant' | 'ui' | 'engineer' | 'tester' | 'reviewer'
 
 /** 技能，一轮调起哪个 */
-enum ESkillName {
-  /** 深度讨论 */
-  DEEP_DISCUSS = 'deep-discuss',
-  /** 出设计稿 */
-  DESIGN_UI = 'design-ui',
-  /** 新建文档 */
-  WRITE_FILE = 'write-file',
-  /** 修改已有文档 */
-  UPDATE_FILE = 'update-file',
-  /** 实现 */
-  IMPLEMENT = 'implement',
-  /** 执行测试 */
-  RUN_TEST = 'run-test',
-  /** 代码审查 */
-  CODE_REVIEW = 'code-review',
-  /** 提交、推送 */
-  FLOW_COMMIT = 'flow-commit',
-}
+type ESkillName = 'deep-discuss' | 'design-ui' | 'write-file' | 'update-file' | 'implement' | 'run-test' | 'code-review' | 'flow-commit'
 
 /** 顶层字段，这次流程的事实，建文件时写入 */
 interface IFlowBaseInfo {
@@ -83,11 +25,11 @@ interface IFlowBaseInfo {
   name: string
   /** 工作分支名，影响流程文件的存储路径 */
   branch: string
-  /** 整条流程状态，默认为 ACTIVE */
+  /** 整条流程状态，默认为 active */
   status: EFlowStatus
   /** 涉及的项目名，默认为空数组 */
   projects: string[]
-  /** 档位，默认为 NORMAL */
+  /** 档位 */
   rank: EFlowRank
 }
 
@@ -138,7 +80,7 @@ interface ITaskItem {
   items: IRoundItem[]
 }
 
-/** 过程记录的记录项，一次流程（进入到返回）一个；本流程没产生的那一样不写 */
+/** 过程记录的记录项，一次「本次进入」一个；这一次没产生的那一样不写 */
 interface IFlowRecordItem {
   /** 决策：主会话自行做出的决定，和子任务对方案的调整 */
   decisions?: string[]
@@ -160,7 +102,7 @@ interface IFlowRecordItem {
 interface IFlowInfo extends IFlowBaseInfo {
   /** 任务清单，平铺；清单里的先后就是流程的先后 */
   tasks: ITaskItem[]
-  /** 过程记录，一次流程一个记录项，按先后追加；没有记录项的不写 */
+  /** 过程记录，一次「本次进入」一个记录项，按先后追加；没有记录项的不写 */
   records?: IFlowRecordItem[]
 }
 ```

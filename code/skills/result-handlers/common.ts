@@ -136,7 +136,7 @@ function appendExecuteRules(skill: ESkillName, params: TParamValue[]): TParamVal
   const scheme = EXECUTE_SCHEMES[skill]
   if (!scheme) return params
   return appendRules(skill, params, [
-    `执行中发现${scheme}有遗漏或者要修正的，职责范围内有把握的直接补全或者修正，接着做`,
+    `执行中发现${scheme}有遗漏、错误的，职责范围内有把握的尝试补全或修正，接着做`,
     `不确定的、要调整或者新增的，先做不受影响的部分，攒到一起交回主会话：写清问题、推荐的做法、影响范围，写明不是最终返回，等答复后接着做；不问用户`,
     skill === ESkillName.WRITE_FILE || skill === ESkillName.UPDATE_FILE
       ? DOC_ADJUST_RULE
@@ -263,16 +263,54 @@ export function isDeclineReason(skip_reason?: string): boolean {
 declare function hasFinishedSince(flow: TRunFlowInfo, round: IRoundItem): boolean
 
 /**
+ * 用户说整个不用测、不用审时，记进未按方案执行的那一条
+ * @param key 执行测试或者 CR
+ * @param reason 不做的原因，见 formatDeclineReason
+ * @returns 过程记录里的一条
+ */
+export function formatDeclineRecord(key: 'run_test' | 'code_review', reason: string): string {
+  return `${key === 'run_test' ? '跳过测试' : '跳过 CR'}，${reason}`
+}
+
+/**
+ * 取未按方案执行里记的那一条整个不用测、不用审的原因，见 formatDeclineRecord：只看还没打完成标记的记录项，有几条的取最后一条
+ * @param flow 流程信息
+ * @param key 执行测试或者 CR
+ * @returns 不做的原因，带着用户当时的意思；没有这样的记录返回 undefined
+ */
+export function readDeclineRecordReason(flow: TRunFlowInfo, key: 'run_test' | 'code_review'): string | undefined {
+  const prefix = formatDeclineRecord(key, '')
+  const lines = (flow.records ?? []).filter(({ flow_finished }) => !flow_finished).flatMap(({ unexecuted }) => unexecuted ?? [])
+  return lines.findLast((line) => line.startsWith(prefix) && isDeclineReason(line.slice(prefix.length)))?.slice(prefix.length)
+}
+
+/**
+ * 模型执行：说整个不用测、不用审时没有排着的轮次可取消，清单上没留下取消的轮次，只在过程记录的未按方案执行里记了这句话（见 formatDeclineRecord）：看那一条还管不管
+ *  - 只看还没打完成标记的记录项；换会话之后也从流程文件里的这条记录认
+ *  - 记下之后这个任务没有再加过轮次、用户没有又补用例或者又说要测要审的才管；补的内容又全撤掉了的那一轮、正在判断要不要撤的那一轮不算加过轮次，那一次补的也不算又补过
+ *  - 记下之后流程做完过的不管了：提交完，或者没有要提交的直接完成；后来又提了新的事、重新打开的也算做完过
+ * @param flow 流程信息
+ * @param key 执行测试或者 CR
+ * @returns 还管为 true；没有这样的记录为 false
+ */
+declare function hasDeclineRecord(flow: TRunFlowInfo, key: 'run_test' | 'code_review'): boolean
+
+/**
  * 看用户说的「不用测了」「不用审了」还管不管：管的时候实现再加几轮都不回归、不再审，照清单走到确认提交
  *  - 任务停在这样取消的那一轮上的才管；补的内容撤掉而取消的跳过不看；之后用户又补了一条、又说要测要审而加了轮次的，不管了
  *  - 那之后流程做完过的不管了，见 hasFinishedSince
+ *  - 没有这样取消的轮次（说的时候没有排着的轮次，或者清单里没有这个任务）：看未按方案执行里记的那一条，见 hasDeclineRecord
  * @param flow 流程信息
- * @param task 执行测试或者 CR；清单里没有时不传
+ * @param key 执行测试或者 CR
+ * @param task 执行测试或者 CR 的任务；清单里没有时不传
  * @returns 还管为 true
  */
-export function isCheckDeclined(flow: TRunFlowInfo, task?: ITaskItem): boolean {
+export function isCheckDeclined(flow: TRunFlowInfo, key: 'run_test' | 'code_review', task?: ITaskItem): boolean {
   const last = task?.items.findLast((round) => round.status !== ERoundStatus.CANCELED || isDeclineReason(round.skip_reason))
-  return last !== undefined && isDeclineReason(last.skip_reason) && !hasFinishedSince(flow, last)
+  // 停在这样取消的那一轮上：看那之后流程做完过没有
+  if (last !== undefined && isDeclineReason(last.skip_reason)) return !hasFinishedSince(flow, last)
+  // 没有这样取消的轮次：看过程记录里记的那一条
+  return hasDeclineRecord(flow, key)
 }
 
 /**
