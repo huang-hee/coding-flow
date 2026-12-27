@@ -24,7 +24,7 @@ const registerProvider = async () => {
 
 test('DSH bundle 声明指向可读的 patch、入口、图标与 locale', () => {
   assert.equal(manifest.dsh?.manifestVersion, 1)
-  assert.match(manifest.engines?.dsh ?? '', /^\^0\.3\.0-rc\.4$/u)
+  assert.match(manifest.engines?.dsh ?? '', /^\^0\.3\.0-rc\.4 \|\| \^0\.4\.0-rc\.1$/u)
 
   const patches = [manifest.dsh?.bundle?.patch].flat()
   assert.ok(patches.length > 0 && patches.every((path) => typeof path === 'string'))
