@@ -135,7 +135,7 @@ def flowchart() -> None:
     ])
     top = max(a, b) + 24
     a = maps.note_panel(d, left, top, width, '清单跟着档位走', [
-        '简单：实现 → 代码审查 → 提交推送，动了业务逻辑或用户要求测的在实现后面排执行测试；只聊测试或审查的只排对应的那一项。',
+        '简单：实现 → 代码审查 → 提交推送，用户要求测的在实现后面排执行测试；只聊测试或审查的只排对应的那一项。',
         '一般、复杂：聊需求、技术、UI、测试、CR 方案，写文档，每个项目一个实现，再测试、审查、写总结、提交推送。',
         '一般档的文档都聊完后写一次，出稿用户提到才排；复杂档聊完一场写一份（CR 方案并进技术部分），有页面就出稿。',
         '实现不等文档；没有页面就去掉聊 UI、写 UI 文档、出稿。',
@@ -226,7 +226,7 @@ def readme_flow() -> None:
     for col, limit in enumerate((2, 3, 5)):
         test_sub, review_sub = f'没过就修了再测，最多连修 {limit} 轮', f'要改的改完重测、再审，最多 {limit} 轮'
         if col == 0:
-            test_sub, review_sub = f'默认不测，动了业务逻辑或你要求才测\n当前会话里测，最多连修 {limit} 轮', f'派到后台审，{review_sub}'
+            test_sub, review_sub = f'默认不测，你要求才测\n当前会话里测，最多连修 {limit} 轮', f'派到后台审，{review_sub}'
         chain[col].append(cell('test', col, '测试', test_sub))
         chain[col].append(cell('review', col, '代码审查', review_sub))
     chain[0].append(cell('summary', 0, '不写总结', None, role='pending'))

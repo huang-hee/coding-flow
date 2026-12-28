@@ -26,7 +26,7 @@
 
 | 首聊聊了 | 讨论任务之后排 |
 | --- | --- |
-| 需求、技术、UI 任一场 | `implement`、`run_test`、`code_review`、`commit_push`；`run_test` 默认不排，动了业务逻辑（判法见[讨论](./deep-discuss.md)【定档位】第 1 步）、调用者主动要求测、聊过测试方案，有一条才排 |
+| 需求、技术、UI 任一场 | `implement`、`run_test`、`code_review`、`commit_push`；`run_test` 默认不排，调用者主动要求测、聊过测试方案，有一条才排 |
 | 只聊测试 | `run_test` |
 | 只聊 CR 方案 | `code_review` |
 | 测试和 CR 方案 | `run_test`、`code_review` |

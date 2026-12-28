@@ -296,7 +296,7 @@ const settled = { requirement, tech, ui }
 const noAffected = () => ({ affected: [], unplaced: [] })
 const collectSettledParts = (_, kinds) => kinds.filter((kind) => settled[kind]).map((kind) => ({ kind, content: settled[kind].content }))
 
-test('简单档默认不排执行测试，动了业务逻辑、主动要求测或者聊过测试方案才排', () => {
+test('简单档默认不排执行测试，主动要求测或者聊过测试方案才排', () => {
   const { arrange } = loadFlow()
   const info = { rank: 'simple', branch: 'main', projects: [], schemes: [requirement, tech] }
   assert.deepEqual(keysOf(arrange.arrangeTasks(info)), ['req_discuss', 'tech_discuss', 'implement', 'code_review', 'commit_push'])
@@ -546,7 +546,7 @@ test('页面全都不出稿：别的部分都写上了才去掉写文档那一�
   assert.deepEqual(marksOf(taskOf(complex.tasks, 'write_ui_spec').items[0].params[0]), ['UI方案：'])
 })
 
-test('简单档清单里没有执行测试：实现做完不用测的直接审，动了业务逻辑或者要求测的当场建执行测试', () => {
+test('简单档清单里没有执行测试：实现做完不用测的直接审，要求测的当场建执行测试', () => {
   for (const needed of [false, true]) {
     const operations = {
       hasCodeChangedSince: () => true,

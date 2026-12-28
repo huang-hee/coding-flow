@@ -247,7 +247,7 @@ params:
 | 聊了需求或技术，评估为简单       | 模型评估 | 聊过的已完成 → 实现 → `code_review` → `commit_push`        |
 | 聊了需求或技术，评估为一般或复杂 | 模型评估 | 按下面的固定先后排，聊过的放在自己的位置上记已完成         |
 
-简单档不写文档，没有写总结和出稿，也不补聊别的场景。聊过需求、技术或 UI 的排实现、CR、提交推送；`run_test` 默认不排，动了业务逻辑、用户主动要求测或者聊了测试方案的才排，排在实现和 `code_review` 之间。只聊了测试、CR 的只排对应的那一个。实现只有一个任务、一轮，`projects` 留空；参数是已有的方案，建文件后就能做。实现和执行测试是主任务，不写 `agent`、`background`；`code_review` 是后台任务，派给 reviewer。实现、`run_test`、`code_review` 的 `wait` 里写着内容用到的那几场讨论，聊完了的也写；另外 `run_test` 等实现，`code_review` 等实现和清单里的 `run_test`。`commit_push` 等实现、`code_review` 和清单里的 `run_test`。清单里没有的任务用到哪个当场建哪个：只聊了测试的没有实现，执行测试往项目里写了测试文件才补 `code_review` 和 `commit_push`，见处理返回。`run_test` 例外：照上面的条件要测才建，其余直接到 `code_review`。
+简单档不写文档，没有写总结和出稿，也不补聊别的场景。聊过需求、技术或 UI 的排实现、CR、提交推送；`run_test` 默认不排，用户主动要求测或者聊了测试方案的才排，排在实现和 `code_review` 之间。只聊了测试、CR 的只排对应的那一个。实现只有一个任务、一轮，`projects` 留空；参数是已有的方案，建文件后就能做。实现和执行测试是主任务，不写 `agent`、`background`；`code_review` 是后台任务，派给 reviewer。实现、`run_test`、`code_review` 的 `wait` 里写着内容用到的那几场讨论，聊完了的也写；另外 `run_test` 等实现，`code_review` 等实现和清单里的 `run_test`。`commit_push` 等实现、`code_review` 和清单里的 `run_test`。清单里没有的任务用到哪个当场建哪个：只聊了测试的没有实现，执行测试往项目里写了测试文件才补 `code_review` 和 `commit_push`，见处理返回。`run_test` 例外：照上面的条件要测才建，其余直接到 `code_review`。
 
 复杂档按固定先后排：`req_discuss` → `write_req_spec` → `tech_discuss` → `write_tech_spec` → 实现（每个项目一个）→ `ui_discuss` → `write_ui_spec` → `design_discuss` → `test_discuss` → `write_test_spec` → `review_discuss` → `run_test` → `code_review` → `flow_summary` → `commit_push`。没有页面时去掉 `ui_discuss`、`write_ui_spec`、`design_discuss`。
 

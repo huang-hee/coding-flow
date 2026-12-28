@@ -422,9 +422,7 @@ function withArrangedWaits<T extends INewTaskItem>(task_list: T[], rank: EFlowRa
 export declare function readContextContent(key: string): string | undefined
 
 /**
- * 模型执行：简单档看要不要排执行测试，默认不排，下面有一条就排；聊过测试方案的一定排，不用看
- *  - 动了业务逻辑：判法和定档位的第 1 步一样，见 evaluateRank
- *  - 调用者主动要求测
+ * 模型执行：简单档看要不要排执行测试，默认不排，调用者主动要求测才排；聊过测试方案的一定排，不用看
  * @param schemes 已经聊出来的各场景方案，后来的变更也算在里面
  * @returns 要排为 true
  */
@@ -471,7 +469,7 @@ function toContentParam(content: string[], ref?: typeof PROMPT_REF): TParamValue
 
 /**
  * 简单档排讨论任务之后的清单：不写文档、没有总结、不补聊别的场景
- *  - 聊过需求、技术、UI 任一场：实现、CR、提交推送，一开始全排上；执行测试默认不排，动了业务逻辑、调用者主动要求测（见 ITaskArrangeInfo.needs_test）或者聊过测试方案的才排
+ *  - 聊过需求、技术、UI 任一场：实现、CR、提交推送，一开始全排上；执行测试默认不排，调用者主动要求测（见 ITaskArrangeInfo.needs_test）或者聊过测试方案的才排
  *  - 只聊测试：执行测试；只聊 CR：CR；测试和 CR：执行测试、CR。后面用到哪个任务当场建哪个，见 addNextRounds
  *  - 内容：各任务用哪几场的方案见 getSimpleContentScenes；能立即执行的写明文，还要等的写方案明文加一个代指，代指之后换成实现结果、给 CR 的汇总
  *  - 一个任务对应的方案和替代的都没有：主会话从上下文里读，读不出的那一项不写，见 readContextContent
@@ -491,7 +489,7 @@ function arrangeSimpleTasks(info: ITaskArrangeInfo): TArrangedTaskItem[] {
       build: (_, ref) => [EImplementScene.REQ, toContentParam(content, ref) ?? '', branch],
     })
   }
-  // 执行测试：聊过测试的排；有实现的默认不排，动了业务逻辑或者调用者主动要求测才排
+  // 执行测试：聊过测试的排；有实现的默认不排，调用者主动要求测才排
   if ((has_implement && needs_test) || chatted.includes(EDiscussScene.TEST)) {
     const content = buildSimpleContent('run_test', schemes)
     res.push({

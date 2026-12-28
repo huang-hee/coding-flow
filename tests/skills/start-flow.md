@@ -2,6 +2,7 @@
 
 | 验证时间         | 验证详情                                                                                                                | 验证资产               | 场景数 | 结果概览 |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------ | -------- |
+| 2026-12-28 02:56 | [简单档不排执行测试抽验：1 个场景，三个模型](https://claude.ai/artifact/Y1d349WFNJJxpf8EnjNmdK)                         | coding-flow:start-flow | 1      | 3/3      |
 | 2026-12-27 10:28 | [多模型验证汇总（5 批去重，保留各场景最新结果）](https://start-flow-sol-checks-1227.calmcrane.chatgpt.site)             | coding-flow:start-flow | 15     | 44/45    |
 | 2026-12-27 10:14 | [档位和任务清单抽验：14 个场景，三个模型](https://claude.ai/artifact/1o3qatJ3FN8a2nEHBRvPvx)                            | coding-flow:start-flow | 14     | 42/42    |
 | 2026-12-27 02:36 | [整理后抽验：15 个场景，三个模型](https://claude.ai/artifact/HaGoP6G4k9xjk4CNcRZCrX)                                    | coding-flow:start-flow | 15     | 43/43    |

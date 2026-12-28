@@ -818,7 +818,7 @@ export interface ITaskArrangeInfo {
   until_tech?: true
   /** 这一批里要接着聊的场景：聊过的也按没做完算，等它的轮次写代指；没有时不传 */
   reopen?: EDiscussScene[]
-  /** 简单档要排执行测试为 true：动了业务逻辑，或者调用者主动要求测，见 isTestNeeded；默认不排，聊过测试方案的不看它、一定排；一般、复杂档不看它 */
+  /** 简单档要排执行测试为 true：调用者主动要求测，见 isTestNeeded；默认不排，聊过测试方案的不看它、一定排；一般、复杂档不看它 */
   needs_test?: true
   /** 一般档要排出稿为 true：调用者提到要出稿，见 isDesignNeeded；默认不排；复杂档有页面就排，不看它 */
   needs_design?: true
