@@ -118,6 +118,10 @@ max_concurrent_threads_per_session = 8
 agy plugin install https://github.com/huang-hee/coding-flow
 ```
 
+也可以在命令行的交互模式里输入 `/plugin install https://github.com/huang-hee/coding-flow`。
+
+桌面端和 IDE 里没有安装入口。在命令行装一次，命令行、桌面端和 IDE 都能用；用命令卸载也是三端一起生效。
+
 更新：重新执行一次安装命令。
 
 卸载：
@@ -125,6 +129,8 @@ agy plugin install https://github.com/huang-hee/coding-flow
 ```bash
 agy plugin uninstall coding-flow
 ```
+
+技能在命令行里输入 `/coding-flow:start-flow`；在桌面端和 IDE 里输入 `/`，再选 `start-flow`。
 
 </details>
 
@@ -135,6 +141,8 @@ agy plugin uninstall coding-flow
 copilot plugin marketplace add huang-hee/coding-flow
 copilot plugin install coding-flow@coding-flow
 ```
+
+命令行、桌面端和 VS Code 是同步的：在任一端添加市场、安装插件，另外两端都看得到。
 
 更新：
 
@@ -153,7 +161,7 @@ copilot plugin marketplace remove coding-flow
 
 桌面端在 Customize 页添加市场，填 GitHub 仓库或 Git 地址，再到 Browse 里安装。VS Code 在设置 `chat.plugins.marketplaces` 里加上 `huang-hee/coding-flow` 后安装。
 
-技能用 `/coding-flow:<技能名>` 调起。角色注册为 `coding-flow:<角色名>`，用 `/agent` 选，或者启动时指定 `copilot --agent coding-flow:tech-leader`。
+技能在命令行里输入 `/coding-flow:<技能名>`，在桌面端里输入 `/start-flow` 这样不带前缀的名字。角色注册为 `coding-flow:<角色名>`，用 `/agent` 选，或者启动时指定 `copilot --agent coding-flow:tech-leader`。
 
 </details>
 
@@ -185,6 +193,8 @@ dsh plugin --profile desktop remove coding-flow
 
 在侧栏的 Customize 里点 `Add Marketplace`，选 `Import from GitHub`，填 `https://github.com/huang-hee/coding-flow`，再对插件点 Install，范围选用户或项目。
 
+和 Grok 命令行的插件不共享，两边都要用就各装一次，卸载也要各自卸载。
+
 更新：怎么更新还没确认。
 
 卸载：在 Customize 里已安装插件的菜单里选 Uninstall，确认后移除。
@@ -201,7 +211,15 @@ grok plugin marketplace add huang-hee/coding-flow
 grok plugin install coding-flow --trust
 ```
 
-不加 `--trust` 不会安装。更新：
+不加 `--trust` 不会安装。和 Cursor 桌面端的插件不共享，两边都要用就各装一次，卸载也要各自卸载。
+
+装完技能没出来时，看 `~/.grok/config.toml` 的 `[plugins]` 里 `disabled` 有没有 `coding-flow`，有就启用它：
+
+```bash
+grok plugin enable coding-flow
+```
+
+更新：
 
 ```bash
 grok plugin marketplace update coding-flow && grok plugin update coding-flow
@@ -213,7 +231,7 @@ grok plugin marketplace update coding-flow && grok plugin update coding-flow
 grok plugin uninstall coding-flow
 ```
 
-连市场一起移除，从这个市场装的插件会一并卸载：
+连市场一起移除，从这个市场装的插件会一并卸载。加市场时提示 `already configured` 的，用的是 Claude Code 里登记的那一份，移除会把 Claude Code 里的登记一起删掉；加市场时提示 `Added marketplace` 的，只删 Grok 自己的登记：
 
 ```bash
 grok plugin marketplace remove coding-flow
@@ -460,11 +478,11 @@ codebuddy plugin marketplace remove coding-flow
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Claude Code | 已验证 | 已验证 | 已验证 | `.claude-plugin/` | 带前缀，`coding-flow:<技能名>` | 注册成插件角色 | [报告](docs/feasibility-claude-code.md) |
 | Codex | 已验证 | 已验证 | 已验证 | `.codex-plugin/plugin.json`，市场清单和 Claude Code 共用 | 带前缀，`coding-flow:<技能名>` | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-codex.md) |
-| Antigravity | 命令行已验证 | 未验证 | 未验证 | `.antigravity-plugin/plugin.json` | 不带前缀 | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-antigravity.md) |
-| GitHub Copilot | 命令行已验证 | 未验证 | 未验证 | `.github/plugin/`，VS Code 的插件清单读 `.claude-plugin/plugin.json` | 带前缀，`/coding-flow:<技能名>` | 注册成插件角色 | [报告](docs/feasibility-copilot.md) |
-| DeepSeek Harness | 命令行已验证 | 未验证 | 未验证 | 仓库根 `package.json` 和 `adapters/dsh/` | 不带前缀 | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-deepseek-harness.md) |
-| Cursor | 只验证了清单 | 未验证 | 未验证 | `.cursor-plugin/` | 不带前缀 | 注册成插件角色，名字不带前缀 | [报告](docs/feasibility-cursor.md) |
-| Grok | 已验证 | 未验证 | 未验证 | `.grok-plugin/` | 不带前缀，`code-review` 要带 | 注册成插件角色 | [报告](docs/feasibility-grok.md) |
+| Antigravity | 已验证 | 已验证 | 已验证 | `.antigravity-plugin/plugin.json` | 命令行带前缀，`/coding-flow:<技能名>`，桌面端和 IDE 不带 | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-antigravity.md) |
+| GitHub Copilot | 已验证 | 已验证 | 已验证 | `.github/plugin/`，VS Code 的插件清单读 `.claude-plugin/plugin.json` | 命令行带前缀，`/coding-flow:<技能名>`，桌面端不带 | 注册成插件角色 | [报告](docs/feasibility-copilot.md) |
+| DeepSeek Harness | 已验证 | 已验证 | 已验证 | 仓库根 `package.json` 和 `adapters/dsh/` | 不带前缀 | 不注册，流程需要时读 `roles/` 里的正文 | [报告](docs/feasibility-deepseek-harness.md) |
+| Cursor | 已验证 | 已验证 | 已验证 | `.cursor-plugin/` | 不带前缀 | 注册成插件角色，名字不带前缀 | [报告](docs/feasibility-cursor.md) |
+| Grok | 已验证 | 已验证 | 已验证 | `.grok-plugin/` | 不带前缀，`code-review` 要带 | 注册成插件角色 | [报告](docs/feasibility-grok.md) |
 | opencode | 命令行已验证 | 未验证 | 未验证 | 仓库根 `package.json` 和 `adapters/opencode/` | 带前缀，`coding-flow:<技能名>` | 注册成子代理 | [报告](docs/feasibility-opencode.md) |
 | Pi | 已验证 | 未验证 | 未验证 | 仓库根 `package.json` 的 `pi` 字段 | 不带前缀 | 由子代理包注册，名字不带前缀 | [报告](docs/feasibility-pi.md) |
 | Qwen Code | 命令行已验证 | 未验证 | 未验证 | 不加文件，读 `.claude-plugin/` | 带前缀，`/coding-flow:<技能名>`，会话里未确认 | 注册成子代理，名字不带前缀 | [报告](docs/feasibility-qwen-code.md) |

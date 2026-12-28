@@ -511,7 +511,7 @@ start-flow 按 tech-leader 的职责主导会话：识别进度，调技能、�
 | TRAE CLI         | 原生                                     | 不另出，读 `.codex-plugin/plugin.json`                                                                        | 能直接读                                  |
 | Qoder            | 原生                                     | 不另出，命令行读 `.claude-plugin/`                                                                            | 能直接读                                  |
 
-第一版以 Claude Code、Codex、Antigravity 为先，后续按团队实际用的工具排顺序，清单层各出一份指向同一个 `skills/` 目录。GitHub Copilot、DeepSeek Harness、Cursor、Grok、opencode、Pi 的清单或入口已经接上，Qwen Code、TRAE CLI、Qoder 命令行和 WorkBuddy 直接读已有的清单，流程还没逐个验证，各平台的机制和限制见同目录的可行性报告，TRAE CLI 的还没写。
+第一版以 Claude Code、Codex、Antigravity 为先，后续按团队实际用的工具排顺序，清单层各出一份指向同一个 `skills/` 目录。GitHub Copilot、DeepSeek Harness、Cursor、Grok、opencode、Pi 的清单或入口已经接上，Qwen Code、TRAE CLI、Qoder 命令行和 WorkBuddy 直接读已有的清单，这十家里 GitHub Copilot、DeepSeek Harness、Cursor、Grok 跑过流程，其余六家的流程还没验证，各平台的机制和限制见同目录的可行性报告，TRAE CLI 的还没写。
 
 ## 11. 路线
 
@@ -525,7 +525,7 @@ start-flow 按 tech-leader 的职责主导会话：识别进度，调技能、�
 
 - 对接来回有没有轮数上限。现在发现是对方的问题就给对方的实现追加一轮，不问用户。
 - 任务说明里参数只按顺序给、不写参数名时，Codex、Antigravity 上的实例能不能对上，未确认。
-- 其他工具里提问时，用户能不能同时看到前面输出的结论方案，未确认；Claude Code 上看得到。
+- 其他工具里提问时，用户能不能同时看到前面输出的结论方案，未确认；Claude Code、Antigravity 桌面端和 DeepSeek Harness 桌面端上看得到。
 - 前端分三段和它的自测安排，先按 6.2 的做法试，看结果再定。
 
 ## 附录
